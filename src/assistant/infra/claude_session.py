@@ -52,7 +52,8 @@ def claude_command(
     `mcp_config` (e.g. the module door's, `IModuleDoor.mcp_config()`) becomes `--mcp-config`;
     with `--strict-mcp-config` it's the only MCP server the session sees.
     `settings` (Claude Code settings, e.g. `{"claudeMdExcludes": [...]}` for a module's own agent,
-    `AgentProfile.repo_claude_md`) becomes `--settings <json>`, for this session only.
+    `AgentProfile.repo_claude_md`, or `{"hooks": ...}`, the Auto sessions' `git push` hook,
+    `agent_profile.push_hook`) becomes `--settings <json>`, for this session only.
     """
     command = [
         *program, "-p",

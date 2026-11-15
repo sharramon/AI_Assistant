@@ -100,8 +100,12 @@ class StubContext:
     and the contracts in `provided` (`{IPageOpener: a_fake}`; none by default)."""
 
     def __init__(self):
+        from assistant.core.store import StorePort
+
         self.log = logging.getLogger("test")
         self.provided: dict = {}
+        self.store = StorePort("test")  # `ctx.store`, kept in memory: nothing is written
+
     def publish(self, event):
         pass
 

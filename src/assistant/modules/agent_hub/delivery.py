@@ -5,7 +5,8 @@ question it waits on), else as a new task. An agent in a turn, or one not runnin
 the message waits here and `flush` (on every agent or module state change) tries again. Messages
 to one agent keep their order: once one waits, later ones queue behind it.
 
-What waits is handed over on a Hub reload (`export`); an app restart loses it.
+What waits is handed over on a Hub reload (`export`), and the Hub saves it (`changed`), so it is
+delivered after an app restart too.
 """
 
 from __future__ import annotations
@@ -41,11 +42,12 @@ def message_text(sender: str, text: str) -> str:
 class Delivery:
     """Delivers `DeliverMessage`s through the task board, in order, never into a running turn.
 
-    `agent(id)` finds a running agent. `waiting`: what a previous copy left (its `export`)."""
+    `agent(id)` finds a running agent. `waiting`: what a previous copy left (its `export`).
+    `changed()` is called whenever a message starts or stops waiting (the Hub saves its state)."""
 
     def __init__(self, board: TaskBoard, agent: Callable[[str], ITaskAgent | None], log: logging.Logger,
-                 waiting: list[dict] | None = None) -> None:  # fmt: skip
-        self._board, self._agent, self._log = board, agent, log
+                 waiting: list[dict] | None = None, changed: Callable[[], None] = lambda: None) -> None:  # fmt: skip
+        self._board, self._agent, self._log, self._changed = board, agent, log, changed
         self._waiting: list[Waiting] = [Waiting(**w) for w in waiting or ()]
         self._lock = asyncio.Lock()
         self._sending: set[asyncio.Task] = set()  # `tell`s in flight (kept so they aren't collected)
@@ -81,6 +83,7 @@ class Delivery:
                 how = await self._try(item)
             if how is None:
                 self._waiting.append(item)
+                self._changed()
                 self._log.info("A message from %s for %s waits (in a turn or not running)", item.sender, item.agent_id)
                 return Result.ok("pending")
         if how.startswith(FAILED):
@@ -92,6 +95,7 @@ class Delivery:
         behind that agent's other messages, and goes in when the agent is free."""
         async with self._lock:
             self._waiting.append(Waiting(agent_id=agent_id, text=text, sender="", task_id=task_id))
+            self._changed()
         self._log.info("An answer for %s's task %s waits for it to be free", agent_id, task_id)
         return Result.ok("pending")
 
@@ -109,10 +113,11 @@ class Delivery:
                     blocked.add(item.agent_id)
                     continue
                 self._waiting.remove(item)
+                self._changed()
                 self._log.info("A waiting message from %s for %s: %s", item.sender, item.agent_id, how)
 
     def export(self) -> list[dict]:
-        """What still waits, for the next copy of the Hub."""
+        """What still waits, for the next copy of the Hub (a reload's handover, the saved state)."""
         return [asdict(w) for w in self._waiting]
 
     def waiting(self, agent_id: str | None = None) -> list[Waiting]:

@@ -212,8 +212,39 @@ async def test_a_risky_item_called_from_code_or_by_the_talker_cards_in_manual():
         await app.stop()
 
 
+async def test_modules_reload_takes_now_and_cards_for_an_agent_in_auto():
+    """An agent's one road to a reload (the `RELOAD: <id> now` line is gone): the menu item takes
+    `now`, and a caller the core holds in Auto still gets the confirm card."""
+    from assistant.contracts import PermissionMode, ReloadModule
+    from assistant.core.directory import CoreMenu
+
+    sent: list[ReloadModule] = []
+
+    async def send(command):
+        sent.append(command)
+        return Result.ok()
+
+    core_menu = CoreMenu(send, PermissionsPort("core"))
+    assert (await core_menu.reload("cv", now=True)).is_ok and (await core_menu.reload("cv")).is_ok
+    assert [(type(c), c.module_id, c.now) for c in sent] == [(ReloadModule, "cv", True), (ReloadModule, "cv", False)]
+
+    app, cards, notices = await _app()
+    try:
+        app.callers.set_mode(AGENT, PermissionMode.AUTO)  # the real Callers port, no stand-in
+        del app.permissions._in_auto
+        asked = await _call(app, "modules.reload", module_id="speaker", now=True)
+        assert asked.is_ok and "Asked the user on a card" in asked.value
+        await wait_until(lambda: len(cards) == 1)
+        assert cards[0].action == "confirm" and cards[0].caller == AGENT and "now" in cards[0].reason
+        assert (await _answer(app, cards[0], False)).is_ok
+        await wait_until(lambda: len(notices) == 1)
+        assert "said no" in notices[0].text and (await _states(app))["speaker"] is ModuleState.ACTIVE
+    finally:
+        await app.stop()
+
+
 async def test_confirm_with_wait_returns_the_steps_result():
-    """The agent's RELOAD: / ADD_MODULE: line goes this way (`wait=True`): the outcome comes back."""
+    """`wait=True`: the caller awaits your answer and gets the step's own result, with no note."""
     import asyncio
 
     app, cards, notices = await _app(auto=True)  # Auto never skips a confirm card

@@ -72,10 +72,11 @@ Start-Process, start, or os.startfile on it).
 - If a message starts with "[The user interrupted your task", answer it briefly and \
 stop; you'll be told when to continue.
 - After you change a module's code (its package, in <the module folders>) and its \
-tests pass, load it into the running app without a restart: end your turn with the last \
-line `RELOAD: <module id>` (add ` now` to cut in on a busy module), or \
-`ADD_MODULE: <package>` for a new module. In Manual mode the user is asked first. The \
-outcome comes back as the next message; if it failed, the old code is still running. \
+tests pass, load it into the running app without a restart: call `modules.reload` with its \
+`module_id` on the `core` menu (your `modules` tools), or `modules.add` with the `package` \
+of a new module. The user is asked on a card every time, in Auto too; the call answers at \
+once and the outcome reaches you later as a note, so make it your last step, as the modules \
+note at the end of this prompt says. There is no RELOAD: or ADD_MODULE: line any more. \
 Changes to src/assistant/core, contracts, infra, app_kit or __main__.py (including a new \
 contract) need an app restart instead: say so in your summary."""
 

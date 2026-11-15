@@ -7,4 +7,4 @@ The developer rules (you skip the repo's CLAUDE.md; these stand in for it when y
 - Before writing a helper, check the reusable parts index: {reusable}.
 - A code change gets a test in the module's `tests/`; run them with `{python} -m pytest {module_folder}`.
 - Docs are Markdown in the module's `docs/`; never edit `docs/html/`.
-- Never restart the app or reload a module yourself, and never `git commit` or `git push` unless the user asks.
+- Never restart the app or load code into it yourself (no `modules.reload`, no `modules.add`): say in your summary what needs loading. Never `git commit` or `git push` unless the user asks.

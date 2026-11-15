@@ -5,10 +5,9 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from assistant.contracts import AddModule, PermissionMode, ReloadModule, ReportKind, Result, Task
+from assistant.contracts import PermissionMode, ReportKind, Result, Task
 from assistant.infra import HandoffKeeper, LastLineTags, PermissionGate, ProfileAgent
 from assistant.infra.permission_gate import GIT_PUSH_BLOCKED, NO_TASK, describe_request, is_git_push
-from assistant.infra.session_agent import add_module_request, reload_request
 
 
 class _Session:
@@ -61,12 +60,24 @@ async def test_gate_refuses_without_a_task_and_answers_itself_in_auto():
     gate.on_tool_request(_tool(), accepting=False)
     auto, _, auto_background = _gate(session, mode=PermissionMode.AUTO)
     auto.on_tool_request(_tool("PowerShell", command="git push origin main"), accepting=True)
+    auto.on_tool_request(_tool("PowerShell", command="cd x; git -C . push"), accepting=True)  # anywhere in it
     auto.on_tool_request(_tool("PowerShell", command="git status"), accepting=True)
     await asyncio.gather(*background, *auto_background)
     assert [(allow, message) for _, allow, message in session.answers] == [
-        (False, NO_TASK), (False, GIT_PUSH_BLOCKED), (True, None),
+        (False, NO_TASK), (False, GIT_PUSH_BLOCKED), (False, GIT_PUSH_BLOCKED), (True, None),
     ]
     assert auto.request is None
+
+
+async def test_gate_approval_runs_at_once_in_auto_with_no_card():
+    """An approval (a helper launch) has no `always` any more: what Auto must never skip is a
+    menu item marked `ask="always"`, carded by the core's gate, not here."""
+    session = _Session()
+    gate, seen, background = _gate(session, mode=PermissionMode.AUTO)
+    gate.ask("Launch x", lambda: asyncio.sleep(0, Result.ok("launched")))
+    assert gate.request is None and seen["reports"] == []
+    await asyncio.gather(*background)
+    assert "Launch x: done. launched" in seen["sent"][0]
 
 
 async def test_gate_approval_waits_and_delivers_after_the_turn():
@@ -144,22 +155,28 @@ def test_every_agent_asks_before_turning_a_module_on():
 
 def test_last_line_tags_try_entries_in_order_and_pass_on():
     seen = []
-    tags = LastLineTags().add("RELOAD:", lambda arg: bool(arg) and not seen.append(("reload", arg)))
+    tags = LastLineTags().add("HANDOFF:", lambda arg: bool(arg) and not seen.append(("handoff", arg)))
     tags.add("NEED:", lambda arg: not seen.append(("need", arg)))
-    assert tags.prefixes == ("RELOAD:", "NEED:")
+    assert tags.prefixes == ("HANDOFF:", "NEED:")
     assert tags.dispatch("Done.\n**NEED: which one?**")
-    assert not tags.dispatch("RELOAD:")  # the handler passed it on, and no other entry matched
+    assert not tags.dispatch("HANDOFF:")  # the handler passed it on, and no other entry matched
     assert not tags.dispatch("All done.")
     assert seen == [("need", "which one?")]
 
 
-def test_code_requests_from_last_lines():
-    command, action = reload_request("`talker` now")
-    assert isinstance(command, ReloadModule) and (command.module_id, command.now) == ("talker", True)
-    assert "now (cuts in)" in action and reload_request("  ") is None
-    added = add_module_request("weather")[0]
-    assert isinstance(added, AddModule) and added.package == "weather"
-    assert add_module_request("") is None
+def test_the_workers_last_lines_report_and_never_control():
+    """`NEED:` and `HANDOFF:` are the whole table: a reload or an add is a call through the door."""
+    import assistant.infra.session_agent as session_agent
+    from assistant.infra.agent_profile import DOOR_PROMPT
+    from assistant.testkit import StubContext, StubSession
+
+    agent = session_agent.SessionTaskAgent(StubSession(), StubContext(), "worker", "a worker")
+    assert agent._last_line.prefixes == ("NEED:", "HANDOFF:")
+    assert not hasattr(session_agent, "reload_request") and not hasattr(session_agent, "add_module_request")
+    for said in ("`modules.reload`", "`modules.add`", "asked on a card", "`[permissions]` note", "your last step",
+                 "can't reload the module that runs you"):  # fmt: skip
+        assert said in DOOR_PROMPT, said
+    assert "RELOAD" not in DOOR_PROMPT and "ADD_MODULE" not in DOOR_PROMPT
 
 
 def test_profile_agent_builds_its_session_with_the_factory(tmp_path):

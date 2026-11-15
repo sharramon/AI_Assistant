@@ -29,8 +29,8 @@ cards, so this check doesn't touch them.
 
 **Confirm cards: Auto never skips them.** `confirm` asks yes or no before a risky step (the core
 menu's `modules.add`, `modules.remove`, `modules.reload`, `modules.off` with dependents; the
-Talker's restart). An agent's `RELOAD:` / `ADD_MODULE:` line asks on the agent's own card
-instead (`PermissionGate.ask(always=True)`), shown in Auto too. Only a caller that is you clicking
+Talker's restart). The menu items are an agent's only road to a reload or an add: the old
+`RELOAD:` / `ADD_MODULE:` last lines and their own card are gone. Only a caller that is you clicking
 (`you`) runs at once; a step marked `risky` (lesser) also runs at once for a caller in Auto. On
 Allow the handler runs the step itself (a command it sends, so its sender is the core).
 """
@@ -71,6 +71,7 @@ from assistant.contracts import (
     Result,
     ReviewAccessList,
 )
+from assistant.core.counters import Counters
 from assistant.core.permissions.rules import FIXED_RULES, REPO, protected_paths, refusals, rule_warnings
 from assistant.core.permissions.store import OLD_GRANTS, Grant, GrantStore, copy_old_grants, fingerprint
 
@@ -89,6 +90,13 @@ TALKER_PREFIX = "talker:"  # a helper tab's Talker, `talker:<agent id>`: its pai
 # `ActivateModule`; the module's start runs in a task copied from that context, so its
 # `request_set` reads it (requires turned on with it too). Empty: nobody known, the card shows.
 ACTING_FOR: ContextVar[str] = ContextVar("permissions_acting_for", default="")
+
+# The handler's counters: every card shown to you, and how each one ended (a card withdrawn, or
+# open when the app stops, counts as shown only).
+CARDS_SHOWN = "cards.shown"
+CARDS_ALLOWED = "cards.allowed"
+CARDS_DENIED = "cards.denied"
+CARDS_TIMED_OUT = "cards.timed_out"
 
 MAX_REVIEW_LINES = 8
 REVIEW_GRACE = 5.0  # seconds past the review's own timeout before the card shows without it
@@ -167,10 +175,13 @@ class PermissionsHandler:
                  review_timeout: float = REVIEW_TIMEOUT, answer_timeout: float = ANSWER_TIMEOUT,
                  you: Iterable[str] = YOU, log: logging.Logger | None = None,
                  mode_of: Callable[[str], PermissionMode] | None = None,
-                 config_dir: Path | None = None) -> None:  # fmt: skip
+                 config_dir: Path | None = None, counters: Counters | None = None) -> None:  # fmt: skip
         """`config_dir`: the app's config folder in use; it joins the protected zone (writes
-        refused on every list, reads allowed), so an outside ASSISTANT_CONFIG_DIR is protected too."""
+        refused on every list, reads allowed), so an outside ASSISTANT_CONFIG_DIR is protected too.
+        `counters`: where cards shown, allowed, denied and timed out are counted (its own if none)."""
         self._send = send
+        self._counters = counters if counters is not None else Counters()
+        self._counters.zero(CARDS_SHOWN, CARDS_ALLOWED, CARDS_DENIED, CARDS_TIMED_OUT)
         # Each agent's mode, from the core's Callers port (D2); none given: everyone is in Manual.
         self._mode_of = mode_of or (lambda _agent_id: PermissionMode.MANUAL)
         self._publish = publish
@@ -199,7 +210,7 @@ class PermissionsHandler:
 
     @classmethod
     def from_config(cls, config: dict[str, Any], send, publish, find, mode_of=None,
-                    config_dir: Path | None = None) -> PermissionsHandler:  # fmt: skip
+                    config_dir: Path | None = None, counters: Counters | None = None) -> PermissionsHandler:  # fmt: skip
         """`config_dir`: the app's config folder, protected like `config/` (passed on to the handler).
         From `[core.permissions]`: `grants_file` (default `config/permissions.toml` in the repo,
         the protected zone; relative to the repo), `reviewer` (the agent that reviews a list before the
@@ -213,7 +224,8 @@ class PermissionsHandler:
         return cls(send, publish, find, grants_file, reviewer=str(config.get("reviewer", REVIEWER)),
                    review_timeout=float(config.get("review_timeout", REVIEW_TIMEOUT)),
                    answer_timeout=float(config.get("answer_timeout", ANSWER_TIMEOUT)),
-                   you=tuple(config.get("you", YOU)), mode_of=mode_of, config_dir=config_dir)  # fmt: skip
+                   you=tuple(config.get("you", YOU)), mode_of=mode_of, config_dir=config_dir,
+                   counters=counters)  # fmt: skip
 
     # --- what ctx.permissions forwards ---
 
@@ -503,11 +515,13 @@ class PermissionsHandler:
                 reason=card.reason, items=card.items, notes=card.notes, reviewed=card.reviewed, rules=rules,
                 caller=card.caller,
             ))  # fmt: skip
+            self._counters.add(CARDS_SHOWN)
             try:
                 keep = await asyncio.wait_for(asyncio.shield(card.reply), self._answer_timeout)
                 late = ""
             except TimeoutError:
                 keep, late = None, " (no answer in time)"
+            self._counters.add(CARDS_TIMED_OUT if late else CARDS_DENIED if keep is None else CARDS_ALLOWED)
             self._forget(card)
             await self._appliers[card.action](card, keep, late)
         except asyncio.CancelledError:

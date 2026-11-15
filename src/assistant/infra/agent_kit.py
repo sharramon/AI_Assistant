@@ -18,7 +18,6 @@ from typing import Any
 from assistant.contracts import (
     AccessDenied,
     AccessItem,
-    AddModule,
     AgentActivity,
     AgentStateChanged,
     IAgentNames,
@@ -28,7 +27,6 @@ from assistant.contracts import (
     ModuleContext,
     ModuleStateChanged,
     PermissionModeChanged,
-    ReloadModule,
     ReportTask,
     SessionUsage,
     StartProvider,
@@ -41,8 +39,9 @@ from assistant.infra.profile_agent import ProfileAgent
 #: the door at each session start, the names at start and stop; and the page opener, at each SHOW.
 AGENT_USES = (IModuleDoor, IAgentNames, IPageOpener)
 #: Reports to the Hub; SHOW asks the core to start the page opener's module if none is on.
-#: A RELOAD: / ADD_MODULE: last line sends ReloadModule / AddModule once you allow its card.
-AGENT_SENDS = (ReportTask, StartProvider, ReloadModule, AddModule)
+#: No ReloadModule / AddModule: an agent reloads or adds through the core's menu (`modules.reload`,
+#: `modules.add`), and the core sends the command after your Allow on its confirm card.
+AGENT_SENDS = (ReportTask, StartProvider)
 AGENT_PUBLISHES = (AgentActivity, AgentStateChanged, SessionUsage, PermissionModeChanged)
 #: Resets come through the Hub (`ResetRequested`, a command, calls `ITaskAgent.reset`).
 AGENT_LISTENS = (ModuleStateChanged,)

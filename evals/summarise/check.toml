@@ -1,0 +1,8 @@
+# The summary exists with its three headings and the notes' two decisions, and it asked nothing.
+files = ["summary.md"]
+max_questions = 0
+max_tokens = 300000  # every call counts its cached context again; set from the first real run
+
+[[file_contains]]
+file = "summary.md"
+text = ["## Decisions", "## Open questions", "## Next steps", "Riverside", "Priya"]

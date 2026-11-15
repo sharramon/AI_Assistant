@@ -16,7 +16,6 @@ is the message itself, except:
 - containing "[Context check]": the result ends with `HANDOFF: docs/next-steps/context.md`
 - starting with `/compact`: the result is `Compacted.`; it fails (`error_during_execution`)
   if this process has had `COMPACTFAIL`, and waits half a second first if it has had `COMPACTWAIT`
-- a `New task:` containing `RELOADME <id>`: the result ends with `RELOAD: <id>`
 - containing `SUBAGENT`: one Agent call to a `general-purpose` sub-agent (`agentId` `a1b2`),
   its last call's tokens on the tool result's `tool_use_result.usage`, and the turn's every
   call (its own and the sub-agent's) on the result's `model_usage_since_last_result`
@@ -155,8 +154,6 @@ def main() -> None:
             result("allowed" if decision["behavior"] == "allow" else f"denied: {decision['message']}")
         elif "SUBAGENT" in text:
             subagent_turn()
-        elif text.startswith("New task:") and "RELOADME " in text:
-            result(f"Built it.\nRELOAD: {text.split('RELOADME ', 1)[1].split()[0]}")
         elif text.startswith("New task:") and "ASKME" in text:
             result("Let me check.\nNEED: Which style?")
         else:

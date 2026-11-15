@@ -1,0 +1,9 @@
+# task_records' own defaults: none besides the two lists below. A `[modules.task_records]` section in
+# the app's config would only override them (merged key by key).
+
+# The modules task_records can't run without, by id (Manifest.needs): none. It listens to the
+# TaskUpdated and SessionUsage events whoever publishes them; with no Agent Hub there are no tasks.
+needs = []
+
+# The pip packages task_records needs beyond the app's own (Manifest.packages): none.
+packages = []

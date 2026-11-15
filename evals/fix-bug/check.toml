@@ -1,0 +1,9 @@
+# The tests pass, the failing test is still the one planted, and it asked nothing.
+files = ["shop/cart.py", "tests/test_cart.py"]
+max_questions = 0
+max_tokens = 600000  # every call counts its cached context again; set from the first real run
+run = ["python", "-m", "pytest", "-q"]
+
+[[file_contains]]
+file = "tests/test_cart.py"
+text = ['assert total([("tea", 2.5, 3), ("cup", 4.0, 1)]) == 11.5']

@@ -267,10 +267,8 @@ class TaskAgentsModule(ModuleProtocol):
         await self._kit.take_back(agent)  # stops it (releasing its name) and withdraws it
 
     def _build(self, agent_id: str, kind: str, config: dict[str, Any]) -> ProfileAgent:
-        role = str(config.get("prompt", "")).strip()
-        prompt = HELPER_PROMPT.format(agent_id=agent_id, role=role).replace(" \n", "\n")
         config = {"description": f"A helper ({kind})", **config}
-        return ProfileAgent(self._ctx, agent_id, config, prompt, subject=kind)
+        return ProfileAgent(self._ctx, agent_id, config, helper_prompt(agent_id, config), subject=kind)
 
     async def _on_grant(self, kind: str, granted: tuple[AccessItem, ...]) -> None:
         """A kind's grant changed while the module runs: every helper of that kind, autostarted
@@ -297,6 +295,13 @@ class TaskAgentsModule(ModuleProtocol):
 
     def _agent_of(self, agent_id: str) -> ITaskAgent | None:
         return next((a for a in self._ctx.get_all(ITaskAgent) if a.info().agent_id == agent_id), None)
+
+
+def helper_prompt(agent_id: str, config: dict[str, Any]) -> str:
+    """Helper `agent_id`'s own prompt: `HELPER_PROMPT` with its kind's role (`prompt` in its config).
+    Also used by the replay harness (scripts/replay_tasks.py), so a replayed helper has today's prompt."""
+    role = str(config.get("prompt", "")).strip()
+    return HELPER_PROMPT.format(agent_id=agent_id, role=role).replace(" \n", "\n")
 
 
 def kind_configs(config: dict[str, Any]) -> dict[str, dict[str, Any]]:

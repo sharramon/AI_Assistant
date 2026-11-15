@@ -10,18 +10,15 @@ from typing import Any
 
 from assistant.contracts import (
     TURN_WAIT,
-    AddModule,
     AgentActivity,
     AgentInfo,
     AgentState,
     AgentStateChanged,
-    Command,
     IAgentNames,
     ITaskAgent,
     ModuleContext,
     PermissionMode,
     PermissionModeChanged,
-    ReloadModule,
     ReportKind,
     ReportTask,
     Result,
@@ -41,7 +38,7 @@ from assistant.infra.handoff_keeper import (
     HandoffKeeper,
 )
 from assistant.infra.milestone_feed import MilestoneFeed
-from assistant.infra.permission_gate import CODE_LOADED, PermissionGate, summarize
+from assistant.infra.permission_gate import PermissionGate, summarize
 from assistant.infra.show_pages import show_page
 from assistant.infra.usage_meter import event_fields
 
@@ -61,8 +58,6 @@ CLOSE_TABS = (
 )
 NEED_PREFIX = "NEED:"
 HANDOFF_PREFIX = "HANDOFF:"
-RELOAD_PREFIX = "RELOAD:"
-ADD_MODULE_PREFIX = "ADD_MODULE:"
 # Tools that edit a file, and where their input names it. scripts/hooks/edit_tracker.py
 # keeps the same list (it's a standalone script and can't import this).
 EDIT_TOOLS = {"Edit": "file_path", "Write": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
@@ -103,8 +98,10 @@ class SessionTaskAgent(ITaskAgent):
     The orchestrator of a task agent: it keeps the task's state machine and decides; its
     separate jobs are composed parts. `PermissionGate` holds the one open question to the user
     (tool requests, approvals, the Auto policy and the `git push` block); `HandoffKeeper`
-    counts handoffs; a `LastLineTags` table maps a turn's last line (`NEED:`, `RELOAD:`,
-    `ADD_MODULE:`, `HANDOFF:`) to its handler; `MilestoneFeed` holds the Hub's notes.
+    counts handoffs; a `LastLineTags` table maps a turn's last line (`NEED:`, `HANDOFF:`) to its
+    handler; `MilestoneFeed` holds the Hub's notes. The last lines report and end a turn; none
+    controls the app: a reload or an add of code is a call through the door (`modules.reload`,
+    `modules.add`), which the core's gate cards.
 
     Never waits on a turn: every method returns once its message or interrupt is
     written, and the rest happens as the session's events arrive. Sets itself
@@ -244,8 +241,6 @@ class SessionTaskAgent(ITaskAgent):
         self._last_line = (
             LastLineTags()
             .add(NEED_PREFIX, self._on_need)
-            .add(RELOAD_PREFIX, self._on_reload)
-            .add(ADD_MODULE_PREFIX, self._on_add_module)
             .add(HANDOFF_PREFIX, self._on_handoff)
         )
         session.on_event = self._on_event
@@ -612,10 +607,7 @@ class SessionTaskAgent(ITaskAgent):
             self._activity("waiting for the approved action's outcome")
         elif self._gate.waiting:  # its card is still open: the task ends waiting on it
             self._settle(text)
-        elif self._last_line.dispatch(text):
-            if self._task is not None and self._gate.request is not None:  # its last line asked on a card
-                self._settle(text)
-        else:  # no tag: done, unless the Hub says it waits on a child task
+        elif not self._last_line.dispatch(text):  # no tag: done, unless the Hub says it waits on a child task
             self._settle(text)
 
     def _settle(self, text: str) -> None:
@@ -714,16 +706,6 @@ class SessionTaskAgent(ITaskAgent):
         self._pending.clear()
         self._gate.clear()
 
-    def _on_reload(self, argument: str) -> bool:
-        """`RELOAD: <module id> [now]`."""
-        request = reload_request(argument)
-        return request is not None and self._ask_to_load(*request)
-
-    def _on_add_module(self, argument: str) -> bool:
-        """`ADD_MODULE: <package>`."""
-        request = add_module_request(argument)
-        return request is not None and self._ask_to_load(*request)
-
     def _on_handoff(self, note: str) -> bool:
         """Continue the task in a fresh session that reads `note`, or ask the user after too many:
         a question like any other, whose answer starts a fresh session (with a fresh allowance)
@@ -773,22 +755,6 @@ class SessionTaskAgent(ITaskAgent):
         self._remind_at = None  # the compacted context is small again
         self._activity(f"context compacted, reading the handoff in {note}")
         self._spawn(self._send(_task_text(HANDED_OFF_COMPACTED, task, note=note) + held))
-
-    def _ask_to_load(self, command: Command, action: str) -> bool:
-        """Run a reload or add the agent asked for, after the user allows it on the permission
-        card (the same card as a tool), in Manual and Auto alike: Auto never skips it. The
-        outcome goes back as the next message."""
-        if isinstance(command, ReloadModule) and command.module_id == self._agent_id:
-            self._spawn(self._send(CODE_LOADED.format(
-                action=action, outcome="refused: you can't reload yourself during a task. Tell the user it's needed.",
-            )))  # fmt: skip
-            return True
-
-        def run() -> Awaitable[Result]:
-            return self._ctx.send(command)
-
-        self._gate.ask(action, run, always=True)  # a card in Auto too
-        return True
 
     async def _continue_fresh(self, note: str, held: str = "") -> None:
         task = self._task
@@ -941,22 +907,6 @@ class SessionTaskAgent(ITaskAgent):
         task = asyncio.create_task(coro)
         self._background.add(task)
         task.add_done_callback(self._background.discard)
-
-
-def reload_request(argument: str) -> tuple[ReloadModule, str] | None:
-    """`RELOAD: <module id> [now]`'s argument as a command and its description, or None if empty."""
-    words = argument.replace("`", " ").split()
-    if not words:
-        return None
-    now = len(words) > 1 and words[1].lower() == "now"
-    action = f"Reload the {words[0]} module with its new code" + (", now (cuts in)" if now else "")
-    return ReloadModule(module_id=words[0], now=now), action
-
-
-def add_module_request(argument: str) -> tuple[AddModule, str] | None:
-    """`ADD_MODULE: <package>`'s argument as a command and its description, or None if empty."""
-    words = argument.replace("`", " ").split()
-    return (AddModule(package=words[0]), f"Add the new module {words[0]}") if words else None
 
 
 def session_usage(agent_id: str, session: ClaudeSession) -> SessionUsage:

@@ -12,7 +12,6 @@ from assistant.contracts import (
     AgentStateChanged,
     AnswerPermission,
     QuestionKind,
-    ReloadModule,
     ReportKind,
     ReportTask,
     Result,
@@ -161,16 +160,22 @@ async def test_the_coordinator_ends_waiting_on_a_helper_and_is_resumed_by_its_en
 
 async def test_a_card_open_at_the_turn_end_ends_waiting_and_its_answer_resumes_the_task():
     rig = Rig()
-    agent = rig.add("worker")  # Manual: a RELOAD: line asks on a card
+    agent = rig.add("worker")  # Manual: an approval (a helper launch) asks on a card
     task = await rig.start("worker")
-    await rig.end_turn("worker", "Changed the module.\nRELOAD: ghost")
+
+    async def launch():
+        rig.ran.append("launched")
+        return Result.ok()
+
+    assert (await agent.request_approval("Launch the ghost helper", launch)).is_ok
+    await rig.end_turn("worker", "Asked to launch a helper.")
     record = rig.board.get(task)
     assert record.asked and record.question_kind is QuestionKind.PERMISSION  # the card stays the question
     assert not agent.has_task and not agent.info().active
     assert (await rig.board.answer(AnswerPermission(task_id=task, allow=True))).is_ok
     await rig.settle()
-    assert isinstance(rig.ran[-1], ReloadModule)
-    assert "[App] Reload the ghost module" in _resumed(rig, "worker", task)  # given back with the outcome
+    assert rig.ran[-1] == "launched"
+    assert "[App] Launch the ghost helper" in _resumed(rig, "worker", task)  # given back with the outcome
     assert rig.board.get(task).state is TaskState.ACTIVE and agent.info().active
     await rig.close()
 
@@ -241,7 +246,8 @@ async def test_an_agent_told_to_wait_drops_the_task_keeps_its_card_and_resumes_i
     agent = SessionTaskAgent(session, ctx, "worker", "a worker")
     assert (await agent.assign(Task(id="t1", text="build it"))).is_ok
     session.working = False
-    text = "Changed it.\nRELOAD: ghost"
+    assert (await agent.request_approval("Launch the ghost helper", lambda: asyncio.sleep(0, Result.ok()))).is_ok
+    text = "Asked to launch a helper."
     session.on_event({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}})
     session.on_event({"type": "result", "is_error": False, "result": text})
     await asyncio.sleep(0.05)

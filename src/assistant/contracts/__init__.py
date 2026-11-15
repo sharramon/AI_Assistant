@@ -70,6 +70,7 @@ from assistant.contracts.module import (
     ModuleLogs,
     ModulePermissions,
     ModuleProtocol,
+    ModuleStore,
     SubscriptionHandle,
     event_name_ok,
 )
@@ -97,7 +98,13 @@ from assistant.contracts.voice import (
     VoiceTranscript,
 )
 
+#: The contracts' version: one number for the whole package, up by one whenever the contracts change
+#: in any way. Changes are additive (tests/test_contract_surface.py), so a module written for a lower
+#: number still runs; one asking for a higher number (`contracts = N` in its module.toml) is refused.
+VERSION = 1
+
 __all__ = [
+    "VERSION",
     "AccessDenied",
     "AccessItem",
     "AccessKind",
@@ -146,6 +153,7 @@ __all__ = [
     "ModuleInfo",
     "ModuleLogs",
     "ModulePermissions",
+    "ModuleStore",
     "ModuleState",
     "ModuleStateChanged",
     "PermissionMode",

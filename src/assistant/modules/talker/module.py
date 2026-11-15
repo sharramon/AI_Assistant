@@ -319,7 +319,7 @@ class TalkerModule(ModuleProtocol):
             return  # milestones are the coordinator's feed; held items wait behind their tab's !
         session = self.session_for(agent)
         if event.kind is ReportKind.PERMISSION:
-            session.cards[event.task_id] = (agent, event.text)
+            session.open_card(event.task_id, agent, event.text)
         session.put(Item(f"[Task update: {event.kind}] {event.text}"))
 
     async def _on_focus(self, event: FocusChanged) -> None:
@@ -340,7 +340,7 @@ class TalkerModule(ModuleProtocol):
             kind = ReportKind.NEED
             if task.question_kind is QuestionKind.PERMISSION:
                 kind = ReportKind.PERMISSION
-                session.cards[task.id] = (agent, question)
+                session.open_card(task.id, agent, question)
             said.append(f"[Task update: {kind}] {question}")
         for agent, said in lines.items():
             if said:
@@ -359,7 +359,7 @@ class TalkerModule(ModuleProtocol):
         """A permissions handler card: said like a task's permission request, answered whole.
         It shows in the focused tab (as the temp UI puts it)."""
         session, name = self.session_for(self._focus), event.subject or event.module_id
-        session.cards[ACCESS_CARD + event.request_id] = (name, access_card_text(event))
+        session.open_card(ACCESS_CARD + event.request_id, name, access_card_text(event))
         session.put(Item(f"[Access card from {name}] {access_card_text(event)}"))
 
     async def _on_access_changed(self, event: PermissionChanged) -> None:

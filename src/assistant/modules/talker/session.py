@@ -5,6 +5,11 @@ one; the main tab's partner is the coordinator (the Main Assistant). Each sessio
 `claude` process, inbox and turn loop, history, open cards and transcript. Its tags act on its
 partner: WORK starts a task on it, ASK / PAUSE / LOOK / CANCEL / MODE / PASS reach its task,
 ALLOW / DENY answer its own cards. Only the main tab's session restarts the app.
+
+A card answer needs your turn (G17): ALLOW / DENY is acted on only in the turn a message of
+yours started, and only for a card that was already open when that message arrived. In any other
+turn (a task update, a status, a card being read out) the tag is dropped, logged, and the Talker
+is told so with its next input.
 """
 
 from __future__ import annotations
@@ -54,6 +59,12 @@ SPOKEN = "[Spoken] "  # before input from voice_in (InputReceived source "voice"
 ONLY_YOU_AUTO = "Only the user can switch {agent} to Auto, with the button in the app. Tell them so."
 RESTART_HERE = "Restarting the app is the Main Assistant's: tell the user to ask in the Main Assistant's tab."
 SORRY = "Sorry, something went wrong on my side."
+# A dropped card answer, told with the Talker's next input (no tag brackets in these: the tag must not come back).
+NOT_YOUR_TURN = ("[Status] Your {tag} was not passed on: a card answer counts only in your reply to the user's own "
+                 "message, and that turn was started by {source}. The request is still open. Ask the user, and "
+                 "answer it after they say yes or no.")  # fmt: skip
+CARD_CAME_AFTER = ("[Status] Your {tag} was not passed on: the request ({card}) came up after the user's message you "
+                   "were answering, so they haven't answered it yet. It is still open. Ask them about it first.")  # fmt: skip
 
 
 def access_card_text(event: PermissionRequested) -> str:
@@ -95,6 +106,15 @@ def split_tags(reply: str) -> tuple[str, list[tuple[str, str]]]:
     return text, tags
 
 
+def turn_source(item: Item) -> str:
+    """What started a Talker turn, in words: your message, or the app's item by its own label
+    (`[Task update: permission]`, `[Status]`, `[Access card from cv]`, `[Focus]`)."""
+    if item.input_id:
+        return "a message from the user"
+    label = re.match(r"\[[^\]]+\]", item.text)
+    return f"a {label.group(0)} message from the app" if label else "the app, not the user"
+
+
 @dataclass
 class Item:
     text: str
@@ -103,6 +123,7 @@ class Item:
     source: str | None = None  # the input's source; "voice" is marked [Spoken]
     reset: bool = False  # not a message: reset the session, in turn with the messages
     restart_note: bool = False  # the last session's reset instructions: deleted once sent
+    card_clock: int = 0  # your input: the tab's card count when it arrived (`TalkerSession.put`)
 
 
 class TalkerSession:
@@ -121,6 +142,9 @@ class TalkerSession:
         self.history: deque[str] = deque(history, maxlen=2 * ctx.config.get("context_exchanges", 6))
         self.cards: dict[str, tuple[str, str]] = {}  # open permission cards you've been told: task → (agent, text)
         self.answered: set[str] = set()  # tasks whose next "permission ..." update is our own answer
+        self.card_clock = 0  # how many cards have opened in this tab; each input is stamped with it on arrival
+        self._card_opened: dict[str, int] = {}  # card → the count when it opened (`open_card`)
+        self._not_passed: list[str] = []  # dropped card answers, told with the next input
         self.viewer_seen = 0  # the viewer note told so far (the module's sequence number)
         self._carry_over = bool(self.history)  # handed a history (a reload or a reset): tell the new session
         self._inbox: asyncio.Queue[Item] = asyncio.Queue()
@@ -166,7 +190,17 @@ class TalkerSession:
         return self._turn is not None and not self._turn.done()
 
     def put(self, item: Item) -> None:
+        if item.input_id:  # your message: it can answer only the cards open by now
+            item.card_clock = self.card_clock
         self._inbox.put_nowait(item)
+
+    def open_card(self, key: str, agent: str, text: str) -> None:
+        """A permission card you've now been told about (`cards`: key → agent, text), stamped with
+        when it opened: only a message of yours that arrives after it can answer it."""
+        if key not in self.cards:
+            self.card_clock += 1
+            self._card_opened = {k: n for k, n in self._card_opened.items() if k in self.cards} | {key: self.card_clock}
+        self.cards[key] = (agent, text)
 
     def status(self, text: str) -> None:
         """A [Status] turn in this tab."""
@@ -206,9 +240,12 @@ class TalkerSession:
         talker = self.talker
         said = SPOKEN + item.text if item.source == "voice" else item.text  # what the session and history see
         prompt, images = said, []
+        told, self._not_passed = self._not_passed, []  # card answers dropped since the last turn
         if item.input_id:
             notes, images = talker.notes_for(self, item)
-            prompt = "\n".join([f"{await self._usage_line()}", *notes, prompt])
+            prompt = "\n".join([f"{await self._usage_line()}", *told, *notes, prompt])
+        elif told:
+            prompt = "\n".join([*told, prompt])
         if self._carry_over:
             prompt = RESET_CONTEXT.format(history="\n".join(self.history)) + "\n\n" + prompt
             self._carry_over = False
@@ -399,9 +436,17 @@ class TalkerSession:
         self.status(result.value if result.is_ok else f"Couldn't ask to restart: {result.error}")
 
     async def _tag_answer(self, tag: str, argument: str, item: Item) -> None:
-        """ALLOW / DENY: answer one open permission card."""
+        """ALLOW / DENY: answer one open permission card. Only in a turn your message started, and
+        only a card that was open when that message arrived; otherwise the tag is dropped (`_drop_answer`)."""
+        if not item.input_id:
+            self._drop_answer(NOT_YOUR_TURN.format(tag=tag, source=turn_source(item)))
+            return
         task_id = self._pick_card(argument.strip())
         if task_id is None:
+            return
+        if self._card_opened.get(task_id, 0) > item.card_clock:
+            agent, text = self.cards[task_id]
+            self._drop_answer(CARD_CAME_AFTER.format(tag=tag, card=f"{self.talker.name(agent)}: {text}"))
             return
         ctx = self.talker.ctx
         self.answered.add(task_id)
@@ -417,6 +462,12 @@ class TalkerSession:
         else:
             self.answered.discard(task_id)
             self.status(f"Couldn't answer the permission request (maybe already answered): {result.error}")
+
+    def _drop_answer(self, why: str) -> None:
+        """A card answer that wasn't yours to give: not passed on, logged, and told to the Talker
+        with its next input (a line before it, never a turn of its own, so it can't loop)."""
+        self.talker.ctx.log.warning("Dropped a card answer from the Talker (%s's tab): %s", self.partner, why)
+        self._not_passed.append(why)
 
     async def _tag_cancel(self, tag: str, argument: str, item: Item) -> None:
         talker = self.talker

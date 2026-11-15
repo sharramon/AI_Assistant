@@ -41,6 +41,7 @@ from assistant.core.bus import EventBus
 from assistant.core.callers import Callers
 from assistant.core.container import Container
 from assistant.core.context import ScopedContext
+from assistant.core.counters import Counters
 from assistant.core.directory import CORE_ID, CoreMenu
 from assistant.core.door import CORE_LINE, CoreDoor
 from assistant.core.generated import GeneratedFiles
@@ -50,7 +51,9 @@ from assistant.core.permissions import PermissionsHandler, PermissionsMenu, Perm
 from assistant.core.permissions.handler import YOU
 from assistant.core.registry import resolve_modules
 from assistant.core.router import CommandRouter
+from assistant.core.store import StateStore, StorePort
 from assistant.core.tools import MenuTable, MenuTools, dispatch_tool
+from assistant.core.trace import TRACE_FILE, Trace
 from assistant.infra.config import config_folder, module_config_files
 from assistant.infra.mcp_door import DoorServer
 
@@ -85,11 +88,19 @@ class App:
         self._permission_config = core.get("permissions", {})  # `you` and `relays` for the control commands (R2)
         self._config_dir = config_folder(config_dir)
         self.logs = SessionLogs(logs, config.get("logging", {}).get("dir", "logs"))
+        # The store port: what modules keep across a restart (`ctx.store`), one file each in `[core] state_dir`.
+        self.state = StateStore.from_config(core.get("state_dir"))
         self._module_config = config.get("modules", {})
         self._config_loader = config_loader
         self._reload_idle_timeout = core.get("reload_idle_timeout", 300.0)
-        self.router = CommandRouter(core.get("command_timeout", 30.0), core.get("command_timeouts", {}))
-        self.bus = EventBus(core.get("event_queue_size", 100), core.get("event_handler_timeout", 10.0))
+        # Always on: what the router, the bus and the permissions handler count (generated/stats.json, modules.stats).
+        self.counters = Counters()
+        # Off unless `[core] trace = true`: one line per command and event in the launch's trace.jsonl.
+        self.trace = Trace(self.logs.sink(TRACE_FILE)) if core.get("trace") else None
+        self.router = CommandRouter(core.get("command_timeout", 30.0), core.get("command_timeouts", {}),
+                                    counters=self.counters, trace=self.trace)  # fmt: skip
+        self.bus = EventBus(core.get("event_queue_size", 100), core.get("event_handler_timeout", 10.0),
+                            counters=self.counters, trace=self.trace)  # fmt: skip
         self.container = Container()
         self.menus = MenuTable()  # the linked menus, core-private (G16): InvokeTool reaches them, nothing else
         self._lifecycle = LifecycleManager(
@@ -107,6 +118,7 @@ class App:
         self.permissions = PermissionsHandler.from_config(
             core.get("permissions", {}), self.router.send, self.bus.publish, self.container.get_one,
             mode_of=self.callers.mode, config_dir=self._config_dir,  # protected like config/
+            counters=self.counters,
         )
         self._handlers = {
             AnswerPermissionRequest: self.permissions.answer,
@@ -128,7 +140,8 @@ class App:
             ShutdownRequested: self._on_shutdown_requested,  # a command (D5): only senders that declare it
         }
         # The core's own menu (module control), offered through InvokeTool under the id "core".
-        self.core_menu = CoreMenu(self.router.send, PermissionsPort(CORE_ID, self.permissions), self._module_docs)
+        self.core_menu = CoreMenu(self.router.send, PermissionsPort(CORE_ID, self.permissions), self._module_docs,
+                                  self.counters.report, self.callers.claims.get)  # fmt: skip
         self.core_menu_tools = MenuTools(CoreMenu.menu, self.core_menu)
         # The grant calls (permissions.*), on the same "core" menu.
         self.permissions_menu_tools = MenuTools(PermissionsMenu.menu, PermissionsMenu(self.permissions))
@@ -143,7 +156,9 @@ class App:
         # The contracts the core provides itself (owner "core"), given to the container at start.
         self._provides = {IAgentNames: self.callers, IModuleDoor: self.door}
         # generated/: the live module list, directory and dependencies, written at start and on every change.
-        self.generated = GeneratedFiles.from_config(core.get("generated_dir"), self._lifecycle, self.core_specs)
+        # stats.json (the counters) is written with them, and once more at shutdown.
+        self.generated = GeneratedFiles.from_config(core.get("generated_dir"), self._lifecycle, self.core_specs,
+                                                    self.counters.report)  # fmt: skip
         self._started = False
         self._stopping = asyncio.Event()
         self.restart_requested = False  # a ShutdownRequested asked for a restart
@@ -187,6 +202,8 @@ class App:
         self.menus.remove(self.core_menu_tools)
         self.menus.remove(self.permissions_menu_tools)
         await self.bus.close()
+        if self._started:
+            self.generated.write_stats()  # the launch's last counts
         log.info("Stopped")
 
     def request_shutdown(self) -> None:
@@ -409,4 +426,5 @@ class App:
             you=self.callers.you,
             relays=self.callers.relays,
             menus=self.menus,
+            store=StorePort(manifest.id, self.state),
         )

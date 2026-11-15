@@ -16,7 +16,6 @@ from assistant.contracts import (
     DeactivateModule,
     Event,
     InvokeTool,
-    ITaskAgent,
     Manifest,
     ModuleContext,
     ModuleEvent,
@@ -34,13 +33,15 @@ from assistant.core.door import CoreDoor
 from assistant.core.logs import SessionLogs
 from assistant.core.permissions import PermissionsPort
 from assistant.core.router import CommandHandler, CommandRouter
+from assistant.core.store import StorePort
 from assistant.core.tools import MenuTable, MenuTools
 
 RELAY = "relay"  # a module relaying your answer to a card (`[core.permissions] relays`: the Talker's ALLOW / DENY)
-AGENT = "agent"  # a task agent's module, sending the step you allowed on its own card (RELOAD: / ADD_MODULE:)
 
 #: The control commands (decision D3): only the core and a `you` caller (`[core.permissions] you`)
 #: send them, plus the others each one names. Auto is never set by anyone but you (G17).
+#: `ReloadModule` and `AddModule` name nobody: an agent asks through the core's menu
+#: (`modules.reload`, `modules.add`), whose confirm card you answer, and the core sends the command.
 #: `ActivateModule` isn't one: a module's own access card guards its start (job_search turns cv on).
 #: `CancelTask` isn't either: it goes through the Hub's menu, which checks the caller.
 #: `SetPermissionMode` isn't either (R3): its handler, the core's, lets Auto in only from you, and
@@ -50,8 +51,8 @@ CONTROL: dict[type[Command], frozenset[str]] = {
     RemoveModule: frozenset(),
     AnswerPermission: frozenset({RELAY}),
     AnswerPermissionRequest: frozenset({RELAY}),
-    ReloadModule: frozenset({AGENT}),
-    AddModule: frozenset({AGENT}),
+    ReloadModule: frozenset(),
+    AddModule: frozenset(),
 }
 
 
@@ -70,6 +71,7 @@ class ScopedContext(ModuleContext):
         you: Iterable[str] = (),
         relays: Iterable[str] = (),
         menus: MenuTable | None = None,
+        store: StorePort | None = None,
     ):
         self._menus = menus if menus is not None else MenuTable()
         self._linked: list[MenuTools] = []
@@ -81,6 +83,7 @@ class ScopedContext(ModuleContext):
         self.handover = handover
         self.permissions = permissions or PermissionsPort(manifest.id)
         self.logs = logs or SessionLogs()
+        self.store = store or StorePort(manifest.id)  # without the app's store: kept in memory only
         self._manifest = manifest
         self._router = router
         self._bus = bus
@@ -150,7 +153,7 @@ class ScopedContext(ModuleContext):
         if self._closed:
             self.log.debug("Dropped %s published after %s stopped", type(event).__name__, self.module_id)
             return
-        self._bus.publish(event)
+        self._bus.publish(event, self.module_id)  # the publisher, for the trace
 
     def handle(self, command_type, handler) -> None:
         self._check_open()
@@ -183,8 +186,7 @@ class ScopedContext(ModuleContext):
         """Whether this module may send `command_type` (`CONTROL`)."""
         others = CONTROL.get(command_type)
         return (others is None or self.module_id in self._you
-                or (RELAY in others and self.module_id in self._relays)
-                or (AGENT in others and ITaskAgent in self._manifest.provides))  # fmt: skip
+                or (RELAY in others and self.module_id in self._relays))  # fmt: skip
 
     def cancel(self, correlation_id: str) -> int:
         return self._router.cancel(correlation_id)

@@ -76,7 +76,9 @@ stays open across the restart."""
 
 _TAGS_REST = """
 - <<ALLOW>> or <<DENY>> answer the open permission request, only after the user has \
-clearly said yes or no to it. With more than one open, name it: <<ALLOW: agent>>.
+clearly said yes or no to it. With more than one open, name it: <<ALLOW: agent>>. It counts \
+only in your reply to the user's own message, sent after the request came up: in any other \
+turn (a task update, a status, a card being read out) the app drops it and tells you so.
 - <<MODE: manual>> switch {agent} back to Manual permissions, when the user \
 asks. You can never switch it to Auto: only the user can, with the button in the app."""
 

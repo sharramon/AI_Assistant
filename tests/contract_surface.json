@@ -1,0 +1,2458 @@
+{
+  "surface": {
+    "AccessDenied": {
+      "abstract": [],
+      "bases": [
+        "Exception"
+      ],
+      "fields": {},
+      "kind": "class",
+      "methods": {}
+    },
+    "AccessItem": {
+      "abstract": [],
+      "bases": [
+        "BaseModel"
+      ],
+      "fields": {
+        "kind": {
+          "type": "AccessKind"
+        },
+        "target": {
+          "default": "''",
+          "type": "str"
+        }
+      },
+      "kind": "class",
+      "methods": {
+        "from_key": "class (cls, key: 'str') -> 'AccessItem'",
+        "key": "property",
+        "label": "property",
+        "trimmable": "property"
+      }
+    },
+    "AccessKind": {
+      "abstract": [],
+      "bases": [
+        "StrEnum"
+      ],
+      "fields": {},
+      "kind": "enum",
+      "members": {
+        "CHROME": "'chrome'",
+        "COMMAND": "'command'",
+        "MESSAGE": "'message'",
+        "PYTHON": "'python'",
+        "READ": "'read'",
+        "WORKSPACE": "'workspace'",
+        "WRITE": "'write'"
+      },
+      "methods": {}
+    },
+    "AccessNote": {
+      "abstract": [],
+      "bases": [
+        "BaseModel"
+      ],
+      "fields": {
+        "items": {
+          "default": "()",
+          "type": "tuple[str, ...]"
+        },
+        "source": {
+          "default": "'rule'",
+          "type": "Literal['rule', 'review', 'refused']"
+        },
+        "text": {
+          "type": "str"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "AccessPending": {
+      "abstract": [],
+      "bases": [
+        "Exception"
+      ],
+      "fields": {},
+      "kind": "class",
+      "methods": {}
+    },
+    "ActivateModule": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "module_id": {
+          "type": "str"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "AddCardNotes": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "notes": {
+          "default": "()",
+          "type": "tuple[str, ...]"
+        },
+        "request_id": {
+          "type": "str"
+        },
+        "reviewed": {
+          "default": "True",
+          "type": "bool"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "AddModule": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "activate": {
+          "default": "True",
+          "type": "bool"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "package": {
+          "type": "str"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "AgentActivity": {
+      "abstract": [],
+      "bases": [
+        "Event"
+      ],
+      "fields": {
+        "agent_id": {
+          "type": "str"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "task_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "text": {
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "AgentInfo": {
+      "abstract": [],
+      "bases": [
+        "BaseModel"
+      ],
+      "fields": {
+        "agent_id": {
+          "type": "str"
+        },
+        "capabilities": {
+          "default": "()",
+          "type": "tuple[str, ...]"
+        },
+        "description": {
+          "type": "str"
+        },
+        "named_only": {
+          "default": "False",
+          "type": "bool"
+        },
+        "permission_mode": {
+          "default": "<PermissionMode.MANUAL: 'manual'>",
+          "type": "PermissionMode"
+        },
+        "state": {
+          "default": "<AgentState.IDLE: 'idle'>",
+          "type": "AgentState"
+        },
+        "write_folders": {
+          "default": "()",
+          "type": "tuple[str, ...]"
+        }
+      },
+      "kind": "class",
+      "methods": {
+        "active": "property"
+      }
+    },
+    "AgentNotice": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "agent_id": {
+          "type": "str"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "source": {
+          "default": "''",
+          "type": "str"
+        },
+        "text": {
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "AgentState": {
+      "abstract": [],
+      "bases": [
+        "StrEnum"
+      ],
+      "fields": {},
+      "kind": "enum",
+      "members": {
+        "ACTIVE": "'active'",
+        "IDLE": "'idle'"
+      },
+      "methods": {}
+    },
+    "AgentStateChanged": {
+      "abstract": [],
+      "bases": [
+        "Event"
+      ],
+      "fields": {
+        "agent_id": {
+          "type": "str"
+        },
+        "change": {
+          "default": "'state'",
+          "type": "Literal['state', 'opened', 'closed']"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "state": {
+          "default": "<AgentState.IDLE: 'idle'>",
+          "type": "AgentState"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "AnswerPermission": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "allow": {
+          "type": "bool"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "task_id": {
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "AnswerPermissionRequest": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "allow": {
+          "type": "bool"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "keep": {
+          "default": "None",
+          "type": "tuple[str, ...] | None"
+        },
+        "remember": {
+          "default": "True",
+          "type": "bool"
+        },
+        "request_id": {
+          "type": "str"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "CancelTask": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "task_id": {
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "Command": {
+      "abstract": [],
+      "bases": [
+        "Message"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "Contract": {
+      "abstract": [],
+      "bases": [
+        "ABC"
+      ],
+      "fields": {
+        "multiple": {
+          "default": "False",
+          "type": "ClassVar[bool]"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "DeactivateModule": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "module_id": {
+          "type": "str"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        },
+        "with_dependents": {
+          "default": "False",
+          "type": "bool"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "DeliverMessage": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "agent_id": {
+          "type": "str"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "sender": {
+          "type": "str"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "text": {
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "Event": {
+      "abstract": [],
+      "bases": [
+        "Message"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "FocusChanged": {
+      "abstract": [],
+      "bases": [
+        "Event"
+      ],
+      "fields": {
+        "agent_id": {
+          "type": "str"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "previous": {
+          "default": "''",
+          "type": "str"
+        },
+        "released": {
+          "default": "()",
+          "type": "tuple[TaskInfo, ...]"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "FocusSuggested": {
+      "abstract": [],
+      "bases": [
+        "Event"
+      ],
+      "fields": {
+        "agent_id": {
+          "type": "str"
+        },
+        "by": {
+          "default": "''",
+          "type": "str"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "reason": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "GetMenu": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "module_id": {
+          "type": "str"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "GetTaskStatus": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "task_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "IAgentNames": {
+      "abstract": [
+        "check",
+        "claim",
+        "release",
+        "taken"
+      ],
+      "bases": [
+        "Contract"
+      ],
+      "fields": {
+        "multiple": {
+          "default": "False",
+          "type": "ClassVar[bool]"
+        }
+      },
+      "kind": "class",
+      "methods": {
+        "check": "async (self, agent_id: 'str', owner: 'str') -> 'str | None'",
+        "claim": "async (self, agent_id: 'str', owner: 'str') -> 'Result'",
+        "is_you": "(self, caller: 'str') -> 'bool'",
+        "mode": "(self, agent_id: 'str') -> 'PermissionMode'",
+        "release": "(self, agent_id: 'str', owner: 'str') -> 'None'",
+        "taken": "(self) -> 'dict[str, str]'"
+      }
+    },
+    "IModuleDoor": {
+      "abstract": [
+        "mcp_config"
+      ],
+      "bases": [
+        "Contract"
+      ],
+      "fields": {
+        "multiple": {
+          "default": "False",
+          "type": "ClassVar[bool]"
+        }
+      },
+      "kind": "class",
+      "methods": {
+        "mcp_config": "(self, caller: 'str') -> 'dict[str, Any]'"
+      }
+    },
+    "IPageOpener": {
+      "abstract": [
+        "open"
+      ],
+      "bases": [
+        "Contract"
+      ],
+      "fields": {
+        "multiple": {
+          "default": "False",
+          "type": "ClassVar[bool]"
+        }
+      },
+      "kind": "class",
+      "methods": {
+        "open": "async (self, path: 'str', quote: 'str | None' = None, heading: 'str | None' = None, front: 'bool' = False) -> 'Result'"
+      }
+    },
+    "ITaskAgent": {
+      "abstract": [
+        "answer_permission",
+        "assign",
+        "cancel",
+        "info",
+        "message"
+      ],
+      "bases": [
+        "Contract"
+      ],
+      "fields": {
+        "multiple": {
+          "default": "True",
+          "type": "ClassVar[bool]"
+        }
+      },
+      "kind": "class",
+      "methods": {
+        "answer_permission": "async (self, task_id: 'str', allow: 'bool') -> 'Result'",
+        "assign": "async (self, task: 'Task') -> 'Result'",
+        "cancel": "async (self, task_id: 'str') -> 'Result'",
+        "info": "(self) -> 'AgentInfo'",
+        "message": "async (self, task_id: 'str', text: 'str', resume: 'bool' = True) -> 'Result'",
+        "note": "(self, text: 'str') -> 'None'",
+        "request_approval": "async (self, action: 'str', run: 'Callable[[], Awaitable[Result]]') -> 'Result'",
+        "reset": "async (self) -> 'Result'",
+        "set_permission_mode": "async (self, mode: 'PermissionMode') -> 'Result'"
+      }
+    },
+    "IToolProvider": {
+      "abstract": [
+        "invoke",
+        "tools"
+      ],
+      "bases": [
+        "Contract"
+      ],
+      "fields": {
+        "multiple": {
+          "default": "True",
+          "type": "ClassVar[bool]"
+        }
+      },
+      "kind": "class",
+      "methods": {
+        "invoke": "async (self, name: 'str', args: 'dict[str, Any]') -> 'Result'",
+        "invoke_as": "async (self, name: 'str', args: 'dict[str, Any]', caller: 'str') -> 'Result'",
+        "tools": "(self) -> 'list[ToolSpec]'"
+      }
+    },
+    "IVoice": {
+      "abstract": [
+        "finish",
+        "listen"
+      ],
+      "bases": [
+        "Contract"
+      ],
+      "fields": {
+        "multiple": {
+          "default": "False",
+          "type": "ClassVar[bool]"
+        }
+      },
+      "kind": "class",
+      "methods": {
+        "finish": "async (self, session_id: 'str', discard: 'bool' = False) -> 'Result'",
+        "listen": "async (self, session_id: 'str', destination: 'VoiceDestination' = <VoiceDestination.CALLER: 'caller'>) -> 'Result'"
+      }
+    },
+    "InputReceived": {
+      "abstract": [],
+      "bases": [
+        "Event"
+      ],
+      "fields": {
+        "agent_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "conversation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "source": {
+          "type": "str"
+        },
+        "text": {
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "InvokeTool": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "args": {
+          "default": "factory dict",
+          "type": "dict[str, Any]"
+        },
+        "caller": {
+          "default": "''",
+          "type": "str"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "name": {
+          "type": "str"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "ListAgents": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "ListModules": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "ListeningState": {
+      "abstract": [],
+      "bases": [
+        "StrEnum"
+      ],
+      "fields": {},
+      "kind": "enum",
+      "members": {
+        "DROPPED": "'dropped'",
+        "FAILED": "'failed'",
+        "FINISHING": "'finishing'",
+        "IDLE": "'idle'",
+        "LISTENING": "'listening'",
+        "STARTING": "'starting'"
+      },
+      "methods": {}
+    },
+    "MAX_SNIPS": {
+      "kind": "constant",
+      "type": "int",
+      "value": 3
+    },
+    "Manifest": {
+      "abstract": [],
+      "bases": [
+        "object"
+      ],
+      "fields": {
+        "description": {
+          "default": "''",
+          "type": "str"
+        },
+        "handles": {
+          "default": "()",
+          "type": "tuple[type[Command], ...]"
+        },
+        "id": {
+          "type": "str"
+        },
+        "listens": {
+          "default": "()",
+          "type": "tuple[type[Event], ...]"
+        },
+        "listens_named": {
+          "default": "()",
+          "type": "tuple[str, ...]"
+        },
+        "needs": {
+          "default": "()",
+          "type": "tuple[str, ...]"
+        },
+        "optional": {
+          "default": "()",
+          "type": "tuple[type[Contract], ...]"
+        },
+        "optional_permissions": {
+          "default": "()",
+          "type": "tuple[str, ...]"
+        },
+        "packages": {
+          "default": "()",
+          "type": "tuple[str, ...]"
+        },
+        "permissions": {
+          "default": "()",
+          "type": "tuple[str, ...]"
+        },
+        "provides": {
+          "default": "()",
+          "type": "tuple[type[Contract], ...]"
+        },
+        "publishes": {
+          "default": "()",
+          "type": "tuple[type[Event], ...]"
+        },
+        "publishes_named": {
+          "default": "()",
+          "type": "tuple[str, ...]"
+        },
+        "requires": {
+          "default": "()",
+          "type": "tuple[type[Contract], ...]"
+        },
+        "sends": {
+          "default": "()",
+          "type": "tuple[type[Command], ...]"
+        },
+        "uses": {
+          "default": "()",
+          "type": "tuple[type[Contract], ...]"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "Menu": {
+      "abstract": [],
+      "bases": [
+        "object"
+      ],
+      "fields": {},
+      "kind": "class",
+      "methods": {
+        "__init__": "(self) -> 'None'",
+        "allowed": "(self, name: 'str', caller: 'str') -> 'bool'",
+        "call": "async (self, module: 'Any', name: 'str', args: 'Mapping[str, Any]', caller: 'str' = '') -> 'Result'",
+        "check": "(self, name: 'str', args: 'Mapping[str, Any]') -> 'str | None'",
+        "get": "(self, name: 'str') -> 'MenuItem | None'",
+        "item": "(self, name: 'str', description: 'str', properties: 'Mapping[str, dict[str, Any]] | None' = None, required: 'Iterable[str]' = (), callers: 'Iterable[str]' = (), ask: 'str | None' = None, ask_when: 'str' = '') -> 'Callable[[Callable], Callable]'",
+        "items": "(self) -> 'list[MenuItem]'",
+        "names": "(self) -> 'list[str]'",
+        "specs": "(self) -> 'list[ToolSpec]'"
+      }
+    },
+    "MenuItem": {
+      "abstract": [],
+      "bases": [
+        "object"
+      ],
+      "fields": {
+        "ask": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "ask_when": {
+          "default": "''",
+          "type": "str"
+        },
+        "callers": {
+          "default": "()",
+          "type": "tuple[str, ...]"
+        },
+        "method": {
+          "type": "str"
+        },
+        "spec": {
+          "type": "ToolSpec"
+        },
+        "takes_caller": {
+          "default": "False",
+          "type": "bool"
+        }
+      },
+      "kind": "class",
+      "methods": {
+        "asks": "(self, args: 'Mapping[str, Any]') -> 'bool'"
+      }
+    },
+    "Message": {
+      "abstract": [],
+      "bases": [
+        "BaseModel"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "ModuleContext": {
+      "abstract": [
+        "cancel",
+        "get_all",
+        "get_one",
+        "handle",
+        "provide",
+        "publish",
+        "send",
+        "subscribe"
+      ],
+      "bases": [
+        "ABC"
+      ],
+      "fields": {
+        "config": {
+          "type": "dict[str, Any]"
+        },
+        "handover": {
+          "default": "None",
+          "type": "Any"
+        },
+        "log": {
+          "type": "Logger"
+        },
+        "logs": {
+          "type": "ModuleLogs"
+        },
+        "module_id": {
+          "type": "str"
+        },
+        "permissions": {
+          "type": "ModulePermissions"
+        },
+        "store": {
+          "type": "ModuleStore"
+        }
+      },
+      "kind": "class",
+      "methods": {
+        "cancel": "(self, correlation_id: 'str') -> 'int'",
+        "get_all": "(self, contract: 'type[C]') -> 'list[C]'",
+        "get_one": "(self, contract: 'type[C]') -> 'C | None'",
+        "handle": "(self, command_type: 'type[K]', handler: 'Callable[[K], Awaitable[Result]]') -> 'None'",
+        "provide": "(self, contract: 'type[C]', impl: 'C') -> 'None'",
+        "publish": "(self, event: 'Event') -> 'None'",
+        "publish_named": "(self, name: 'str', data: 'Mapping[str, Any] | None' = None) -> 'None'",
+        "send": "async (self, command: 'Command', timeout: 'float | None' = None) -> 'Result'",
+        "subscribe": "(self, event_type: 'type[E]', handler: 'Callable[[E], Awaitable[None]]') -> 'SubscriptionHandle | None'",
+        "subscribe_named": "(self, name: 'str', handler: 'Callable[[ModuleEvent], Awaitable[None]]') -> 'SubscriptionHandle'",
+        "unsubscribe": "(self, handle: 'SubscriptionHandle') -> 'None'",
+        "withdraw": "(self, contract: 'type[C]', impl: 'C') -> 'None'"
+      }
+    },
+    "ModuleEvent": {
+      "abstract": [],
+      "bases": [
+        "Event"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "data": {
+          "default": "factory dict",
+          "type": "dict[str, Any]"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "name": {
+          "type": "str"
+        },
+        "source": {
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "ModuleInfo": {
+      "abstract": [],
+      "bases": [
+        "BaseModel"
+      ],
+      "fields": {
+        "description": {
+          "default": "''",
+          "type": "str"
+        },
+        "id": {
+          "type": "str"
+        },
+        "provides": {
+          "default": "()",
+          "type": "tuple[str, ...]"
+        },
+        "requires": {
+          "default": "()",
+          "type": "tuple[str, ...]"
+        },
+        "state": {
+          "type": "ModuleState"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "ModuleLogs": {
+      "abstract": [
+        "folder",
+        "sink"
+      ],
+      "bases": [
+        "ABC"
+      ],
+      "fields": {},
+      "kind": "class",
+      "methods": {
+        "folder": "(self) -> 'Path'",
+        "sink": "(self, name: 'str') -> 'Any'"
+      }
+    },
+    "ModulePermissions": {
+      "abstract": [
+        "has",
+        "request"
+      ],
+      "bases": [
+        "ABC"
+      ],
+      "fields": {},
+      "kind": "class",
+      "methods": {
+        "ask": "async (self, item: 'AccessItem', agent_id: 'str', reason: 'str' = '') -> 'bool'",
+        "confirm": "async (self, what: 'str', action: 'Any', caller: 'str' = '', reason: 'str' = '', wait: 'bool' = False, risky: 'bool' = False) -> 'Result'",
+        "granted": "(self, item: 'AccessItem', agent_id: 'str') -> 'bool'",
+        "has": "(self, name: 'str') -> 'bool'",
+        "own_agent": "(self, agent_id: 'str', subject: 'str') -> 'None'",
+        "request": "async (self, name: 'str', reason: 'str' = '') -> 'bool'",
+        "request_set": "async (self, items: 'Sequence[AccessItem]', reason: 'str' = '', subject: 'str' = '', wait: 'bool' = False) -> 'tuple[AccessItem, ...]'"
+      }
+    },
+    "ModuleProtocol": {
+      "abstract": [
+        "init"
+      ],
+      "bases": [
+        "ABC"
+      ],
+      "fields": {
+        "manifest": {
+          "type": "ClassVar[Manifest]"
+        },
+        "menu": {
+          "default": "None",
+          "type": "ClassVar[Menu | None]"
+        }
+      },
+      "kind": "class",
+      "methods": {
+        "busy": "(self) -> 'str | None'",
+        "export_state": "(self) -> 'Any'",
+        "init": "async (self, ctx: 'ModuleContext') -> 'None'",
+        "start": "async (self) -> 'None'",
+        "stop": "async (self) -> 'None'"
+      }
+    },
+    "ModuleState": {
+      "abstract": [],
+      "bases": [
+        "StrEnum"
+      ],
+      "fields": {},
+      "kind": "enum",
+      "members": {
+        "ACTIVE": "'active'",
+        "FAILED": "'failed'",
+        "INACTIVE": "'inactive'",
+        "RELOADING": "'reloading'",
+        "STARTING": "'starting'",
+        "STOPPING": "'stopping'"
+      },
+      "methods": {}
+    },
+    "ModuleStateChanged": {
+      "abstract": [],
+      "bases": [
+        "Event"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "module_id": {
+          "type": "str"
+        },
+        "state": {
+          "type": "ModuleState"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "ModuleStore": {
+      "abstract": [
+        "clear",
+        "load",
+        "save"
+      ],
+      "bases": [
+        "ABC"
+      ],
+      "fields": {},
+      "kind": "class",
+      "methods": {
+        "clear": "(self) -> 'None'",
+        "load": "(self) -> 'dict[str, Any] | None'",
+        "save": "(self, state: 'dict[str, Any]') -> 'None'"
+      }
+    },
+    "PASTED_FILE": {
+      "kind": "constant",
+      "type": "str",
+      "value": "(pasted)"
+    },
+    "PermissionChanged": {
+      "abstract": [],
+      "bases": [
+        "Event"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "granted": {
+          "default": "()",
+          "type": "tuple[AccessItem, ...]"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "module_id": {
+          "type": "str"
+        },
+        "request_id": {
+          "default": "''",
+          "type": "str"
+        },
+        "subject": {
+          "default": "''",
+          "type": "str"
+        },
+        "text": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "PermissionMode": {
+      "abstract": [],
+      "bases": [
+        "StrEnum"
+      ],
+      "fields": {},
+      "kind": "enum",
+      "members": {
+        "AUTO": "'auto'",
+        "MANUAL": "'manual'"
+      },
+      "methods": {}
+    },
+    "PermissionModeChanged": {
+      "abstract": [],
+      "bases": [
+        "Event"
+      ],
+      "fields": {
+        "agent_id": {
+          "type": "str"
+        },
+        "answered": {
+          "default": "False",
+          "type": "bool"
+        },
+        "applies": {
+          "default": "'now'",
+          "type": "Literal['now', 'next_task']"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "mode": {
+          "type": "PermissionMode"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "PermissionRequested": {
+      "abstract": [],
+      "bases": [
+        "Event"
+      ],
+      "fields": {
+        "action": {
+          "default": "'access'",
+          "type": "Literal['access', 'grant', 'revoke', 'message', 'confirm']"
+        },
+        "caller": {
+          "default": "''",
+          "type": "str"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "items": {
+          "default": "()",
+          "type": "tuple[AccessItem, ...]"
+        },
+        "module_id": {
+          "type": "str"
+        },
+        "notes": {
+          "default": "()",
+          "type": "tuple[AccessNote, ...]"
+        },
+        "reason": {
+          "default": "''",
+          "type": "str"
+        },
+        "request_id": {
+          "type": "str"
+        },
+        "reviewed": {
+          "default": "None",
+          "type": "bool | None"
+        },
+        "rules": {
+          "default": "()",
+          "type": "tuple[str, ...]"
+        },
+        "subject": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "QuestionKind": {
+      "abstract": [],
+      "bases": [
+        "StrEnum"
+      ],
+      "fields": {},
+      "kind": "enum",
+      "members": {
+        "NEED": "'need'",
+        "NONE": "''",
+        "PERMISSION": "'permission'",
+        "RISKY": "'risky'",
+        "WAIT": "'wait'"
+      },
+      "methods": {
+        "of": "class (cls, kind: 'ReportKind | None', text: 'str') -> 'QuestionKind'"
+      }
+    },
+    "RISKY_PREFIX": {
+      "kind": "constant",
+      "type": "str",
+      "value": "Risky:"
+    },
+    "ReloadModule": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "module_id": {
+          "type": "str"
+        },
+        "now": {
+          "default": "False",
+          "type": "bool"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "RemoveModule": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "module_id": {
+          "type": "str"
+        },
+        "purge": {
+          "default": "False",
+          "type": "bool"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "ReportKind": {
+      "abstract": [],
+      "bases": [
+        "StrEnum"
+      ],
+      "fields": {},
+      "kind": "enum",
+      "members": {
+        "DONE": "'done'",
+        "FAILED": "'failed'",
+        "MILESTONE": "'milestone'",
+        "NEED": "'need'",
+        "PERMISSION": "'permission'",
+        "PROGRESS": "'progress'",
+        "REPLY": "'reply'",
+        "TURN_END": "'turn_end'"
+      },
+      "methods": {}
+    },
+    "ReportTask": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "card_open": {
+          "default": "False",
+          "type": "bool"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "key": {
+          "default": "''",
+          "type": "str"
+        },
+        "kind": {
+          "type": "ReportKind"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "task_id": {
+          "type": "str"
+        },
+        "text": {
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "ResetRequested": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "agent_id": {
+          "type": "str"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "ResponseReady": {
+      "abstract": [],
+      "bases": [
+        "Event"
+      ],
+      "fields": {
+        "agent_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "conversation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "text": {
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "Result": {
+      "abstract": [],
+      "bases": [
+        "BaseModel"
+      ],
+      "fields": {
+        "error": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "retryable": {
+          "default": "False",
+          "type": "bool"
+        },
+        "status": {
+          "type": "Status"
+        },
+        "value": {
+          "default": "None",
+          "type": "Any"
+        }
+      },
+      "kind": "class",
+      "methods": {
+        "cancelled": "class (cls, error: 'str' = 'Cancelled') -> 'Result'",
+        "failed": "class (cls, error: 'str', retryable: 'bool' = False) -> 'Result'",
+        "invalid_arguments": "class (cls, error: 'str') -> 'Result'",
+        "is_ok": "property",
+        "not_available": "class (cls, error: 'str') -> 'Result'",
+        "ok": "class (cls, value: 'Any' = None) -> 'Result'",
+        "timed_out": "class (cls, error: 'str') -> 'Result'"
+      }
+    },
+    "ReviewAccessList": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "items": {
+          "default": "()",
+          "type": "tuple[str, ...]"
+        },
+        "reason": {
+          "default": "''",
+          "type": "str"
+        },
+        "request_id": {
+          "type": "str"
+        },
+        "reviewer": {
+          "type": "str"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "timeout": {
+          "default": "90.0",
+          "type": "float"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        },
+        "warnings": {
+          "default": "()",
+          "type": "tuple[str, ...]"
+        },
+        "who": {
+          "type": "str"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "SendToTask": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "resume": {
+          "default": "True",
+          "type": "bool"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "task_id": {
+          "type": "str"
+        },
+        "text": {
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "SessionTheme": {
+      "abstract": [],
+      "bases": [
+        "Event"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "text": {
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "SessionUsage": {
+      "abstract": [],
+      "bases": [
+        "Event"
+      ],
+      "fields": {
+        "agent_id": {
+          "type": "str"
+        },
+        "cache_read_tokens": {
+          "default": "0",
+          "type": "int"
+        },
+        "cache_write_tokens": {
+          "default": "0",
+          "type": "int"
+        },
+        "context_tokens": {
+          "type": "int"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "input_tokens": {
+          "default": "0",
+          "type": "int"
+        },
+        "kind": {
+          "default": "'claude'",
+          "type": "Literal['claude', 'subagent', 'tool']"
+        },
+        "output_tokens": {
+          "default": "0",
+          "type": "int"
+        },
+        "parent": {
+          "default": "''",
+          "type": "str"
+        },
+        "session": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {
+        "used_tokens": "property"
+      }
+    },
+    "SetFocus": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "agent_id": {
+          "default": "''",
+          "type": "str"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "SetPermissionMode": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "agent_id": {
+          "type": "str"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "mode": {
+          "type": "PermissionMode"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "ShutdownRequested": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "reason": {
+          "default": "''",
+          "type": "str"
+        },
+        "restart": {
+          "default": "False",
+          "type": "bool"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "StartListening": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "send_as_input": {
+          "default": "True",
+          "type": "bool"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "StartProvider": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "contract": {
+          "type": "str"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "StartTask": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "agent_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "context": {
+          "default": "''",
+          "type": "str"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "parent_task_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "tell_parent": {
+          "default": "True",
+          "type": "bool"
+        },
+        "text": {
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "Status": {
+      "abstract": [],
+      "bases": [
+        "StrEnum"
+      ],
+      "fields": {},
+      "kind": "enum",
+      "members": {
+        "CANCELLED": "'cancelled'",
+        "FAILED": "'failed'",
+        "INVALID_ARGUMENTS": "'invalid_arguments'",
+        "NOT_AVAILABLE": "'not_available'",
+        "OK": "'ok'",
+        "TIMED_OUT": "'timed_out'"
+      },
+      "methods": {}
+    },
+    "StopListening": {
+      "abstract": [],
+      "bases": [
+        "Command"
+      ],
+      "fields": {
+        "agent_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "discard": {
+          "default": "False",
+          "type": "bool"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "sent_by": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "SubscriptionHandle": {
+      "abstract": [],
+      "bases": [
+        "object"
+      ],
+      "fields": {},
+      "kind": "class",
+      "methods": {
+        "__init__": "(self, what: 'str') -> 'None'"
+      }
+    },
+    "TURN_DONE": {
+      "kind": "constant",
+      "type": "str",
+      "value": "done"
+    },
+    "TURN_WAIT": {
+      "kind": "constant",
+      "type": "str",
+      "value": "wait"
+    },
+    "Task": {
+      "abstract": [],
+      "bases": [
+        "BaseModel"
+      ],
+      "fields": {
+        "context": {
+          "default": "''",
+          "type": "str"
+        },
+        "id": {
+          "type": "str"
+        },
+        "question_key": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "text": {
+          "type": "str"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "TaskInfo": {
+      "abstract": [],
+      "bases": [
+        "BaseModel"
+      ],
+      "fields": {
+        "activity": {
+          "default": "()",
+          "type": "tuple[str, ...]"
+        },
+        "agent_id": {
+          "type": "str"
+        },
+        "held": {
+          "default": "False",
+          "type": "bool"
+        },
+        "id": {
+          "type": "str"
+        },
+        "parent_task_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "question": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "question_key": {
+          "default": "''",
+          "type": "str"
+        },
+        "question_kind": {
+          "default": "<QuestionKind.NONE: ''>",
+          "type": "QuestionKind"
+        },
+        "recent": {
+          "default": "()",
+          "type": "tuple[str, ...]"
+        },
+        "reply": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "result": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "state": {
+          "type": "TaskState"
+        },
+        "text": {
+          "type": "str"
+        }
+      },
+      "kind": "class",
+      "methods": {
+        "question_line": "property"
+      }
+    },
+    "TaskState": {
+      "abstract": [],
+      "bases": [
+        "StrEnum"
+      ],
+      "fields": {},
+      "kind": "enum",
+      "members": {
+        "ACTIVE": "'active'",
+        "CANCELLED": "'cancelled'",
+        "DONE": "'done'",
+        "FAILED": "'failed'",
+        "IDLE": "'idle'"
+      },
+      "methods": {
+        "is_final": "property"
+      }
+    },
+    "TaskUpdated": {
+      "abstract": [],
+      "bases": [
+        "Event"
+      ],
+      "fields": {
+        "agent_id": {
+          "default": "''",
+          "type": "str"
+        },
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "held": {
+          "default": "False",
+          "type": "bool"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "kind": {
+          "default": "None",
+          "type": "ReportKind | None"
+        },
+        "parent_task_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "question_kind": {
+          "default": "<QuestionKind.NONE: ''>",
+          "type": "QuestionKind"
+        },
+        "state": {
+          "type": "TaskState"
+        },
+        "task_id": {
+          "type": "str"
+        },
+        "text": {
+          "default": "''",
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "ToolSpec": {
+      "abstract": [],
+      "bases": [
+        "BaseModel"
+      ],
+      "fields": {
+        "description": {
+          "type": "str"
+        },
+        "input_schema": {
+          "default": "factory <lambda>",
+          "type": "dict[str, Any]"
+        },
+        "name": {
+          "type": "str"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "VoiceDestination": {
+      "abstract": [],
+      "bases": [
+        "StrEnum"
+      ],
+      "fields": {},
+      "kind": "enum",
+      "members": {
+        "CALLER": "'caller'",
+        "TALKER": "'talker'"
+      },
+      "methods": {}
+    },
+    "VoiceState": {
+      "abstract": [],
+      "bases": [
+        "Event"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "detail": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "reason": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "state": {
+          "type": "ListeningState"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "VoiceTranscript": {
+      "abstract": [],
+      "bases": [
+        "Event"
+      ],
+      "fields": {
+        "correlation_id": {
+          "default": "None",
+          "type": "str | None"
+        },
+        "final": {
+          "default": "False",
+          "type": "bool"
+        },
+        "id": {
+          "default": "factory <lambda>",
+          "type": "str"
+        },
+        "session_id": {
+          "type": "str"
+        },
+        "settled_chars": {
+          "default": "0",
+          "type": "int"
+        },
+        "text": {
+          "type": "str"
+        },
+        "timestamp": {
+          "default": "factory <lambda>",
+          "type": "datetime"
+        }
+      },
+      "kind": "class",
+      "methods": {}
+    },
+    "event_name_ok": {
+      "kind": "function",
+      "signature": "(name: 'str', pattern: 'bool' = False) -> 'bool'"
+    }
+  },
+  "version": 1
+}

@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 
 from assistant.contracts import Contract, ModuleProtocol
 from assistant.core.container import allows_another, is_shared_contract
-from assistant.core.loader import LoadError, apply_module_toml
+from assistant.core.loader import LoadError, NeedsNewerContracts, apply_module_toml, check_contracts
+
+log = logging.getLogger(__name__)
 
 
 class StartupError(Exception):
@@ -18,11 +21,16 @@ def resolve_modules(available: Sequence[type[ModuleProtocol]], enabled: Sequence
     needed modules (`Manifest.needs`, read from each `module.toml`) before the modules that need them.
     A needed module that isn't in `enabled` is added: turning a module on turns on what it needs.
 
-    Raises StartupError for unknown or duplicate ids, a needed module that doesn't exist (named),
-    non-shared contracts, missing required contracts, too many providers of a single-provider
-    contract, or circular dependencies.
+    A module written for newer contracts than this app has (`contracts = N` in its `module.toml`,
+    `check_contracts`) is refused alone: logged as an error and left out, the rest starts (a module
+    that only `needs` it starts without it).
+
+    Raises StartupError for unknown or duplicate ids, a bad `module.toml` value, a needed module
+    that doesn't exist (named), non-shared contracts, missing required contracts, too many providers
+    of a single-provider contract, or circular dependencies.
     """
     by_id: dict[str, type[ModuleProtocol]] = {}
+    refused: set[str] = set()
     for cls in available:
         try:
             apply_module_toml(cls)
@@ -31,16 +39,21 @@ def resolve_modules(available: Sequence[type[ModuleProtocol]], enabled: Sequence
         if cls.manifest.id in by_id:
             raise StartupError(f"Two modules use the id {cls.manifest.id!r}")
         by_id[cls.manifest.id] = cls
+        try:
+            check_contracts(cls)
+        except NeedsNewerContracts as exc:
+            refused.add(cls.manifest.id)
+            log.error("%s (it is left off; everything else starts)", exc)
 
     unknown = [module_id for module_id in enabled if module_id not in by_id]
     if unknown:
         raise StartupError(f"Enabled modules not found: {', '.join(unknown)}")
-    selected = [by_id[module_id] for module_id in dict.fromkeys(enabled)]
+    selected = [by_id[module_id] for module_id in dict.fromkeys(enabled) if module_id not in refused]
     for cls in selected:  # grows as needed modules are added, so their own needs are added too
         for needed in cls.manifest.needs:
             if needed not in by_id:
                 raise StartupError(f"{cls.manifest.id!r} needs the module {needed!r}, which doesn't exist")
-            if by_id[needed] not in selected:
+            if needed not in refused and by_id[needed] not in selected:
                 selected.append(by_id[needed])
 
     providers: dict[type[Contract], list[type[ModuleProtocol]]] = {}
@@ -69,7 +82,7 @@ def resolve_modules(available: Sequence[type[ModuleProtocol]], enabled: Sequence
             for provider in providers.get(contract, [])
             if provider is not cls
         }
-        | {by_id[needed] for needed in cls.manifest.needs}
+        | {by_id[needed] for needed in cls.manifest.needs if needed not in refused}
         for cls in selected
     }
     order: list[type[ModuleProtocol]] = []

@@ -23,7 +23,9 @@ module_stop_timeout = 5.0     # seconds each module gets to stop
 event_queue_size = 100        # per subscriber; events beyond this are dropped
 event_handler_timeout = 10.0  # seconds before a stuck event handler is cancelled
 reload_idle_timeout = 300.0   # seconds a ReloadModule waits for a busy module (replying, mid-task)
+trace = false                 # true: one line per command delivered and event published in the launch's log folder (trace.jsonl); types, senders and ids only, never arguments or texts
 generated_dir = "generated"   # the core's generated files (module list, directory, dependencies); relative to the repo; gitignored; "" for none
+state_dir = "data/state"      # what modules keep across a restart (ctx.store): one <module id>.json each; relative to the repo; gitignored; "" for none (kept in memory only)
 # More folders holding module folders, outside the repo (module layout step 2): absolute paths, each holding
 # <id>/ folders directly (e.g. "C:/AddOns" with cv/ inside). Searched after the repo's src/assistant/modules;
 # an id in two folders stops the startup. Empty: only the repo's folder, as before. Yours go in config/local.toml.

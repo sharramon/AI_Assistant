@@ -102,7 +102,12 @@ async def test_an_undeclared_send_is_refused_and_an_undeclared_publish_dropped()
     assert heard == []
 
 
-async def test_control_commands_come_only_from_you_a_relay_or_an_agent() -> None:
+async def test_control_commands_come_only_from_you_or_a_relay() -> None:
+    """A task agent's module is no exception any more: it reloads or adds through the core's menu
+    (`modules.reload`, `modules.add`), and the core sends the command after your Allow."""
+    from assistant.core.context import CONTROL
+
+    assert CONTROL[ReloadModule] == CONTROL[AddModule] == frozenset()
     every = (AnswerPermissionRequest, ReloadModule, AddModule)  # SetPermissionMode is not one: see test_callers
     app = await _app(_sender("ui", sends=every), _sender("talk", sends=every), _sender("plain", sends=every),
                      _sender("agent", sends=every, provides=(ITaskAgent,)), you=["ui"], relays=["talk"])  # fmt: skip
@@ -117,7 +122,8 @@ async def test_control_commands_come_only_from_you_a_relay_or_an_agent() -> None
         reload, add = ReloadModule(module_id="nobody"), AddModule(package="nobody")
         assert not await refused("ui", answer) and not await refused("talk", answer)
         assert await refused("plain", answer) and await refused("agent", answer)
-        assert not await refused("agent", reload) and not await refused("agent", add) and not await refused("ui", add)
+        assert await refused("agent", reload) and await refused("agent", add)  # providing ITaskAgent earns nothing
+        assert not await refused("ui", reload) and not await refused("ui", add)
         assert await refused("plain", reload) and await refused("talk", add)
     finally:
         await app.stop()

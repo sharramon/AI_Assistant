@@ -15,6 +15,8 @@ config/*.toml
 !config/modules.toml
 spikes/workspace/
 workspace/
+# A replay case's starting files (evals/<case>/workspace/) are part of the case: committed.
+!/evals/*/workspace/
 .claude/state/
 # Personal, machine-specific: your own Claude Code settings and your saved permission grants.
 .claude/settings.local.json

@@ -7,22 +7,21 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import re
 from collections.abc import Awaitable, Callable, Coroutine
 from typing import Any
 
 from assistant.contracts import PermissionMode, ReportKind, Result, Task
+from assistant.infra.git_push import GIT_PUSH_BLOCKED, runs_git_push
+
+__all__ = ["GIT_PUSH_BLOCKED", "PermissionGate", "describe_request", "is_git_push", "summarize"]
 
 CODE_LOADED = (
     "[App] {action}: {outcome} Continue the task. If it failed, fix what's wrong and ask again, "
     "or end with NEED."
 )
 APPROVAL_PENDING = "Wait for the user's answer to the approval you asked for first."
-GIT_PUSH_BLOCKED = "git push is blocked in Auto. If the task needs one, say so in your summary and the user pushes."
 NO_TASK = "No task is running."
 TIMED_OUT = "Nobody answered the permission request in time."
-_SHELL_TOOLS = ("PowerShell", "Bash")
-_GIT_PUSH = re.compile(r"\bgit\s+push\b")
 
 Run = Callable[[], Awaitable[Result]]
 
@@ -201,7 +200,7 @@ class PermissionGate:
         if request is None:
             return Result.invalid_arguments("No permission request is open")
         self.drop()
-        if "run" in request:  # an approval (a reload, an add, a helper launch), not a tool
+        if "run" in request:  # an approval (a helper launch), not a tool
             task = self._task()
             self._approval_answered(request, allow, task.id if task else "")
             return Result.ok()
@@ -212,11 +211,12 @@ class PermissionGate:
         self._activity(f"permission {'allowed' if allow else 'denied'}: {describe_request(request)}")
         return Result.ok()
 
-    def ask(self, action: str, run: Run, always: bool = False) -> None:
+    def ask(self, action: str, run: Run) -> None:
         """Put `action` to the user (the same card as a tool); on Allow `run` runs. In Auto
-        (this agent's own mode) there's no card: it runs at once, unless `always` (a reload or
-        an add of code: Auto never skips those). The one Auto check for approvals."""
-        if self._mode() is PermissionMode.AUTO and not always:
+        (this agent's own mode) there's no card: it runs at once. The one Auto check for
+        approvals. A step Auto must never skip (a reload, an add of code) isn't asked here: it's
+        a menu item marked `ask="always"`, carded by the core's gate."""
+        if self._mode() is PermissionMode.AUTO:
             self._activity(f"allowed in Auto: {action}")
             self.run_now(action, run)
             return
@@ -300,10 +300,10 @@ def describe_request(event: dict[str, Any]) -> str:
 
 
 def is_git_push(event: dict[str, Any]) -> bool:
-    """A shell request whose command runs `git push` anywhere in it."""
+    """A shell request whose command runs `git push` anywhere in it (`git_push.runs_git_push`,
+    the check the Auto sessions' PreToolUse hook runs too)."""
     request = event.get("request", {})
-    command = str(request.get("input", {}).get("command", ""))
-    return request.get("tool_name") in _SHELL_TOOLS and bool(_GIT_PUSH.search(command))
+    return runs_git_push(request.get("tool_name"), request.get("input", {}).get("command", ""))
 
 
 def summarize(tool_input: dict[str, Any]) -> str:

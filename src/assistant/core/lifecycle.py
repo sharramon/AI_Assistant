@@ -179,6 +179,7 @@ class LifecycleManager:
                 loader.drop(package)
                 cls = loader.find_module_class(loader.import_fresh(package))
                 loader.check_folder(cls, package)
+                loader.check_contracts(cls)  # written for newer contracts than this app has: refused
             except Exception as exc:
                 log.error("Adding %s failed", package, exc_info=exc)
                 return Result.failed(f"Couldn't load {package!r}: {exc}")
@@ -260,6 +261,10 @@ class LifecycleManager:
             return Result.ok()
         if module_id in chain:
             return Result.failed(f"Circular dependency: {' -> '.join((*chain, module_id))}")
+        try:
+            loader.check_contracts(cls)  # the one refused at startup, or new code asking for more
+        except loader.LoadError as exc:
+            return Result.failed(str(exc))
 
         manifest = cls.manifest
         for contract in (*manifest.provides, *manifest.requires, *manifest.optional, *manifest.uses):

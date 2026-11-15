@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -21,15 +22,32 @@ from typing import Any
 from assistant.contracts import PermissionMode
 from assistant.infra.agent_access import REPO_FOLDER
 from assistant.infra.claude_session import claude_command, path_rule
+from assistant.infra.git_push import SHELL_TOOLS
 from assistant.infra.mcp_door import READ_ONLY as DOOR_READ_TOOLS
 
+# How code gets into the running app: the one road, for every agent with the door
+# (docs/next-steps/control-by-tool-call.md). The Main Assistant's own prompt points here.
 DOOR_PROMPT = """
 
 The app's modules: your `modules` tools reach every module's menu through the app's core. \
 Call `list_modules` (one line each), then `show_menu` for the module you need, then \
 `use_item` with an item's name and inputs (for example `modules.docs` with a module's id). \
-Module control (on, off, reload, add) is the `core` menu. The SHOW, RELOAD and ADD_MODULE \
-lines still work as before."""
+Module control (on, off, reload, add) is the `core` menu. The SHOW line still works as before.
+
+Loading code into the running app is a menu call too, never a line in your reply: \
+`modules.reload` with a `module_id` swaps that module's code, `modules.add` with a `package` \
+loads a new module. Call it only after the module's tests pass. The call answers at once that \
+the user was asked on a card: nothing is loaded yet, and the old code is still running. The \
+outcome (allowed and done, allowed but failed with the old code kept, or denied) reaches you \
+later as a `[permissions]` note at the end of a message, never inside the turn you called it \
+in. So make the call your last step: don't run, test or claim anything that needs the new code \
+before that note, don't call again, and say in your summary that the load waits on the user's \
+card and what to check once it's in. A module that is busy (replying, or holding a task) makes \
+the reload wait for it, a few minutes at most, and then fail; `now: true` cuts in, only when \
+the user asked for that. You can't reload the module that runs you while you work: it is busy \
+for as long as your task runs (so is the Agent Hub, while any task is open), so that reload \
+happens only once your task has ended, and `now` on your own module would cut your session and \
+lose the task: never pass it."""
 
 # The Claude in Chrome tools' names, and the two that list and close the session's own tabs:
 # allowed with no card for an agent with Chrome (docs/next-steps/chrome-tabs-close.md).
@@ -103,10 +121,13 @@ Before a very risky step, stop and ask first: end your turn with \
 If you're unsure whether a step counts, ask. `git push` is blocked: if the task needs \
 one, say so in your summary and the user pushes."""
 
-# Auto's one hard block. Refused even under bypassPermissions, with no prompt (checked
-# against the real claude, 2026-11-02). Both shells: claude may offer either.
-AUTO_BLOCKED = tuple(f"{tool}(git push{args})" for tool in ("PowerShell", "Bash") for args in ("", " *"))
+# Auto's one hard block, held twice. These launch rules refuse a command that starts with
+# `git push` (even under bypassPermissions, with no prompt: checked against the real claude,
+# 2026-11-02; both shells, claude may offer either). They match only the start of a command, so
+# the PreToolUse hook (`push_hook`) refuses a push anywhere in one (`git -C x push`, `cd x; git push`).
+AUTO_BLOCKED = tuple(f"{tool}(git push{args})" for tool in SHELL_TOOLS for args in ("", " *"))
 AUTO_CLAUDE_MODE = "bypassPermissions"
+PUSH_HOOK = REPO_FOLDER / "scripts" / "hooks" / "block_git_push.py"
 # The claude modes a session may start in from config: every session starts in Manual, so a
 # config can't skip the prompts (agent-permissions, decision 8). Anything else falls back.
 MANUAL_CLAUDE_MODES = ("default", "acceptEdits", "plan")
@@ -215,7 +236,9 @@ class AgentProfile:
 
         Both modes keep the standing rules and the permission prompts, so a switch to Manual
         mid-task (a live `set_permission_mode`) asks through the cards again. Auto adds
-        `bypassPermissions`, the `git push` block, and the risky-step rule in the prompt.
+        `bypassPermissions`, the `git push` block (the launch rules `AUTO_BLOCKED`, and the
+        PreToolUse hook `push_hook` in `--settings`, which sees a push anywhere in a command),
+        and the risky-step rule in the prompt.
         With the door, its two read-only tools are allowed; `use_item` asks with a card in
         Manual, like any tool outside the rules.
 
@@ -233,6 +256,9 @@ class AgentProfile:
         if self.chrome:
             allowed += list(CHROME_TAB_TOOLS)  # listing and closing its own tabs asks no card
         auto = mode is PermissionMode.AUTO
+        settings: dict[str, Any] = {} if self.repo_claude_md else {"claudeMdExcludes": repo_claude_md_files()}
+        if auto:
+            settings["hooks"] = push_hook()
         return claude_command(
             model=self.model,
             tools=self.tools,
@@ -246,7 +272,7 @@ class AgentProfile:
             program=list(self.program),
             mcp_config=door or None,
             chrome=self.chrome,
-            settings=None if self.repo_claude_md else {"claudeMdExcludes": repo_claude_md_files()},
+            settings=settings or None,
         )
 
     def access(self, mode: PermissionMode, snips: str | None = None) -> str:
@@ -278,6 +304,16 @@ def command_rules(command: str) -> list[str]:
     `PowerShell(ruff check)` and `PowerShell(ruff check *)`."""
     tool = "PowerShell" if os.name == "nt" else "Bash"
     return [f"{tool}({command})", f"{tool}({command} *)"]
+
+
+def push_hook() -> dict[str, Any]:
+    """The Claude Code `hooks` setting for an Auto session: before every shell call, run
+    `PUSH_HOOK` (scripts/hooks/block_git_push.py) with this app's Python; it refuses a command
+    with `git push` anywhere in it. The same hook form as the edit tracker's in
+    `.claude/settings.json`, but passed with `--settings`, so only the app's agents get it."""
+    hook = {"type": "command", "command": Path(sys.executable).as_posix(), "args": [PUSH_HOOK.as_posix()],
+            "timeout": 10}  # fmt: skip
+    return {"PreToolUse": [{"matcher": "|".join(SHELL_TOOLS), "hooks": [hook]}]}
 
 
 def hook_env(agent_id: str, task_file: Path, edit_note: bool) -> dict[str, str]:

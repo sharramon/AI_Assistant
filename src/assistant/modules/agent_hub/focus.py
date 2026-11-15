@@ -17,7 +17,8 @@ from assistant.contracts import FocusChanged, ITaskAgent, Result, SetFocus, Task
 
 class Focus:
     """Who you're talking to. `agent(id)` finds a running agent, `release(id)` frees what it
-    held, `feed(line)` is a background line for the coordinator."""
+    held, `feed(line)` is a background line for the coordinator, `changed()` is called after
+    every move or release (the Hub saves its state)."""
 
     def __init__(
         self,
@@ -29,15 +30,16 @@ class Focus:
         agent: Callable[[str], ITaskAgent | None],
         release: Callable[[str], list[TaskInfo]],
         feed: Callable[[str], None],
+        changed: Callable[[], None] = lambda: None,
     ) -> None:
         self._publish, self._log = publish, log
         self._coordinator = coordinator
         self._focus = initial or coordinator
-        self._agent, self._release, self._feed = agent, release, feed
+        self._agent, self._release, self._feed, self._changed = agent, release, feed, changed
 
     @property
     def stored(self) -> str:
-        """The focus as stored, unchecked (for a reload's handover)."""
+        """The focus as stored, unchecked (for a reload's handover and the saved state)."""
         return self._focus
 
     def focused(self) -> str:
@@ -48,6 +50,7 @@ class Focus:
             self._log.info("Focus: %s (%s is gone)", self._coordinator, gone)
             self._publish(FocusChanged(agent_id=self._coordinator, previous=gone))
             self._feed(f"[focus] {gone} is gone; the user is now talking to {self._coordinator}")
+            self._changed()
         return self._focus
 
     async def check(self, _event: Any) -> None:
@@ -65,6 +68,7 @@ class Focus:
         if target != previous or released:
             self._log.info("Focus: %s (was %s), %d question(s) released", target, previous, len(released))
             self._publish(FocusChanged(agent_id=target, previous=previous, released=tuple(released)))
+            self._changed()
         if target != previous:
             self._feed(f"[focus] the user is now talking to {target}")
         return Result.ok(target)

@@ -198,6 +198,28 @@ class ModuleLogs(ABC):
         the app runs without a log session (tests), a `Path` under the logs root."""
 
 
+class ModuleStore(ABC):
+    """A module's own small state, kept across an app restart, reached as `ctx.store`.
+
+    The core owns the place and binds the store to the calling module, so a module reaches only
+    its own state and never picks a path. For state a restart must not lose; a reload still hands
+    over through `export_state` and `ctx.handover`.
+    """
+
+    @abstractmethod
+    def load(self) -> dict[str, Any] | None:
+        """The dict this module saved last, or None: nothing saved yet, or it couldn't be read."""
+
+    @abstractmethod
+    def save(self, state: dict[str, Any]) -> None:
+        """Replace the saved state with `state`: a dict of plain JSON values only, written whole.
+        Raises ValueError for anything else; a failed write is logged by the core, never raised."""
+
+    @abstractmethod
+    def clear(self) -> None:
+        """Forget the saved state."""
+
+
 class ModuleContext(ABC):
     """A module's only access to the rest of the app.
 
@@ -210,6 +232,7 @@ class ModuleContext(ABC):
     log: Logger
     permissions: ModulePermissions
     logs: ModuleLogs
+    store: ModuleStore
     #: What the previous instance's `export_state()` returned, when this one replaces it in a
     #: reload; None on a normal start. Take it in `init`.
     handover: Any = None

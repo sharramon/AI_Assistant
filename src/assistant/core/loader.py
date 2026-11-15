@@ -25,9 +25,10 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from assistant.contracts import VERSION as CONTRACTS_VERSION
 from assistant.contracts import ModuleProtocol
 
-log = logging.getLogger(__name__)
+log =logging.getLogger(__name__)
 
 # Where the modules live: one sub-folder (package) per module, named with its manifest id.
 MODULES_PACKAGE = "assistant.modules"
@@ -96,8 +97,10 @@ def apply_module_toml(cls: type[ModuleProtocol]) -> type[ModuleProtocol]:
     """Put the manifest keys (`MANIFEST_KEYS`) from the module's `module.toml` on its manifest:
     `needs = [...]` (`Manifest.needs`) and `packages = [...]` (`Manifest.packages`), so the module
     declares them in one place. A key the file doesn't have leaves that field as it is.
-    Returns `cls`; LoadError if a value isn't a list of strings, or the manifest refuses it."""
+    Returns `cls`; LoadError if a value isn't a list of strings, the manifest refuses it, or
+    `contracts` (`CONTRACTS_KEY`) isn't a whole number."""
     defaults = module_defaults(cls)
+    _contracts_asked(cls.manifest.id, defaults)
     found = {}
     for key, what in MANIFEST_KEYS.items():
         if key not in defaults:
@@ -113,6 +116,35 @@ def apply_module_toml(cls: type[ModuleProtocol]) -> type[ModuleProtocol]:
         except ValueError as exc:
             raise LoadError(str(exc)) from exc
     return cls
+
+
+#: The `module.toml` key saying which contracts version (`assistant.contracts.VERSION`) the module
+#: was written for. Missing means 1; only an add-on outside the repo needs the line.
+CONTRACTS_KEY = "contracts"
+
+
+class NeedsNewerContracts(LoadError):
+    """The module was written for newer contracts than this app has: it is refused, alone."""
+
+
+def _contracts_asked(module_id: str, defaults: dict[str, Any]) -> int:
+    """The contracts version a module's `module.toml` asks for (1 without the key); LoadError
+    naming the module unless it's a whole number from 1."""
+    value = defaults.get(CONTRACTS_KEY, 1)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise LoadError(f"{module_id!r}: {CONTRACTS_KEY} in its {MODULE_DEFAULTS} must be a whole number "
+                        f"from 1, not {value!r}")  # fmt: skip
+    return value
+
+
+def check_contracts(cls: type[ModuleProtocol]) -> None:
+    """Raise NeedsNewerContracts if the module asks for a higher contracts version than this app
+    has. A lower or equal one runs: contract changes are additive."""
+    asked = _contracts_asked(cls.manifest.id, module_defaults(cls))
+    if asked > CONTRACTS_VERSION:
+        raise NeedsNewerContracts(
+            f"{cls.manifest.id} needs contracts {asked}, this app has {CONTRACTS_VERSION}: update the app"
+        )
 
 
 #: The `[core]` key naming more folders that hold module folders, outside the repo (module layout step 2).

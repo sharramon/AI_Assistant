@@ -29,6 +29,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlparse
 
+from assistant.infra import write_atomic
+
 if TYPE_CHECKING:
     from mcp import Client
     from mcp.shared.auth import AuthorizationCodeResult, OAuthClientInformationFull, OAuthToken
@@ -185,10 +187,7 @@ class TokenStore:
         return data if isinstance(data, dict) else {}
 
     def _write(self, data: dict[str, Any]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        part = self.path.with_name(self.path.name + ".part")
-        part.write_text(json.dumps(data, indent=2), encoding="utf-8")
-        os.replace(part, self.path)
+        write_atomic(self.path, json.dumps(data, indent=2))
 
 
 @dataclass(frozen=True)

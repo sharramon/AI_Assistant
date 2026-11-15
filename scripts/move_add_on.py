@@ -12,6 +12,10 @@ too (`__pycache__` skipped). Without `--delete-old` the repo's copy stays, and t
 to start while `[core] module_folders` names the target (an id in two folders): delete it yourself
 (`git rm -r src/assistant/modules/<id>`, after checking its uncommitted work is in the copy).
 
+The copy's `module.toml` gets `contracts = N`, the contracts version it was written for
+(`assistant.contracts.VERSION` today): outside the repo it no longer changes with the contracts, and
+an app with older contracts refuses it instead of breaking at a call.
+
 Afterwards: add the target to `[core] module_folders` in config/local.toml, restart the app. The
 how-to is in docs/next-steps/module-layout-step2-checklist.md.
 """
@@ -53,6 +57,17 @@ def files(folder: Path) -> list[Path]:
     return sorted(p.relative_to(folder) for p in folder.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
 
 
+def stamp_contracts(folder: Path, version: int) -> bool:
+    """Write `contracts = <version>` at the top of the module.toml in `folder` (made if missing),
+    unless it has the key already. Returns whether it wrote."""
+    path = folder / "module.toml"
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    if "contracts" in tomllib.loads(text):
+        return False
+    path.write_text(f"contracts = {version}\n{text}", encoding="utf-8")  # a top-level key: before any table
+    return True
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Move one add-on out of the repo (module layout step 2).")
     parser.add_argument("module_id", help="the add-on's id, e.g. cv")
@@ -72,6 +87,10 @@ def main(argv: list[str] | None = None) -> int:
     if files(destination) != files(source):
         raise SystemExit(f"The copy in {destination} doesn't match {source}: the repo's copy is kept")
     print(f"Copied and checked ({count} files).")
+    from assistant.contracts import VERSION  # the app's own, read only when really moving
+
+    if stamp_contracts(destination, VERSION):
+        print(f"Wrote contracts = {VERSION} into {destination / 'module.toml'}.")
     if args.delete_old:
         shutil.rmtree(source)
         print(f"Deleted {source}. `git status` shows it as deleted; commit that in the repo.")

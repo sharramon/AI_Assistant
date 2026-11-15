@@ -1,0 +1,13 @@
+# The function and its tests exist, the tests pass, and it asked nothing.
+files = ["textkit/slug.py", "tests/test_slug.py"]
+max_questions = 0
+max_tokens = 600000  # every call counts its cached context again; set from the first real run
+run = ["python", "-m", "pytest", "-q"]
+
+[[file_contains]]
+file = "textkit/slug.py"
+text = ["def slugify("]
+
+[[file_contains]]
+file = "tests/test_slug.py"
+text = ["hello-world"]

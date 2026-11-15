@@ -11,6 +11,7 @@ Manual and Auto alike; only a caller that is you clicking (`[core.permissions] y
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from typing import Any
 
 from assistant.contracts import (
     ActivateModule,
@@ -43,11 +44,17 @@ class CoreMenu:
         send: Callable[[Command], Awaitable[Result]],
         permissions: ModulePermissions,
         docs: Callable[[str], Awaitable[Result]] | None = None,
+        stats: Callable[[], dict[str, Any]] | None = None,
+        owner_of: Callable[[str], str | None] | None = None,
     ) -> None:
-        """`docs` answers `modules.docs` (the App reads the module's own docs folder)."""
+        """`docs` answers `modules.docs` (the App reads the module's own docs folder); `stats`
+        answers `modules.stats` (the App's counters, `Counters.report`); `owner_of` gives the
+        module that claimed an agent's name (Callers), so an agent can't cut its own session."""
         self._send = send
         self.permissions = permissions
         self._docs = docs
+        self._stats = stats
+        self._owner_of = owner_of
 
     @menu.item("modules.list", "Every module: its id, one line on what it does, and whether it's on")
     async def list_modules(self) -> Result:
@@ -64,6 +71,13 @@ class CoreMenu:
         if self._docs is None:
             return Result.not_available("Module docs aren't available here")
         return await self._docs(module_id)
+
+    @menu.item("modules.stats", "The core's counters since the app started: commands by result, events published "
+               "and dropped, event handler timeouts and errors, permission cards shown, allowed, denied and timed out")
+    async def stats(self) -> Result:
+        if self._stats is None:
+            return Result.not_available("The counters aren't available here")
+        return Result.ok(self._stats())
 
     @menu.item("modules.on", "Turn a module on, with the modules it requires", _ID, required=["module_id"])
     async def on(self, module_id: str, caller: str = "") -> Result:
@@ -83,7 +97,13 @@ class CoreMenu:
 
     @menu.item("modules.reload", "Swap a module's code while the app runs, after the user confirms on a card; "
                "now cuts in if it's busy", {**_ID, "now": {"type": "boolean"}}, required=["module_id"], ask="always")
-    async def reload(self, module_id: str, now: bool = False) -> Result:
+    async def reload(self, module_id: str, now: bool = False, caller: str = "") -> Result:
+        """An agent may not reload its own module with `now`: that would end its session mid-turn.
+        Without `now` the reload waits until its task ends."""
+        if now and self._owner_of is not None and self._owner_of(caller) == module_id:
+            return Result.not_available(
+                f"{module_id} is your own module: 'now' would end your session mid-turn. Call modules.reload "
+                "without now as your last step; it runs when your task ends")
         return await self._send(ReloadModule(module_id=module_id, now=now))
 
     @menu.item("modules.add", "Load a new module from its package and turn it on, after the user confirms on a card",

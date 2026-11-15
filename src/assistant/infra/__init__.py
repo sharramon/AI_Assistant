@@ -1,5 +1,6 @@
 """Shared infrastructure used by the core and modules."""
 
+from assistant.infra import versioned
 from assistant.infra.agent_access import (
     MODULES_FOLDER,
     REPO_FOLDER,
@@ -21,6 +22,7 @@ from assistant.infra.agent_tags import LastLineTags, ShowTag, Tag, find_tags, la
 from assistant.infra.claude_session import ClaudeSession, claude_command
 from assistant.infra.config import load_config
 from assistant.infra.context_watch import ContextWatch
+from assistant.infra.files import write_atomic
 from assistant.infra.handoff_keeper import HandoffKeeper
 from assistant.infra.log import LogSession, LogSink, setup_logging, theme_slug
 from assistant.infra.milestone_feed import MilestoneFeed
@@ -80,4 +82,6 @@ __all__ = [
     "load_config",
     "setup_logging",
     "theme_slug",
+    "write_atomic",
+    "versioned",
 ]

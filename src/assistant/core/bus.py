@@ -7,10 +7,18 @@ import logging
 from collections.abc import Awaitable, Callable
 
 from assistant.contracts import Event
+from assistant.core.counters import Counters
+from assistant.core.trace import Trace
 
 log = logging.getLogger(__name__)
 
 EventHandler = Callable[[Event], Awaitable[None]]
+
+# The bus's counters.
+PUBLISHED = "events.published"
+DROPPED = "events.dropped"  # an event a subscription couldn't take: its queue was full
+HANDLER_TIMEOUTS = "events.handler_timeouts"
+HANDLER_ERRORS = "events.handler_errors"
 
 
 class Subscription:
@@ -27,11 +35,13 @@ class Subscription:
         owner: str,
         queue_size: int,
         handler_timeout: float | None,
+        counters: Counters | None = None,
     ):
         self.event_type = event_type
         self.owner = owner
         self._handler = handler
         self._handler_timeout = handler_timeout
+        self._counters = counters if counters is not None else Counters()
         self._queue: asyncio.Queue[Event] = asyncio.Queue(maxsize=queue_size)
         self.task = asyncio.create_task(self._deliver(), name=f"events:{owner}:{event_type.__name__}")
 
@@ -49,23 +59,32 @@ class Subscription:
                 async with asyncio.timeout(self._handler_timeout):
                     await self._handler(event)
             except TimeoutError:
+                self._counters.add(HANDLER_TIMEOUTS)
                 log.warning(
                     "%s: handler for %s exceeded %ss and was cancelled",
                     self.owner, type(event).__name__, self._handler_timeout,
                 )
             except Exception:
+                self._counters.add(HANDLER_ERRORS)
                 log.exception("%s: handler for %s raised", self.owner, type(event).__name__)
 
 
 class EventBus:
-    def __init__(self, queue_size: int = 100, handler_timeout: float | None = 10.0):
+    def __init__(self, queue_size: int = 100, handler_timeout: float | None = 10.0,
+                 counters: Counters | None = None, trace: Trace | None = None):  # fmt: skip
+        """`counters`: where published and dropped events, and handler timeouts and errors, are
+        counted (its own if none is given). `trace`: with one, every published event is written
+        as a line; None costs nothing."""
         self._queue_size = queue_size
         self._handler_timeout = handler_timeout
         self._subs: list[Subscription] = []
+        self._counters = counters if counters is not None else Counters()
+        self._counters.zero(PUBLISHED, DROPPED, HANDLER_TIMEOUTS, HANDLER_ERRORS)
+        self._trace = trace
 
     def subscribe(self, event_type: type[Event], handler: EventHandler, owner: str = "core") -> Subscription:
         """Receive every event that is an instance of `event_type` (so `Event` receives all)."""
-        sub = Subscription(event_type, handler, owner, self._queue_size, self._handler_timeout)
+        sub = Subscription(event_type, handler, owner, self._queue_size, self._handler_timeout, self._counters)
         self._subs.append(sub)
         return sub
 
@@ -75,11 +94,21 @@ class EventBus:
             self._subs.remove(sub)
         sub.task.cancel()
 
-    def publish(self, event: Event) -> None:
-        """Queue the event for each matching subscriber and return immediately."""
+    def publish(self, event: Event, publisher: str = "core") -> None:
+        """Queue the event for each matching subscriber and return immediately. `publisher`: the
+        module it comes from (its context passes its id); anything else is the core's own."""
+        offered = dropped = 0
         for sub in self._subs:
-            if isinstance(event, sub.event_type) and not sub.offer(event):
-                log.warning("Dropped %s for %s: queue full", type(event).__name__, sub.owner)
+            if isinstance(event, sub.event_type):
+                offered += 1
+                if not sub.offer(event):
+                    dropped += 1
+                    log.warning("Dropped %s for %s: queue full", type(event).__name__, sub.owner)
+        self._counters.add(PUBLISHED)
+        if dropped:
+            self._counters.add(DROPPED, dropped)
+        if self._trace is not None:
+            self._trace.event(event, publisher, offered, dropped)
 
     async def close(self) -> None:
         subs, self._subs = self._subs, []

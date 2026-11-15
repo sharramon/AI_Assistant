@@ -82,6 +82,19 @@ class LogSink:
                 self._held = []
 
 
+def write_line(sink: LogSink | str | Path, line: str) -> None:
+    """Append `line` (the newline is added) to one of a launch's log files. `sink` is what
+    `ctx.logs.sink(name)` gave: a `LogSink`, or a plain path when the app runs without a
+    `LogSession` (its folder is made if missing). Raises `OSError` if the file can't be written."""
+    if isinstance(sink, LogSink):
+        sink.write(line + "\n")
+        return
+    path = Path(sink)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as file:
+        file.write(line + "\n")
+
+
 class _SinkHandler(logging.Handler):
     """A logging handler writing to a `LogSink`; remembers the worst level it saw."""
 

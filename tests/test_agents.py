@@ -6,14 +6,18 @@ import json
 import pytest
 
 from assistant.contracts import (
+    AddModule,
     AgentActivity,
     AnswerPermission,
     CancelTask,
     GetTaskStatus,
     InputReceived,
     ListAgents,
+    ModuleState,
+    ModuleStateChanged,
     PermissionMode,
     QuestionKind,
+    ReloadModule,
     ReportKind,
     ResetRequested,
     ResponseReady,
@@ -275,38 +279,32 @@ async def test_unanswered_permission_is_denied(tmp_path):
         await app.stop()
 
 
-# A `RELOAD:` last line sends ReloadModule; "ghost" isn't a module, so the core's answer proves it went.
-RELOAD_GHOST = "[App] Reload the ghost module with its new code: "
+# One road for a reload or an add (docs/next-steps/control-by-tool-call.md): the core's menu
+# (`modules.reload`, `modules.add`), carded by the one gate, in Auto too (tests/test_risky_steps_ask.py).
 
 
-async def test_reload_request_in_auto_still_asks_and_reports_back(hub):
-    """Auto never skips a reload or an add of code (restructuring item 0)."""
+@pytest.mark.parametrize("mode", list(PermissionMode))
+async def test_a_reload_or_add_last_line_is_plain_text_now(hub, mode):
+    """The old `RELOAD:` / `ADD_MODULE:` last lines control nothing: no card, no command, the turn just ends."""
     app, updates = hub
-    assert (await app.router.send(SetPermissionMode(agent_id="main_assistant", mode=PermissionMode.AUTO))).is_ok
-    task_id = (await app.router.send(StartTask(text="RELOADME ghost"))).value
-    asked = await next_matching(updates, report(ReportKind.PERMISSION))
-    assert asked.text == "Reload the ghost module with its new code"
-    assert (await app.router.send(AnswerPermission(task_id=task_id, allow=True))).is_ok
-    done = await next_matching(updates, report(ReportKind.DONE))
-    assert done.text.startswith(RELOAD_GHOST + "failed: No module called 'ghost'") and "Continue the task" in done.text
+    assert (await app.router.send(SetPermissionMode(agent_id="main_assistant", mode=mode))).is_ok
+    loads: list[object] = []
+    app.bus.subscribe(ModuleStateChanged, loads.append)
+    for line in ("RELOAD: ghost now", "ADD_MODULE: assistant.modules.ghost"):
+        await app.router.send(StartTask(text=f"Built it.\n{line}"))  # the fake echoes it: its last line is the old tag
+        ended = await next_matching(updates, lambda e: e.kind in (ReportKind.PERMISSION, ReportKind.DONE))
+        assert ended.kind is ReportKind.DONE and ended.text.endswith(line)
+    assert not [e for e in loads if e.state is ModuleState.RELOADING]
 
 
-@pytest.mark.parametrize(("allow", "outcome"), [(True, "failed: No module called 'ghost'"), (False, "the user said no.")])
-async def test_reload_request_in_manual_asks_you_first(hub, allow, outcome):
-    app, updates = hub
-    task_id = (await app.router.send(StartTask(text="RELOADME ghost"))).value
-    asked = await next_matching(updates, report(ReportKind.PERMISSION))
-    assert asked.text == "Reload the ghost module with its new code"
-    assert (await app.router.send(AnswerPermission(task_id=task_id, allow=allow))).is_ok
-    done = await next_matching(updates, report(ReportKind.DONE))
-    assert done.text.startswith(RELOAD_GHOST + outcome)
-
-
-async def test_the_main_assistant_cannot_reload_itself(hub):
-    app, updates = hub
-    await app.router.send(StartTask(text="RELOADME main_assistant"))
-    done = await next_matching(updates, report(ReportKind.DONE))
-    assert "refused: you can't reload yourself" in done.text
+async def test_an_agents_module_can_no_longer_send_reload_or_add(hub):
+    """Its manifest no longer lists them (`AGENT_SENDS`), and the core's CONTROL table names no agent."""
+    app, _ = hub
+    ctx = app._lifecycle._active["main_assistant"][0]._ctx
+    for command in (ReloadModule(module_id="agent_hub", now=True), AddModule(package="assistant.modules.echo_orchestrator")):
+        refused = await ctx.send(command)
+        assert refused.status is Status.INVALID_ARGUMENTS and "manifest.sends" in refused.error
+    assert not {ReloadModule, AddModule} & set(MainAssistantModule.manifest.sends)
 
 
 async def test_each_task_gets_a_fresh_session(hub):

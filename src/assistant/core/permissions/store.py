@@ -21,8 +21,14 @@ from datetime import date
 from pathlib import Path
 
 from assistant.contracts import AccessItem
+from assistant.infra.files import write_atomic
+from assistant.infra.versioned import VERSION_KEY
 
-HEADER = ("# Saved grants of the permissions handler (one section per module and subject).\n"
+# The grants file's shape, written as its top-level `version` key (TOML, so not a `versioned` JSON
+# file). A file without the key is version 1; a newer one isn't loaded.
+VERSION = 1
+
+HEADER =("# Saved grants of the permissions handler (one section per module and subject).\n"
           "# Changed only through its calls (permissions.grant / permissions.revoke, or a card), never by hand.\n")  # fmt: skip
 
 
@@ -111,6 +117,11 @@ class GrantStore:
         except (OSError, tomllib.TOMLDecodeError) as exc:
             self._log.error("Can't read the grants in %s (%s); every list asks again", self.path, exc)
             return {}
+        found = data.pop(VERSION_KEY, 1)  # a file from before the key is version 1
+        if isinstance(found, bool) or not isinstance(found, int) or found > VERSION:
+            self._log.error("Can't read the grants in %s (its version is %r, this app reads up to %s); "
+                            "every list asks again", self.path, found, VERSION)  # fmt: skip
+            return {}
         grants: dict[tuple[str, str], Grant] = {}
         for module_id, subjects in data.items():
             for subject, s in (subjects or {}).items():
@@ -124,7 +135,7 @@ class GrantStore:
 
     def _save(self) -> None:
         q = json.dumps  # TOML basic strings take JSON's escapes
-        lines = [HEADER]
+        lines = [HEADER, f"{VERSION_KEY} = {VERSION}"]
         for g in sorted(self._grants.values(), key=lambda g: (g.module_id, g.subject)):
             lines += [
                 f"\n[{q(g.module_id)}.{q(g.subject)}]",
@@ -135,7 +146,4 @@ class GrantStore:
                 f"date = {q(g.date)}",
                 *([f"added = [{', '.join(q(k) for k in g.added)}]"] if g.added else []),
             ]
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        temp = self.path.with_suffix(".toml.tmp")
-        temp.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        temp.replace(self.path)
+        write_atomic(self.path, "\n".join(lines) + "\n")

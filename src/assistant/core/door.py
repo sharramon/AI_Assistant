@@ -22,7 +22,7 @@ from assistant.infra.mcp_door import DoorServer
 log = logging.getLogger(__name__)
 
 #: The directory line for the core's own menu, added to `list_modules` (a test checks it names every `modules.*` item).
-CORE_LINE = {"id": "core", "description": "Module control and permissions: list, menu, docs, on, off, reload, add, remove; "
+CORE_LINE = {"id": "core", "description": "Module control and permissions: list, menu, docs, stats, on, off, reload, add, remove; "
              "permissions.*", "state": "active"}
 
 

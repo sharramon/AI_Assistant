@@ -14,6 +14,8 @@ D6): the core sends `ReviewAccessList`, the Hub runs it on the reviewer agent an
 
 Several agents may run at once, one task each: the coordinator plus at most `max_extra_agents`
 others (3 by default, from config), and never two whose agents write the same folder. The
+focus, the waiting messages and the task records are saved after every change (`ctx.store`); at
+an app start they come back, and each task that was open ends as failed (`start`). The
 coordinator hears about the others through `ITaskAgent.note`: their `STATUS:` milestones,
 their ends, focus moves, and `AgentNotice` callbacks. Never an interrupt, never a wake.
 
@@ -90,28 +92,17 @@ class AgentHubModule(ModuleProtocol):
     async def init(self, ctx: ModuleContext) -> None:
         self._ctx = ctx
         self._coordinator = str(ctx.config.get("coordinator", "main_assistant"))
-        handover = ctx.handover if isinstance(ctx.handover, dict) else {}
         self._clashes_logged: set[str] = set()
         self._start_only_by = start_only_by(ctx.config.get("start_only_by", {}))
-        named = agent_ids(ctx.config.get("named_only", []), "named_only")
-        self._tasks = TaskBoard(
-            publish=self._publish_task, log=ctx.log, agents=self._agents, agent=self._agent,
-            focused=lambda: self._focus.focused(), feed=self._feed, coordinator=self._coordinator,
-            # Big agents besides the coordinator that may have an open task at once.
-            max_extra=int(ctx.config.get("max_extra_agents", 3)),
-            # A free-agent pick never lands on these, nor on an agent whose info() says named_only.
-            restricted=frozenset(self._start_only_by) | named,
-            # A finished child task's end, as a message to its parent's agent (delivery is made below).
-            tell_parent=lambda agent_id, text, task_id="": self._delivery.tell(agent_id, text, task_id),
-        )  # fmt: skip
-        self._tasks.restore(list(handover.get("questions") or []))  # questions outlive a Hub reload
-        self._delivery = Delivery(self._tasks, self._agent, ctx.log, list(handover.get("waiting") or []))
-        self._gate = MessageGate(ctx.permissions, self._delivery.deliver, self._note, ctx.log)
-        self._focus = Focus(
-            publish=ctx.publish, log=ctx.log, coordinator=self._coordinator,
-            initial=str(handover.get("focus") or "") or None, agent=self._agent,
-            release=self._tasks.release, feed=self._feed,
-        )  # fmt: skip
+        self._named_only = agent_ids(ctx.config.get("named_only", []), "named_only")
+        # A reload takes what the old copy handed over; a start takes what the last run saved (`ctx.store`).
+        self._after_stop = not isinstance(ctx.handover, dict)
+        try:
+            self._build((ctx.store.load() or {}) if self._after_stop else ctx.handover)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            ctx.log.exception("Couldn't take back the Hub's %s; starting empty",
+                              "saved state" if self._after_stop else "handover")  # fmt: skip
+            self._build({})
         tasks = self._tasks
         # The access-list review (D6): the core asks, the Hub runs it as a task and sends the notes back.
         self._reviewer = Reviewer(tasks.start, tasks.cancel, ctx.send, ctx.log)
@@ -132,8 +123,39 @@ class AgentHubModule(ModuleProtocol):
         ctx.subscribe(ModuleStateChanged, self._on_state)
         ctx.subscribe(PermissionModeChanged, tasks.on_mode_changed)
 
+    def _build(self, kept: dict) -> None:
+        """The parts that hold state, from what was kept: a reload's handover (`export_state`:
+        the questions) or the saved state (`_save`: every task record)."""
+        ctx = self._ctx
+        self._tasks = TaskBoard(
+            publish=self._publish_task, log=ctx.log, agents=self._agents, agent=self._agent,
+            focused=lambda: self._focus.focused(), feed=self._feed, coordinator=self._coordinator,
+            # Big agents besides the coordinator that may have an open task at once.
+            max_extra=int(ctx.config.get("max_extra_agents", 3)),
+            # A free-agent pick never lands on these, nor on an agent whose info() says named_only.
+            restricted=frozenset(self._start_only_by) | self._named_only,
+            # A finished child task's end, as a message to its parent's agent (delivery is made below).
+            tell_parent=lambda agent_id, text, task_id="": self._delivery.tell(agent_id, text, task_id),
+            changed=self._save,
+        )  # fmt: skip
+        self._tasks.restore(list(kept.get("tasks") or kept.get("questions") or []))
+        self._delivery = Delivery(self._tasks, self._agent, ctx.log, list(kept.get("waiting") or []), self._save)
+        self._gate = MessageGate(ctx.permissions, self._delivery.deliver, self._note, ctx.log)
+        self._focus = Focus(
+            publish=ctx.publish, log=ctx.log, coordinator=self._coordinator,
+            initial=str(kept.get("focus") or "") or None, agent=self._agent,
+            release=self._tasks.release, feed=self._feed, changed=self._save,
+        )  # fmt: skip
+
     async def start(self) -> None:
-        pass
+        """After an app stop (no handover): the tasks that were open then end as failed, published
+        like any task end, and a message that was waiting goes to its agent if it's free already."""
+        if self._after_stop:
+            ended = self._tasks.end_stopped()
+            if ended:
+                self._ctx.log.warning("%d task(s) were open when the app stopped; ended as failed: %s",
+                                      len(ended), ", ".join(ended))  # fmt: skip
+            await self._delivery.flush()
 
     async def stop(self) -> None:
         await self._gate.close()
@@ -144,6 +166,16 @@ class AgentHubModule(ModuleProtocol):
         The claimed agent ids and the module door are the core's, so they outlive a reload anyway."""
         return {"focus": self._focus.stored, "waiting": self._delivery.export(),
                 "questions": self._tasks.export_questions()}  # fmt: skip
+
+    def _save(self) -> None:
+        """Keep the state for the next app start (`ctx.store`): the focus, the messages still
+        waiting and every task record the board keeps (open and finished). The parts call it after
+        each change. A save that fails is logged, never raised: it must not break the Hub."""
+        try:
+            self._ctx.store.save({"focus": self._focus.stored, "waiting": self._delivery.export(),
+                                  "tasks": self._tasks.export_records()})  # fmt: skip
+        except Exception:
+            self._ctx.log.exception("Couldn't save the Hub's state")
 
     def busy(self) -> str | None:
         """A reload waits while agents hold tasks (their records would be lost: no handover) and
@@ -171,15 +203,17 @@ class AgentHubModule(ModuleProtocol):
         return Result.ok(lines)
 
     @menu.item("hub.status", "Task status without disturbing the agent: one task, or the open and recent ones",
-               {"task_id": {"type": "string"}})  # fmt: skip
+               {"task_id": {"type": "string", "description": "The task to show; leave out for the open and recent ones"}})  # fmt: skip
     async def status_item(self, task_id: str | None = None, caller: str = "") -> Result:
         return await self._tasks.status(GetTaskStatus(task_id=task_id))
 
     @menu.item("hub.start", "Start a task on a free agent (or the one named); your open task becomes its parent. "
                "When it ends (done or failed), its end comes to you as a message (the coordinator: a background "
                "note); don't wait for it",
-               {"text": {"type": "string", "minLength": 1}, "agent_id": {"type": "string"},
-                "context": {"type": "string"}},
+               {"text": {"type": "string", "minLength": 1,
+                         "description": "What to do, in full: the agent sees only this and context"},
+                "agent_id": {"type": "string", "description": "The agent to start it on; leave out for a free one"},
+                "context": {"type": "string", "description": "Background it needs: files, decisions so far"}},
                required=["text"])  # fmt: skip
     async def start_item(self, text: str, agent_id: str | None = None, context: str = "", caller: str = "") -> Result:
         only = self._start_only_by.get(agent_id or "")
@@ -195,8 +229,12 @@ class AgentHubModule(ModuleProtocol):
                "when its turn ends (into its open task or as a new task), and the first message to it asks the "
                "user once on a card (Allow once / Always / Deny; the reply says 'waiting on the user's card'). "
                "The Talker with neither: the focused agent",
-               {"text": {"type": "string", "minLength": 1}, "task_id": {"type": "string"},
-                "agent_id": {"type": "string"}, "pause": {"type": "boolean"}}, required=["text"])  # fmt: skip
+               {"text": {"type": "string", "minLength": 1, "description": "The words to pass on"},
+                "task_id": {"type": "string", "description": "Your own child task to send them into"},
+                "agent_id": {"type": "string", "description": "The agent to message"},
+                "pause": {"type": "boolean",
+                          "description": "true: the task stops after it answers and waits for your next send"}},
+               required=["text"])  # fmt: skip
     async def send_item(self, text: str, task_id: str | None = None, agent_id: str | None = None,
                         pause: bool = False, caller: str = "") -> Result:  # fmt: skip
         tasks = self._tasks
@@ -228,21 +266,26 @@ class AgentHubModule(ModuleProtocol):
         return Result.ok(value | {"delivered": "when its agent is free"} if result.value == "pending" else value)
 
     @menu.item("hub.cancel", "Stop a task, like Esc (the Talker: any task; others: their child tasks)",
-               {"task_id": {"type": "string", "minLength": 1}}, required=["task_id"])  # fmt: skip
+               {"task_id": {"type": "string", "minLength": 1, "description": "The task to stop"}},
+               required=["task_id"])  # fmt: skip
     async def cancel_item(self, task_id: str, caller: str = "") -> Result:
         if (refused := self._tasks.may_steer(task_id, caller, anyone=caller == TALKER)) is not None:
             return refused
         return await self._tasks.cancel(CancelTask(task_id=task_id))
 
     @menu.item("hub.answer", "Allow or deny a task's open permission request, once (the Talker, after the user "
-               "answered)", {"task_id": {"type": "string", "minLength": 1}, "allow": {"type": "boolean"}},
+               "answered)",
+               {"task_id": {"type": "string", "minLength": 1,
+                            "description": "The task whose permission request is open"},
+                "allow": {"type": "boolean", "description": "true allows it once, false denies it"}},
                required=["task_id", "allow"], callers=(TALKER,))  # fmt: skip
     async def answer_item(self, task_id: str, allow: bool) -> Result:
         return await self._tasks.answer(AnswerPermission(task_id=task_id, allow=allow))
 
     @menu.item("hub.mode", "Switch an agent to Manual (only the user switches to Auto, with the app's button)",
-               {"agent_id": {"type": "string", "minLength": 1},
-                "mode": {"type": "string", "enum": [m.value for m in PermissionMode]}},
+               {"agent_id": {"type": "string", "minLength": 1, "description": "The agent to switch"},
+                "mode": {"type": "string", "enum": [m.value for m in PermissionMode],
+                         "description": "Only manual is accepted here"}},
                required=["agent_id", "mode"], callers=(TALKER,))  # fmt: skip
     async def mode_item(self, agent_id: str, mode: str) -> Result:
         if mode != PermissionMode.MANUAL:
@@ -250,13 +293,16 @@ class AgentHubModule(ModuleProtocol):
         return await self._ctx.send(SetPermissionMode(agent_id=agent_id, mode=PermissionMode.MANUAL))
 
     @menu.item("hub.focus", "Move the focus to an agent, after the user said so (empty: back to the main one)",
-               {"agent_id": {"type": "string"}}, required=["agent_id"], callers=(TALKER,))  # fmt: skip
+               {"agent_id": {"type": "string",
+                             "description": "The agent whose tab the user moves to; empty for the main one"}},
+               required=["agent_id"], callers=(TALKER,))  # fmt: skip
     async def focus_item(self, agent_id: str) -> Result:
         return await self._focus.set(SetFocus(agent_id=agent_id))
 
     @menu.item("hub.suggest_focus", "Suggest the user talks to an agent directly (the coordinator only); "
                "the Talker asks them",
-               {"agent_id": {"type": "string", "minLength": 1}, "reason": {"type": "string"}},
+               {"agent_id": {"type": "string", "minLength": 1, "description": "The agent the user should talk to"},
+                "reason": {"type": "string", "description": "One line on why; the Talker tells the user"}},
                required=["agent_id"])  # fmt: skip
     async def suggest_focus_item(self, agent_id: str, reason: str = "", caller: str = "") -> Result:
         if caller != self._coordinator:

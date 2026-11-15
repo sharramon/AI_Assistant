@@ -151,6 +151,75 @@ async def test_a_bare_yes_answers_the_card_of_the_tab_it_was_said_in(tmp_path):
         await app.stop()
 
 
+async def test_a_card_answer_counts_only_in_the_turn_your_later_message_started(tmp_path):
+    """G17 (docs/next-steps/control-by-tool-call.md, item 2): the Talker's ALLOW / DENY is acted on
+    only in a turn your message started, and only for a card open when that message arrived."""
+    from assistant.modules.talker.session import Item
+
+    app, main, helper, replies = await start_app(tmp_path)
+    try:
+        session = app._lifecycle._active["talker"][0]._sessions["main_assistant"]
+        own = (await app.router.send(StartTask(text="plan", agent_id="main_assistant"))).value
+        early = Item("yes", input_id="in-0", card_clock=session.card_clock)  # your message, before any card
+
+        await app.router.send(ReportTask(task_id=own, kind=ReportKind.PERMISSION, text="Bash git status"))
+        await next_matching(replies, lambda e: e.text == "[Task update: permission] Bash git status")
+        # The Talker writes ALLOW in a turn the app started (the fake echoes the status): dropped.
+        session.status("the task is still waiting <<ALLOW>>")
+        await next_matching(replies, lambda e: e.text == "[Status] the task is still waiting")
+        # And in the turn of a message that arrived before the card opened: dropped too.
+        await session._tag_answer("DENY", "", early)
+        await asyncio.sleep(0.2)
+        assert not any(c[0] == "permission" for c in main.calls) and own in session.cards  # still open
+
+        # It is told with its next input, with the reason each time.
+        app.bus.publish(InputReceived(text="what was that?", source="test"))
+        told = await next_matching(replies, lambda e: e.text.endswith("what was that?"))
+        first, second = [line for line in told.text.splitlines() if "was not passed on" in line]
+        assert first.startswith("[Status] Your ALLOW") and "a [Status] message from the app" in first
+        assert second.startswith("[Status] Your DENY") and "came up after the user's message" in second
+        assert not any(c[0] == "permission" for c in main.calls)
+
+        # Your yes, said after the card opened, goes through; nothing is repeated.
+        app.bus.publish(InputReceived(text="yes <<ALLOW>>", source="test"))
+        await wait_until(lambda: ("permission", own, True) in main.calls)
+        assert (await next_matching(replies, lambda e: e.text.endswith("yes"))).text == "yes"
+    finally:
+        await app.stop()
+
+
+async def test_a_card_answer_in_an_access_cards_own_turn_is_dropped(tmp_path):
+    """A card being read out is not your answer: the access card stays open until you say so."""
+    from assistant.contracts import AnswerPermissionRequest, PermissionRequested, Result
+    from assistant.core.permissions import PermissionsPort
+
+    app, main, helper, replies = await start_app(tmp_path)
+    ran: list[int] = []
+    cards: list[PermissionRequested] = []
+
+    async def step() -> Result:
+        ran.append(1)
+        return Result.ok("ran")
+
+    async def card(event: PermissionRequested) -> None:
+        cards.append(event)
+
+    app.bus.subscribe(PermissionRequested, card)
+    try:
+        session = app._lifecycle._active["talker"][0]._sessions["main_assistant"]
+        # The card's own words carry the tag, so the fake Talker "answers" it in the turn that reads it out.
+        asked = await PermissionsPort("helper", app.permissions).confirm("run the <<ALLOW>> step", step, caller="helper")
+        assert asked.is_ok and "Asked the user on a card" in asked.value
+        await next_matching(replies, lambda e: e.text.startswith("[Access card from"))
+        await asyncio.sleep(0.2)
+        assert not ran and app.permissions.open_cards() == 1 and len(session.cards) == 1  # dropped: still open
+        assert any("was not passed on" in line and "[Access card from" in line for line in session._not_passed)
+        assert (await app.router.send(AnswerPermissionRequest(request_id=cards[0].request_id, allow=True))).is_ok
+        await wait_until(lambda: ran)  # your own answer runs it
+    finally:
+        await app.stop()
+
+
 async def test_a_helper_tabs_talker_starts_on_use_has_its_own_usage_row_and_closes_with_its_agent(tmp_path):
     app, main, helper, replies = await start_app(tmp_path)
     usage: list[SessionUsage] = []

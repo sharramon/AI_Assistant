@@ -51,6 +51,7 @@ KEEP_FINISHED = 20  # finished records kept in memory; older ones go (not held, 
 RESULT_IN_FEED = 120  # characters of a finished task's result in the coordinator's feed
 RESULT_TO_PARENT = 4000  # characters of a finished child task's result in its parent agent's message
 CHILD_ENDED = "Your child task {id} on {agent} ended {state}: {result}"
+APP_STOPPED = "the app stopped while this was open"  # how a task that was open at an app restart ends
 
 
 @dataclass
@@ -105,10 +106,13 @@ class TaskRecord:
         )
 
     def export(self) -> dict:
-        """An asked record, for the next copy of the Hub (`TaskBoard.restore`)."""
-        return {"id": self.id, "agent_id": self.agent_id, "text": self.text, "question": self.question,
+        """The record as plain data, for the next copy of the Hub (`TaskBoard.restore`): an asked
+        one in a reload's handover, every one in the saved state. Its activity lines (a view) and
+        its agent object stay behind."""
+        return {"id": self.id, "agent_id": self.agent_id, "text": self.text, "state": self.state.value,
+                "question": self.question,
                 "question_kind": str(self.question_kind), "question_key": self.question_key,
-                "parent_task_id": self.parent_task_id,
+                "parent_task_id": self.parent_task_id, "result": self.result, "reply": self.reply,
                 "tell_parent": self.tell_parent, "held": self.held, "recent": list(self.recent)}  # fmt: skip
 
 
@@ -124,7 +128,8 @@ class TaskBoard:
     running turn), into `task_id` when given: a finished child task's parent, or a task that
     ended waiting, given back with what it waited for. At most
     `max_extra` agents besides the coordinator have an open task at once, and never two
-    whose agents write the same folder."""
+    whose agents write the same folder. `changed()` is called after every change to a record
+    (never for an activity line), so the Hub can save its state."""
 
     def __init__(
         self,
@@ -139,9 +144,11 @@ class TaskBoard:
         max_extra: int,
         restricted: frozenset[str] = frozenset(),
         tell_parent: Callable[..., None] = lambda agent_id, text, task_id="": None,
+        changed: Callable[[], None] = lambda: None,
     ) -> None:
         self._restricted = restricted  # agents a free-agent pick skips (started only when named)
         self._tell_parent = tell_parent
+        self._changed = changed
         self._publish, self._log = publish, log
         self._agents, self._agent, self._focused, self._feed = agents, agent, focused, feed
         self._coordinator, self._max_extra = coordinator, max_extra
@@ -181,16 +188,35 @@ class TaskBoard:
         """The asked records, for the next copy of the Hub: a question outlives a Hub reload."""
         return [r.export() for r in self._tasks.values() if r.asked]
 
-    def restore(self, questions: list[dict]) -> None:
-        """Take back what a previous copy's `export_questions` handed over."""
-        for q in questions:
-            record = TaskRecord(id=q["id"], agent_id=q["agent_id"], text=q["text"], state=TaskState.IDLE,
+    def export_records(self) -> list[dict]:
+        """Every record the board keeps (the open ones and the finished ones), for the saved state."""
+        return [r.export() for r in self._tasks.values()]
+
+    def restore(self, records: list[dict]) -> None:
+        """Take back what a previous copy exported: `export_questions` (a reload's handover) or
+        `export_records` (the saved state, at a start). No record comes back with an agent object."""
+        for q in records:
+            record = TaskRecord(id=q["id"], agent_id=q["agent_id"], text=q["text"],
+                                state=TaskState(q.get("state", TaskState.IDLE.value)),
                                 question=q.get("question"), question_kind=QuestionKind(q["question_kind"]),
                                 question_key=q.get("question_key", ""), parent_task_id=q.get("parent_task_id"),
+                                result=q.get("result"), reply=q.get("reply"),
                                 tell_parent=q.get("tell_parent", True),
                                 held=bool(q.get("held")))  # fmt: skip
             record.recent.extend(q.get("recent") or ())
             self._tasks[record.id] = record
+
+    def end_stopped(self) -> list[str]:
+        """After an app restart: end every task that was open when the app stopped as failed
+        (`APP_STOPPED`, plus the question it held), the way an agent's own `failed` report ends
+        one, so `TaskUpdated` is published and a parent's agent is told. Returns their ids."""
+        ended = []
+        for record in [r for r in self._tasks.values() if not r.state.is_final]:
+            question = record.info().question_line
+            text = f"{APP_STOPPED}; it was waiting on: {question}" if question else APP_STOPPED
+            self._finish(record, TaskState.FAILED, ReportKind.FAILED, text, hold=True)
+            ended.append(record.id)
+        return ended
 
     def holds(self, agent_id: str) -> bool:
         """Whether something of `agent_id`'s waits behind its tab's !."""
@@ -503,6 +529,8 @@ class TaskBoard:
         done = [r.id for r in self._tasks.values() if r.state.is_final and not r.held and r.id not in parents]
         for task_id in done[:-KEEP_FINISHED]:
             del self._tasks[task_id]
+        if done[:-KEEP_FINISHED]:
+            self._changed()
 
     def _updated(self, record: TaskRecord, kind: ReportKind | None, text: str) -> None:
         self._publish(TaskUpdated(
@@ -510,6 +538,7 @@ class TaskBoard:
             agent_id=record.agent_id, parent_task_id=record.parent_task_id, held=record.held,
             question_kind=record.question_kind,
         ))  # fmt: skip
+        self._changed()
 
 
 def folders_clash(a: str, b: str) -> str | None:
