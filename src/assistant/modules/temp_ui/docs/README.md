@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A local web page with the worker's activity on the left and the Talker conversation on the right, with the mic button, usage meters, permission cards and the Manual | Auto toggle. A throwaway stand-in until the UI handler is designed. On by default. Design: [temp UI](../../../../../docs/agents/runtime.md#temp-ui).
+A local web page with the worker's activity on the left and the Talker conversation on the right, with the mic button, usage meters, permission cards and the Manual | Auto toggle. A throwaway stand-in until the UI handler is designed. On by default. What the page does: [Behaviour](behaviour.md).
 
 ## Wrapper
 
@@ -24,4 +24,4 @@ Defaults in `module.toml` in this module's folder; your `config/temp_ui.toml` (t
 - `src/assistant/modules/temp_ui/` (`module.py`, `module.toml`, `agent_tabs.py`, `page.html`, `static/grants.js`, `static/agent_tabs.js`)
 - In this folder's `tests/` (on the [test kit](../../../../../docs/api/testkit.md)): `test_temp_ui.py` (its defaults, the page, the mic button, the agent tabs, the reset buttons), `test_temp_ui_snips.py` (snips heard by name, a pasted image, the Open in viewer button), `test_taskbar_flash.py`
 - Centrally, with other modules: `tests/test_agent_tabs.py`, `tests/test_access_cards.py`, `tests/test_permission_mode.py`, `tests/test_usage.py` (the usage tally on the page)
-- `docs/`: this overview, [Architecture](architecture.md), [Tools](tools.md) (generated from its menu), and `docs.toml` (its docs tab and group)
+- `docs/`: this overview, [Architecture](architecture.md), [Tools](tools.md) (generated from its menu), [Behaviour](behaviour.md) (what the page does), and `docs.toml` (its docs tab and group)

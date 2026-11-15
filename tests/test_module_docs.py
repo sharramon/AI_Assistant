@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MODULES = ROOT / "src" / "assistant" / "modules"
 LIBRARY = ROOT / "docs" / "architecture" / "module-library.md"
 CORE = {"agent_hub", "talker", "main_assistant", "temp_ui", "console_io", "task_agents", "usage", "voice_in",
-        "assistant_view"}
+        "assistant_view", "task_records"}
 ADD_ONS = {"cv", "job_search", "html_viewer", "voice_notes", "echo_orchestrator"}
 
 
@@ -66,30 +66,9 @@ def test_main_docs_never_link_into_next_steps():
         assert "Change notes" not in [g["label"] for g in tab["groups"]]
     pages = [md for section in docs.SECTIONS for md in (docs.DOCS / section).rglob("*.md")]
     pages += [md for folder in docs.module_doc_folders().values() for md in folder.rglob("*.md")]
-    # The one allowed link (the user's call, 2026-11-12): the overview's "Currently fixing" plan.
-    allowed = {("docs/architecture/README.md", "../../html-next-steps/module-folders.html")}
-    # The user allowed these for the Restructuring (2026-11-13; built the same day): only inside the
-    # overview's "## Restructuring" section and the Pages list's one "- Restructuring (built ...)" bullet,
-    # nowhere else in that file or any other page.
-    restructuring = {"../../html-next-steps/core-and-hub-definition.html", "../next-steps/core-and-hub-definition.md",
-                     "../../html-next-steps/piping.html", "../../html-next-steps/core-and-hub-proposal.html",
-                     "../../html-next-steps/module-layouts.html", "../../html-next-steps/agent-claude-md-options.html",
-                     "../next-steps/agent-claude-md-options.md"}
     link = re.compile(r"\]\(([^)\s]*next-steps/[^)\s]*)\)")
     for md in pages:
-        name = md.relative_to(ROOT).as_posix()
-        text = md.read_text(encoding="utf-8")
-        links = []
-        if name == "docs/architecture/README.md":
-            section = re.search(r"^## Restructuring\n.*?(?=^## )", text, re.S | re.M)
-            assert section, "the overview has no Restructuring section"
-            links += [h for h in link.findall(section.group()) if h not in restructuring]
-            text = text[:section.start()] + text[section.end():]
-            bullet = re.search(r"^- Restructuring \(built [^)]*\):.*$", text, re.M)
-            assert bullet, "the overview's Pages list has no Restructuring bullet"
-            links += [h for h in link.findall(bullet.group()) if h not in restructuring]
-            text = text[:bullet.start()] + text[bullet.end():]
-        links += [h for h in link.findall(text) if (name, h) not in allowed]
+        links = link.findall(md.read_text(encoding="utf-8"))
         assert not links, f"{md.relative_to(ROOT)} links into docs/next-steps/: {links}"
 
 

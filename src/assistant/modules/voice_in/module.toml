@@ -5,7 +5,7 @@ needs = []
 
 # The pip packages voice_in needs beyond the app's own (Manifest.packages): the voice service app's
 # (FastAPI, Uvicorn, sherpa-onnx, faster-whisper, sounddevice) and this module's client (websockets).
-# Nothing installs them: install them by hand with pip from this list.
+# scripts/install_module_packages.py installs them (run by hand, and by CI).
 packages = ["fastapi>=0.110", "uvicorn>=0.29", "sherpa-onnx>=1.10", "faster-whisper>=1.2", "sounddevice>=0.4.6", "websockets>=12"]
 
 # Voice input (on: the temp UI's mic button sends it StartListening / StopListening): launches the voice service

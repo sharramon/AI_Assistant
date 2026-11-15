@@ -35,7 +35,7 @@
 </tr>
 <tr>
 <td>Calls</td>
-<td><a href="../../api/tools.html#invoketool"><code>InvokeTool</code></a>: the <a href="../../api/agents.html#the-hubs-menu">Hub's menu</a> (<code>hub.start</code>, <code>hub.send</code>, <code>hub.status</code>, <code>hub.cancel</code>, <code>hub.agents</code>, <code>hub.focus</code>, <code>hub.answer</code> (a task's permission card), <code>hub.mode</code> (Manual only); the core fills in the caller <code>talker</code>); <a href="../../api/control.html#startprovider"><code>StartProvider</code></a> (a SHOW tag with no page opener on, through <a href="../../api/infra.html#show_page"><code>show_page</code></a>); <a href="../../api/messaging.html#answerpermissionrequest"><code>AnswerPermissionRequest</code></a> (an access card, whole), <a href="../../api/agents.html#listagents"><code>ListAgents</code></a> (which tabs still have their agent); <a href="../../api/agents.html#resetrequested"><code>ResetRequested</code></a> (a RESET of its partner, a command the Hub handles); <a href="../../api/messaging.html#shutdownrequested"><code>ShutdownRequested</code></a> (<code>restart=True</code>, a command the core handles, after your Allow on the restart's confirm card); <code>ctx.permissions.confirm</code> (the restart's card)</td>
+<td><a href="../../api/tools.html#invoketool"><code>InvokeTool</code></a>: the <a href="../../api/agents.html#the-hubs-menu">Hub's menu</a> (<code>hub.start</code>, <code>hub.send</code>, <code>hub.status</code>, <code>hub.cancel</code>, <code>hub.agents</code>, <code>hub.focus</code>, <code>hub.answer</code> (a task's permission card), <code>hub.mode</code> (Manual only); the core fills in the caller <code>talker</code>), and <code>usage.mine</code> / <code>usage.total</code> for its <code>[Usage]</code> line; <a href="../../api/control.html#startprovider"><code>StartProvider</code></a> (a SHOW tag with no page opener on, through <a href="../../api/infra.html#show_page"><code>show_page</code></a>); <a href="../../api/messaging.html#answerpermissionrequest"><code>AnswerPermissionRequest</code></a> (an access card, whole), <a href="../../api/agents.html#listagents"><code>ListAgents</code></a> (which tabs still have their agent); <a href="../../api/agents.html#resetrequested"><code>ResetRequested</code></a> (a RESET of its partner, a command the Hub handles); <a href="../../api/messaging.html#shutdownrequested"><code>ShutdownRequested</code></a> (<code>restart=True</code>, a command the core handles, after your Allow on the restart's confirm card); <code>ctx.permissions.confirm</code> (the restart's card)</td>
 </tr>
 <tr>
 <td>Publishes</td>
@@ -49,54 +49,145 @@
 </table>
 <h2 id="owns-and-launches">Owns and launches</h2>
 <ul>
-<li><strong>One <code>claude -p</code> process per open tab</strong> (<a href="../../api/infra.html#claudesession"><code>ClaudeSession</code></a>), each started fresh by the Talker's own <code>reset_session</code> (<code>talker</code> for the main tab, <code>talker:&lt;agent&gt;</code> for a helper's): from a <code>&lt;&lt;RESET: talker&gt;&gt;</code> tag in that tab, or <code>talker.reset</code> from you (the temp UI's Reset button). A <code>ResetRequested</code> is for task agents only; the Hub handles it. The main tab's starts with the module and is kept warm; a helper's starts on its first turn (its tab opened with something to say, a message for it) and closes when its agent leaves <code>ListAgents</code> (the tab's ×, <code>agents.close</code>, its module turned off). No idle timeout.</li>
-<li><strong>A transcript per tab</strong> in the launch's log folder (<code>talker.jsonl</code>, <code>talker-&lt;agent&gt;.jsonl</code>), and the <strong>restart note</strong> kept across a <code>&lt;&lt;RESTART&gt;&gt;</code>.</li>
-<li><strong>The module door</strong> (built 2026-11-05; the core's since 2026-11-13): each session's command line is read at its start, with <code>IModuleDoor.mcp_config()</code> from the core as <code>--mcp-config</code> and all three door tools (<code>list_modules</code>, <code>show_menu</code>, <code>use_item</code>) allowed, since it has no permission cards. Its <code>use_item</code> goes door → <code>InvokeTool</code> → the core's one gate, like any caller's: items marked to ask (<code>modules.add / remove / reload</code>, <code>modules.off</code> with dependents, any <code>risky</code> item) open a confirm card for it. The Talker is never in Auto. Its prompt says to use them for quick things and to hand real work to its agent. SHOW tags stay a shorthand for opening a page, through the page-opener slot (<code>IPageOpener</code>), never a viewer's tools. <code>door = false</code> in its config turns it off.</li>
+<li><strong>One <code>claude -p</code> process per open tab</strong> (<a href="../../api/infra.html#claudesession"><code>ClaudeSession</code></a>), each started fresh by the Talker's own <code>reset_session</code> (<code>talker</code> for the main tab, <code>talker:&lt;agent&gt;</code> for a helper's): from a <code>&lt;&lt;RESET: talker&gt;&gt;</code> tag in that tab, or <code>talker.reset</code> from you (the temp UI's Reset button). A reset runs in turn with the messages (an <code>Item</code> with <code>reset=True</code> in the inbox), never mid-turn. A <code>ResetRequested</code> is for task agents only; the Hub handles it. The main tab's starts with the module and is kept warm (<code>TalkerSession.warm</code>); a helper's session object is made when its tab is first used (<code>session_for</code>), its process starts on its first turn, and it closes when its agent leaves <code>ListAgents</code> (the tab's ×, <code>agents.close</code>, its module turned off; <code>_refresh_agents</code>). Its history is kept and comes back if the agent does. No idle timeout.</li>
+<li><strong>A transcript per tab</strong> in the launch's log folder (<code>talker.jsonl</code>, <code>talker-&lt;agent&gt;.jsonl</code>), and the <strong>restart note</strong> (<code>restart_note</code>) kept across a <code>&lt;&lt;RESTART&gt;&gt;</code>.</li>
+<li><strong>The module door</strong> (the core's): each session's command line is read at its start (<code>TalkerSession.command</code>), with <code>IModuleDoor.mcp_config("talker")</code> from the core as <code>--mcp-config</code> and all three door tools (<code>list_modules</code>, <code>show_menu</code>, <code>use_item</code>) allowed, since it has no permission cards. Its <code>use_item</code> goes door → <code>InvokeTool</code> → the core's one gate, like any caller's: items marked to ask (<code>modules.add / remove / reload</code>, <code>modules.off</code> with dependents, any <code>risky</code> item) open a confirm card for it. The Talker is never in Auto. Its prompt says to use them for quick things and to hand real work to its agent. SHOW tags stay a shorthand for opening a page, through the page-opener slot (<code>IPageOpener</code>), never a viewer's tools. <code>door = false</code> in its config turns it off.</li>
 </ul>
 <h2 id="inner-workings">Inner workings</h2>
+<pre><code class="language-mermaid">classDiagram
+    direction LR
+    class TalkerModule {
+        module.py: the router
+        +open_tasks: task id to agent
+        +focus
+        +main: TalkerSession
+        +session_for(agent) TalkerSession
+        +hub(name, args) Result
+        +notes_for(session, item)
+        +send_theme(tags, first_message)
+        +check_size(key, tokens, session)
+        +task_of(agent)
+        +task_started(task_id, agent)
+        +reset_item(session) talker.reset
+        +reset_session(session_id)
+        +export_state()
+        +busy()
+    }
+    class TalkerSession {
+        session.py: one tab
+        +partner
+        +main: bool
+        +id: talker or talker:agent
+        +history
+        +cards: open permission cards
+        +card_clock: cards opened so far
+        +open_card(key, agent, text)
+        +put(item)
+        +status(text)
+        +command() list
+        +publish_usage()
+        -_run() the turn loop
+        -_handle(item)
+        -_tags: one handler per tag
+    }
+    class Item {
+        session.py
+        text, input_id, source
+        card_clock: the count when it arrived
+        reset, restart_note
+    }
+    class RestartFlow {
+        restart.py
+        +ask()
+        +on_worker_update(event, agent) bool
+        +restart(note)
+        +app_state() str
+        +first_input() str
+        +used()
+        +close()
+    }
+    class talker_prompt {
+        &lt;&lt;function&gt;&gt;
+        in prompt.py
+        partner, main, about, door
+    }
+    class split_tags {
+        &lt;&lt;function&gt;&gt;
+        in session.py
+        reply to text and tags
+    }
+    class access_card_text {
+        &lt;&lt;function&gt;&gt;
+        in session.py
+    }
+    class ClaudeSession {
+        &lt;&lt;infra&gt;&gt;
+    }
+    class ContextWatch {
+        &lt;&lt;infra&gt;&gt;
+    }
+    TalkerModule *-- TalkerSession : one per agent tab
+    TalkerModule *-- RestartFlow
+    TalkerModule *-- ContextWatch
+    TalkerSession *-- ClaudeSession
+    TalkerSession --&gt; TalkerModule : only its methods for the sessions
+    TalkerSession ..&gt; talker_prompt
+    TalkerSession ..&gt; split_tags
+    TalkerSession ..&gt; Item : its inbox
+    TalkerModule ..&gt; access_card_text
+    RestartFlow --&gt; TalkerModule : hub, main, focus
+</code></pre>
 <pre><code class="language-mermaid">flowchart LR
-    In[&quot;InputReceived (its tab) · TaskUpdated ·&lt;br/&gt;FocusChanged · cards · usage&quot;]
+    In[&quot;InputReceived (its tab) · TaskUpdated ·&lt;br/&gt;FocusChanged · FocusSuggested ·&lt;br/&gt;PermissionRequested · SessionUsage&quot;]
     Router[&quot;TalkerModule: the router&lt;br/&gt;picks the session by agent_id or focus&lt;br/&gt;open tasks · focus · snips · viewer note&quot;]
     subgraph Sessions[&quot;TalkerSession ×N · one per agent tab&quot;]
-        Inbox[&quot;its inbox&lt;br/&gt;one turn at a time&quot;]
+        Inbox[&quot;its inbox (Item)&lt;br/&gt;one turn at a time&quot;]
         Claude[&quot;its claude session&lt;br/&gt;prompt for its partner&quot;]
-        Tags[&quot;reply tags on its partner&lt;br/&gt;WORK · ASK · LOOK · CANCEL · AGENTS ·&lt;br/&gt;FOCUS · PASS · ALLOW · SHOW · RESTART (main tab)&quot;]
+        Tags[&quot;reply tags on its partner&lt;br/&gt;WORK · ASK · PAUSE · LOOK · CANCEL · AGENTS ·&lt;br/&gt;FOCUS · PASS · MODE · ALLOW · DENY · SHOW ·&lt;br/&gt;RESET · THEME · RESTART (main tab)&quot;]
         Cards[&quot;its open cards&quot;]
     end
-    Hub[&quot;the Hub's menu&lt;br/&gt;InvokeTool, caller talker&quot;]
-    Perm[&quot;AnswerPermission&lt;br/&gt;per task&quot;]
-    Viewer[&quot;viewer tools&quot;]
+    Hub[&quot;the Hub's menu&lt;br/&gt;InvokeTool hub.*, caller talker&quot;]
+    Perm[&quot;AnswerPermissionRequest&lt;br/&gt;(an access card, to the core)&quot;]
+    Page[&quot;show_page&lt;br/&gt;IPageOpener&quot;]
+    Reset[&quot;ResetRequested (partner)&lt;br/&gt;reset_session (its own)&quot;]
+    Restart[&quot;RestartFlow&lt;br/&gt;confirm card, then ShutdownRequested&quot;]
     Out[&quot;ResponseReady(agent_id)&quot;]
     Agents[&quot;ListAgents&lt;br/&gt;a gone agent closes its tab's Talker&quot;]
 
     In --&gt; Router --&gt; Inbox --&gt; Claude --&gt; Tags
     Router --&gt; Cards
-    Tags --&gt; Hub
-    Tags --&gt; Perm
-    Cards -. &quot;which card&quot; .-&gt; Perm
-    Tags --&gt; Viewer
-    Tags --&gt; Out
+    Tags -- &quot;WORK · ASK · PAUSE · LOOK · CANCEL ·&lt;br/&gt;AGENTS · FOCUS · PASS · MODE&quot; --&gt; Hub
+    Tags -- &quot;ALLOW / DENY: a task's card (hub.answer)&quot; --&gt; Hub
+    Tags -- &quot;ALLOW / DENY: an access card&quot; --&gt; Perm
+    Cards -. &quot;which card&quot; .-&gt; Tags
+    Tags -- SHOW --&gt; Page
+    Tags -- RESET --&gt; Reset
+    Tags -- RESTART --&gt; Restart
+    Claude -- &quot;the reply's text&quot; --&gt; Out
     Router --&gt; Agents
 </code></pre>
 <p><code>TalkerModule</code> (<code>module.py</code>) is the router and keeps what the tabs share; each tab's conversation is a <code>TalkerSession</code> (<code>session.py</code>) with its prompt from <code>talker_prompt</code> (<code>prompt.py</code>). Everything that should make a tab's Talker speak goes into that session's inbox, so it never talks over itself and event handlers return at once.</p>
 <ul>
 <li>
-<p><strong>One with its worker:</strong> every tab's prompt has the shared <code>ONE_PAIR</code> block right after its head. Everything you say, "you" or a request like "look over the files", is aimed at the Talker and its worker together; only naming one side ("the talker", "the worker", "the agent", its name) targets that side. The Talker never answers "I can't, but the agent can": it hands the work over with WORK, LOOK or ASK (2026-11-10).</p>
+<p><strong>One with its worker:</strong> every tab's prompt has the shared <code>ONE_PAIR</code> block right after its head. Everything you say, "you" or a request like "look over the files", is aimed at the Talker and its worker together; only naming one side ("the talker", "the worker", "the agent", its name) targets that side. The Talker never answers "I can't, but the agent can": it hands the work over with WORK, LOOK or ASK.</p>
 </li>
 <li>
-<p><strong>Routing:</strong> your input goes to the session of <code>InputReceived.agent_id</code> (the temp UI's chat box sets it), else the focused tab's (voice, terminal 1). A <code>TaskUpdated</code> goes to its agent's session, and its updates there carry no name (<code>[Task update: reply]</code>). Access cards, suggestions and snips go to the focused tab. Every reply carries its tab (<code>ResponseReady.agent_id</code>).</p>
+<p><strong>Routing:</strong> your input goes to the session of <code>InputReceived.agent_id</code> (the temp UI's chat box sets it), else the focused tab's (voice, terminal 1). A <code>TaskUpdated</code> goes to its agent's session, and its updates there carry no name (<code>[Task update: reply]</code>); only <code>done</code>, <code>need</code>, <code>reply</code>, <code>failed</code> and <code>permission</code> are spoken (<code>SPOKEN_UPDATES</code>), and never a held one. Access cards, suggestions and snips go to the focused tab. Every reply carries its tab (<code>ResponseReady.agent_id</code>).</p>
 </li>
-<li><strong>One road to the Hub:</strong> its tags are a shorthand (like SHOW for opening a page); every Hub tag runs through the Hub's menu with <code>InvokeTool</code>, with no MCP round-trip. They act on the session's partner: WORK starts a task on it (the main tab's partner is the coordinator); ASK / PAUSE send to its task; LOOK and CANCEL take an agent (its partner by default); AGENTS lists names and marks; FOCUS: agent moves the focus; PASS sends your own words to its partner word for word (<code>hub.send(agent_id=partner)</code>); MODE sets its partner's mode.</li>
-<li><strong>Only the main tab:</strong> <code>&lt;&lt;RESTART&gt;&gt;</code>, the session theme, the reset of the worker by name. A RESTART in a helper's tab is refused with "ask in the Main Assistant's tab". A RESTART never runs at once: it opens a <code>confirm</code> card (<code>ctx.permissions.confirm("restart the app", …)</code>, "talker asks to restart the app"), in Auto too, and the restart runs only after your Allow (Deny runs nothing). After the Allow, the restart (<code>RestartFlow</code>, <code>restart.py</code>) never refuses because questions are open (since 2026-11-10 there's no <code>RESTART: anyway</code>): it asks the worker for reset instructions in the task it holds, or in a small task of its own when its task only holds a question for you (the question stays open). The app's state section of the note lists each open task with its question, <code>(behind its tab's !)</code> when held, and <code>(context: &lt;key&gt;)</code> when it has a context key.</li>
-<li><strong>Open cards per tab:</strong> ALLOW / DENY [agent] picks a card from the session's own cards, so a bare yes answers that tab's card; with more than one open there, it's refused with a question asking which.</li>
-<li><strong>Access cards:</strong> a <code>PermissionRequested</code> from the core's permissions handler becomes an <code>[Access card]</code> in the focused tab's inbox, in words from <code>access_card_text(event)</code>: who asks and why, the items, the warnings, and "not reviewed" when the review didn't run. It's kept among that tab's open cards (key <code>access:&lt;request_id&gt;</code>), so <code>&lt;&lt;ALLOW&gt;&gt;</code> / <code>&lt;&lt;DENY&gt;&gt;</code> answer it whole with <code>AnswerPermissionRequest</code>; to untick single items you use the card in the app. A message card (one agent wants to message another) is said as such; <code>&lt;&lt;ALLOW&gt;&gt;</code> allows it once (<code>remember=False</code>), and Always allow is only the app's button. The matching <code>PermissionChanged</code> closes it.</li>
-<li><strong>Snips:</strong> each snip (<code>html_viewer.clip</code>, or <code>temp_ui.clip</code> for an image pasted into the temp UI's chat box, <code>file="(pasted)"</code>) waits in the router's list (up to 3, oldest dropped beyond) until your next message in any tab, which takes them as images with a <code>[Viewer] snip</code> note each (<code>[Pasted] image</code> for a pasted one); <code>temp_ui.clip_dropped</code> (the × in the temp UI) removes one. A snip sent alone comes as the text <code>(snip)</code>. Each step is logged at info level: received, dropped (by × or the limit), and per message how many were attached (0 included). The viewer note and mode notes are told once per tab with your next message there.</li>
+<li><strong>One road to the Hub:</strong> its tags are a shorthand (like SHOW for opening a page); every Hub tag runs through the Hub's menu with <code>InvokeTool</code> (<code>TalkerModule.hub</code>), with no MCP round-trip. They act on the session's partner: WORK starts a task on it (<code>hub.start</code>, with the tab's history as context; the main tab's partner is the coordinator); ASK / PAUSE send to its task (<code>hub.send</code>, PAUSE with <code>pause</code>); LOOK (<code>hub.status</code>) and CANCEL (<code>hub.cancel</code>) take an agent (its partner by default); AGENTS lists names and marks (<code>hub.agents</code>); FOCUS: agent moves the focus (<code>hub.focus</code>); PASS sends your own words to its partner word for word (<code>hub.send(agent_id=partner)</code>); MODE sets its partner back to Manual (<code>hub.mode</code>; anything else is answered "only the user can switch to Auto").</li>
+<li><strong>RESET:</strong> <code>&lt;&lt;RESET: talker&gt;&gt;</code> resets that tab's own Talker session (<code>reset_session</code>); any other RESET sends <code>ResetRequested</code> for the tab's partner, in any tab.</li>
+<li><strong>Only the main tab:</strong> <code>&lt;&lt;RESTART&gt;&gt;</code>. A RESTART in a helper's tab is refused with "ask in the Main Assistant's tab". A RESTART never runs at once: it opens a <code>confirm</code> card (<code>ctx.permissions.confirm("restart the app", …)</code>), in Auto too, and the restart runs only after your Allow (Deny runs nothing). After the Allow, the restart (<code>RestartFlow</code>, <code>restart.py</code>) never refuses because questions are open: <code>ask</code> sends the worker <code>WRITE_RESET_NOTE</code> in the task it holds (<code>hub.send</code> with <code>pause</code>), or in a small task of its own (<code>hub.start</code>) when it has no task or its task only holds a question for you (the question stays open). The worker's reply ending <code>RESTART_READY</code> (seen in <code>on_worker_update</code>), its failure, or <code>restart_timeout</code> (then a note from the tab's history) leads to <code>restart</code>: the note is saved to <code>restart_note</code> with the app's state section under it (<code>app_state</code>), and <code>ShutdownRequested(restart=True)</code> is sent. The state section lists the tab you were in, each agent with its mode, and each open task with its question, <code>(behind its tab's !)</code> when held, and <code>(context: &lt;key&gt;)</code> when it has a context key. At the next launch the note is the main tab's first input (<code>first_input</code>), then it's deleted (<code>used</code>); any stop that isn't a restart deletes it too.</li>
+<li><strong>The session theme:</strong> <code>send_theme</code> publishes <code>SessionTheme</code> once, after your first message in whichever tab takes it: the Talker's THEME tag, else the message itself, else "chat".</li>
+<li><strong>Open cards per tab:</strong> ALLOW / DENY [agent] picks a card from the session's own cards (<code>_pick_card</code>), so a bare yes answers that tab's card; with more than one open there, it's refused with a question asking which. A task's card is answered with <code>hub.answer</code>.</li>
+<li><strong>A card answer needs your turn</strong> (<code>_tag_answer</code>): ALLOW / DENY is passed on only in a turn your message started (the item has an <code>input_id</code>), and only for a card that was already open when that message arrived. Each card that opens raises the session's <code>card_clock</code> and is stamped with it (<code>open_card</code>); each input is stamped with the count on arrival (<code>Item.card_clock</code>, set in <code>put</code>); a card stamped later than the input came up after your message. Otherwise the answer is dropped (<code>_drop_answer</code>): not passed on, logged as a warning, and told to the Talker on a <code>[Status]</code> line before its next input (<code>NOT_YOUR_TURN</code>, <code>CARD_CAME_AFTER</code>), never as a turn of its own, so it can't loop. The card stays open.</li>
+<li><strong>Access cards:</strong> a <code>PermissionRequested</code> from the core's permissions handler becomes an <code>[Access card from …]</code> in the focused tab's inbox, in words from <code>access_card_text(event)</code>: who asks and why, the items, the warnings, and "not reviewed" when the review didn't run. It's kept among that tab's open cards (key <code>access:&lt;request_id&gt;</code>), so <code>&lt;&lt;ALLOW&gt;&gt;</code> / <code>&lt;&lt;DENY&gt;&gt;</code> answer it whole with <code>AnswerPermissionRequest</code>; to untick single items you use the card in the app. A confirm card and a message card (one agent wants to message another) are said as such; <code>&lt;&lt;ALLOW&gt;&gt;</code> allows a message card once (<code>remember=False</code>), and Always allow is only the app's button. The matching <code>PermissionChanged</code> closes it.</li>
+<li><strong>Snips:</strong> each snip (<code>html_viewer.clip</code>, or <code>temp_ui.clip</code> for an image pasted into the temp UI's chat box, <code>file="(pasted)"</code>) waits in the router's list (up to <code>MAX_SNIPS</code>, 3, oldest dropped beyond) until your next message in any tab, which takes them as images with a <code>[Viewer] snip</code> note each (<code>[Pasted] image</code> for a pasted one); <code>temp_ui.clip_dropped</code> (the × in the temp UI) removes one. Each step is logged at info level: received, dropped (by × or the limit), and per message how many were attached (0 included). The viewer note (<code>html_viewer.tabs_changed</code>) and mode notes (<code>PermissionModeChanged</code>) are told once per tab with your next message there (<code>notes_for</code>).</li>
 <li><strong>Who speaks:</strong> the Hub holds an out-of-focus agent's questions, replies and ends behind its tab's <strong>!</strong>; milestones are never said. Opening a tab releases them (<code>FocusChanged.released</code>) into that tab's session as <code>[Focus] the user opened this tab.</code> plus the lines; nothing is said when nothing was released. A <code>FocusSuggested</code> becomes a yes / no question to you in the tab you're in.</li>
-<li><strong>Usage and context:</strong> each session publishes its own <code>SessionUsage</code> (<code>talker</code>, or <code>talker:&lt;agent&gt;</code> with <code>parent=&lt;agent&gt;</code>, so the usage dropdown nests it under its agent). The <code>[Usage]</code> line before your message shows that tab's worker and that tab's Talker. Each session is warned once when its own context or its partner's passes <code>context_warning</code>.</li>
-<li><strong>Reload:</strong> <code>export_state</code> hands every tab's history, the focus and the open tasks to the new copy, which reopens the tabs; a closed tab's history is kept and comes back if its agent does.</li>
+<li><strong>Usage and context:</strong> each session publishes its own <code>SessionUsage</code> (<code>talker</code>, or <code>talker:&lt;agent&gt;</code> with <code>parent=&lt;agent&gt;</code>, so the usage dropdown nests it under its agent). The <code>[Usage]</code> line before your message shows that tab's worker (from <code>usage.mine</code>, else the last <code>SessionUsage</code> seen), that tab's Talker, and every agent's total (<code>usage.total</code>). Each session is warned once when its own context or its partner's passes <code>context_warning</code> (<code>ContextWatch</code>, <code>check_size</code>).</li>
+<li><strong>Reload:</strong> <code>export_state</code> hands every tab's history, the focus, the open tasks and whether the theme went out to the new copy, which reopens the tabs; a closed tab's history is kept and comes back if its agent does. A reload waits while a turn runs (<code>busy</code>: "replying to you").</li>
 </ul>
 <h2 id="planned">Planned</h2>
-<p>From the module-shape refactor: it finds modules through the <strong>directory and menu</strong> (the core's door, built) beside its tag shorthands, and can ask the core to turn modules on and off.</p>
+<p>Nothing is planned for this module. What this section once listed is built: it finds modules through the directory and menu (the core's door) beside its tag shorthands, and asks the core to turn modules on and off through <code>modules.on</code> / <code>modules.off</code> on that door.</p>
 <footer>Generated from <code>src/assistant/modules/talker/docs/architecture.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
 </main>
 </div>

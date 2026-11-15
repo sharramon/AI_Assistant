@@ -50,13 +50,13 @@
 </tr>
 </tbody>
 </table>
-<p>Commands and events are plain data records defined in Contracts, not objects with behavior.</p>
+<p>Commands and events are plain data records defined in Contracts (<code>Command</code>, <code>Event</code>, both frozen <code>Message</code>s with an <code>id</code>, a <code>correlation_id</code> and a <code>timestamp</code>), not objects with behavior.</p>
 <h2 id="how-modules-reach-each-other">How modules reach each other</h2>
 <p>A module never holds a reference to another module. Its only access to the app is the <code>ModuleContext</code> the core passes to <code>init</code>, which wraps the router, the bus and the DI container, and removes everything the module registered when it stops. Contracts only define shapes (interfaces and message types); the core does the delivery. A module importing or calling another directly is never allowed (<code>tests/test_boundaries.py</code> checks it).</p>
 <ul>
 <li><strong>Tool call:</strong> <code>await ctx.send(InvokeTool(name="cv.task", args=…))</code>. The core's gate (<code>dispatch_tool</code>) finds the one module whose menu offers the name, at call time, checks the call and asks you first if the item asks (<a href="core.html#the-ask-first-gate">the gate</a>). Agents call the same items through the core's module door. They find them with the <a href="modules.html#find-a-module-then-open-its-menu">directory, then menu</a>: <code>ListModules</code>, then <code>GetMenu(id)</code> for that module's <code>ToolSpec</code>s (name, description, argument schema). So the orchestrator and the agents need no per-tool code.</li>
 <li><strong>Interface call:</strong> the module asks DI for a contract (<code>ctx.get_one(IVoice)</code>) and calls methods on it directly, getting return values back. This is still direct communication between modules; it's only decoupled from the concrete implementation. Use it deliberately, and only through interfaces defined in Contracts. If no module provides it, the module gets nothing (an empty list or <code>None</code>), so it must handle absence. Contract calls don't pass the gate.</li>
-<li><strong>Command (request/response):</strong> <code>result = await ctx.send(command, timeout=None)</code>. The router finds the one module registered as that command's handler, calls it, and returns a typed result (<a href="#command-results">command results</a>). If no handler is registered, the sender gets <code>NotAvailable</code> instead of a crash.</li>
+<li><strong>Command (request/response):</strong> <code>result = await ctx.send(command, timeout=None)</code>. The router finds the one module registered as that command's handler, calls it, and returns a <code>Result</code> (<a href="#command-results">command results</a>). If no handler is registered, the sender gets <code>not_available</code> instead of a crash.</li>
 <li><strong>Event (one-way):</strong> <code>ctx.publish(event)</code>. Every subscriber gets a copy; the publisher gets nothing back. When a reply is needed for long-running work, the event carries a <strong>correlation id</strong>, and the replying module publishes its own event (progress, completed, failed) with the same id.</li>
 </ul>
 <p>Choosing between them:</p>
@@ -92,12 +92,13 @@
 </table>
 <p><strong>Where message types live:</strong> shared commands and events (<code>InputReceived</code>, <code>ResponseReady</code>, <code>InvokeTool</code>, <code>VoiceTranscript</code>) are typed classes in Contracts. A <strong>module-owned</strong> event, one only its module defines, is a <a href="../api/messaging.html#moduleevent"><code>ModuleEvent</code></a> matched by name: <code>ctx.publish_named</code> / <code>ctx.subscribe_named</code>, no new class and no restart, and either side reloads on its own. Its name starts with the publisher's id and its data is plain JSON. The bus keeps nothing, so a listener that's off misses it. Modules talk to each other this way, and a tool is only for a call out: the job agent calls <code>cv.task</code>, cv publishes <code>cv.job_finished</code> and <code>cv.job_submitted</code>, and job_search hears them and wakes its agent. The HTML viewer's tabs and snips are its named events too (<code>html_viewer.tabs_changed</code>, <code>html_viewer.clip</code>), heard by the Talker and the temp UI. A typed command is added to Contracts only when one module needs to call another directly.</p>
 <p><strong>Known gap:</strong> job_search reads cv's output by file path, not through a tool or event: the job project's <code>cv_output</code> link in <code>job_paths.json</code> points into cv's workspace. That goes past the core, so wherever cv's workspace sits, the link has to point there (<a href="modules.html">modules</a>).</p>
+<p><strong>Tracing a call.</strong> With <code>[core] trace = true</code> the core writes one line to <code>trace.jsonl</code> in the launch's log folder for every command the router delivers and every event the bus publishes. Each line has the message's type, who sent or published it, its <code>id</code> and <code>correlation_id</code>, and how it went (a command's result status and milliseconds; an event's subscriptions offered and dropped). No arguments or texts are written. To follow one call, filter the lines by its <code>correlation_id</code>: a command's line is written when it returns, so the events and commands it caused come before it. Only messages given the same <code>correlation_id</code> are tied; a module that starts follow-up work passes it on. The fields of a line: <a href="core.html#logging">core</a>.</p>
 <h2 id="who-sent-it-and-what-may-control">Who sent it, and what may control</h2>
 <p>The rules behind these are decisions D3 and D5 in <a href="decisions.html">decisions</a>. Every check below runs in the module's own context (<code>ScopedContext</code>, <code>core/context.py</code>) before the router delivers.</p>
 <ul>
-<li><strong>The sender is stamped.</strong> Every command carries <code>sent_by</code>: <code>ctx.send</code> sets it to the sending module's id, and the router sets <code>"core"</code> when it's empty (the core's own sends, the door's). A module can't send as another. <code>InvokeTool.caller</code> is always the sending module too, except for the door, which sets the caller its token proved. The field is named <code>sent_by</code> because <code>DeliverMessage.sender</code> already means the agent a message is from.</li>
-<li><strong>What is strict, what is loose.</strong> <code>sends</code>: a command type not in the manifest is refused (<code>invalid_arguments</code>, "must list X in manifest.sends") and logged as an error. <code>publishes</code>: a typed event not in the manifest is dropped and logged as an error; <code>ctx.publish</code> raises for a hand-built <code>ModuleEvent</code> (use <code>ctx.publish_named</code>, which stamps the source). <code>handles</code> and <code>provides</code>: an undeclared one raises. Listening is loose: an undeclared <code>subscribe</code>, <code>subscribe_named</code>, named publish or contract lookup still works and is logged once, so the manifest gets fixed.</li>
-<li><strong>Control commands come only from you.</strong> The <code>CONTROL</code> table in <code>context.py</code> lists the commands only the core and a <code>you</code> caller (<code>[core.permissions] you</code>, <code>temp_ui</code> by default) may send, plus the others each one names:</li>
+<li><strong>The sender is stamped.</strong> Every command carries <code>sent_by</code>: <code>ScopedContext.send</code> sets it to the sending module's id, and the router sets <code>"core"</code> when it's empty (the core's own sends, the door's). A module can't send as another. <code>InvokeTool.caller</code> is always the sending module too, except for the door, which sets the caller its token proved. The field is named <code>sent_by</code> because <code>DeliverMessage.sender</code> already means the agent a message is from.</li>
+<li><strong>What is strict, what is loose.</strong> <code>sends</code>: a command type not in the manifest is refused (<code>invalid_arguments</code>, "must list X in manifest.sends") and logged as an error. <code>publishes</code>: a typed event not in the manifest is dropped and logged as an error; <code>ctx.publish</code> raises for a hand-built <code>ModuleEvent</code> (use <code>ctx.publish_named</code>, which stamps the source). <code>handles</code> and <code>provides</code>: an undeclared one raises. <code>ctx.publish_named</code> raises for a name that doesn't start with the module's own id, or data that isn't plain JSON. Listening is loose: an undeclared <code>subscribe</code>, <code>subscribe_named</code>, named publish or contract lookup still works and is logged once, so the manifest gets fixed.</li>
+<li><strong>Control commands come only from you.</strong> The <code>CONTROL</code> table in <code>context.py</code> lists the commands only the core and a <code>you</code> caller (<code>[core.permissions] you</code>, <code>temp_ui</code> in <code>config/default.toml</code>) may send, plus the others each one names:</li>
 </ul>
 <table>
 <thead>
@@ -108,16 +109,12 @@
 </thead>
 <tbody>
 <tr>
-<td><code>DeactivateModule</code>, <code>RemoveModule</code></td>
+<td><code>DeactivateModule</code>, <code>RemoveModule</code>, <code>ReloadModule</code>, <code>AddModule</code></td>
 <td>nobody else</td>
 </tr>
 <tr>
 <td><code>AnswerPermission</code>, <code>AnswerPermissionRequest</code></td>
-<td>the relays (<code>[core.permissions] relays</code>: the Talker passing on your ALLOW / DENY)</td>
-</tr>
-<tr>
-<td><code>ReloadModule</code>, <code>AddModule</code></td>
-<td>a module that provides <code>ITaskAgent</code> (its <code>RELOAD:</code> / <code>ADD_MODULE:</code> line, after your Allow on its card)</td>
+<td>the relays (<code>RELAY</code>; <code>[core.permissions] relays</code>: the Talker passing on your ALLOW / DENY)</td>
 </tr>
 </tbody>
 </table>
@@ -131,7 +128,8 @@
 <p><strong>Good to know:</strong></p>
 <ul>
 <li>The core's menu sends its control commands as <code>core</code>. So an agent's <code>modules.off</code>, <code>modules.remove</code>, <code>modules.reload</code> or <code>modules.add</code> isn't refused by the table; the gate's confirm card stands in for it. <code>modules.off</code> without <code>with_dependents</code> shows no card.</li>
-<li>The Talker's card answers count as yours, through <code>relays</code>. Whether they should is an open decision (<a href="decisions.html">decisions</a>).</li>
+<li>The Talker's card answers count as yours, through <code>relays</code>, but only on your turn: the Talker passes an ALLOW / DENY on only in a turn your message started, for a card that was already open when the message arrived (<a href="permissions.html#two-card-roads">permissions</a>).</li>
+<li>No module may send <code>ReloadModule</code> or <code>AddModule</code>, an agent's module included. An agent asks through <code>modules.reload</code> / <code>modules.add</code> on the core's menu: the call carries a proved caller, passes the one gate, shows you the confirm card, and on your Allow the core sends the command.</li>
 </ul>
 <p><strong>Events never control.</strong> An event only tells what happened. Anything that makes a part act is a command with one handler: <code>ShutdownRequested</code> (the core), <code>AgentNotice</code> and <code>ResetRequested</code> (the Agent Hub), <code>ReviewAccessList</code> (the Hub) and <code>AddCardNotes</code> (the core). Why: each has one handler and a known sender, and with no handler the sender gets <code>not_available</code> at once instead of a silent drop.</p>
 <h2 id="chaining-modules">Chaining modules</h2>
@@ -139,14 +137,15 @@
 <h2 id="commands">Commands</h2>
 <p><code>CommandRouter.send</code>:</p>
 <ul>
-<li>One handler per command type; registering a second raises <code>ValueError</code>.</li>
+<li>One handler per command type; registering a second raises <code>ValueError</code> (<code>CommandRouter.register</code>).</li>
 <li>Each send runs the handler as its own task and waits up to the timeout: the per-call <code>timeout</code>, else <code>core.command_timeouts.&lt;ClassName&gt;</code>, else <code>core.command_timeout</code>.</li>
-<li>Every outcome becomes a <code>Result</code>: no handler → <code>NotAvailable</code>; exception → <code>Failed</code>; timeout → <code>TimedOut</code> (handler cancelled); cancelled → <code>Cancelled</code>; a non-<code>Result</code> return → <code>Failed</code>.</li>
+<li>Every outcome becomes a <code>Result</code>: no handler → <code>not_available</code>; exception → <code>failed</code>; timeout → <code>timed_out</code> (handler cancelled); cancelled → <code>cancelled</code>; a non-<code>Result</code> return → <code>failed</code>.</li>
+<li>Every outcome is counted by its status (<code>commands.ok</code>, <code>commands.failed</code> and so on; <a href="core.html#generated-files">the counters</a>).</li>
 <li>If the sender is cancelled, the handler is cancelled too.</li>
 <li>While a module is being reloaded (<code>CommandRouter.hold</code>), a command with no handler waits for one, up to its timeout, instead of failing at once.</li>
 </ul>
 <h2 id="command-results">Command results</h2>
-<p>Every command returns exactly one of these statuses. They mean different things, especially to an AI agent deciding what to do next:</p>
+<p>Every command returns exactly one <code>Result</code> (<code>status</code>, <code>value</code>, <code>error</code>, <code>retryable</code>; <code>is_ok</code>). Its <code>status</code> is one of the six <code>Status</code> values, each built with the <code>Result</code> method of the same name (<code>Result.ok(value)</code>, <code>Result.not_available(error)</code> and so on). They mean different things, especially to an AI agent deciding what to do next:</p>
 <table>
 <thead>
 <tr>
@@ -157,41 +156,41 @@
 </thead>
 <tbody>
 <tr>
-<td><code>Ok</code></td>
-<td>Succeeded; carries the result payload</td>
+<td><code>ok</code></td>
+<td>Succeeded; carries the result payload (<code>value</code>)</td>
 <td>Continue</td>
 </tr>
 <tr>
-<td><code>InvalidArguments</code></td>
+<td><code>invalid_arguments</code></td>
 <td>Handler rejected the input; carries what was wrong</td>
 <td>Fix the arguments and retry</td>
 </tr>
 <tr>
-<td><code>NotAvailable</code></td>
+<td><code>not_available</code></td>
 <td>No handler registered, or the module is off ("The X module isn't on …": ask the user, then <code>modules.on</code>)</td>
 <td>Use another approach or tell the user</td>
 </tr>
 <tr>
-<td><code>Failed</code></td>
+<td><code>failed</code></td>
 <td>Handler ran and hit an error; carries the error and <code>retryable</code> (whether a retry might help)</td>
 <td>Retry if retryable, else report</td>
 </tr>
 <tr>
-<td><code>TimedOut</code></td>
+<td><code>timed_out</code></td>
 <td>No result within the timeout; always <code>retryable</code></td>
 <td>Retry, or ask the user whether to wait longer</td>
 </tr>
 <tr>
-<td><code>Cancelled</code></td>
+<td><code>cancelled</code></td>
 <td>Cancelled by the sender, the user, or shutdown</td>
 <td>Stop; don't retry automatically</td>
 </tr>
 </tbody>
 </table>
-<p>Handler exceptions never propagate to the sender. The router catches them and returns <code>Failed</code>.</p>
+<p>Handler exceptions never propagate to the sender. The router catches them and returns <code>failed</code>.</p>
 <h2 id="timeouts-and-cancellation">Timeouts and cancellation</h2>
 <ul>
-<li>Every command has a timeout: a default from config, overridable per command type or per call. When it expires, the router returns <code>TimedOut</code> and cancels the handler.</li>
+<li>Every command has a timeout: a default from config, overridable per command type or per call. When it expires, the router returns <code>timed_out</code> and cancels the handler.</li>
 <li>Cancellation is cooperative asyncio task cancellation: the handler gets <code>CancelledError</code> at its next <code>await</code>. In-flight commands are found by id or correlation id and cancelled with <code>ctx.cancel(correlation_id)</code>, from the sender, the UI, or shutdown. Handlers that start external processes clean those up themselves; there's no extra machinery for that.</li>
 <li>Handlers for long-running work must check the cancellation signal and stop promptly, or answer at once and report later (the gate's "Asked the user on a card" does this, so the router's timeout never cuts a call waiting for you).</li>
 <li>On shutdown, <code>App.stop</code> cancels all in-flight commands (<code>router.cancel_all()</code>) before stopping modules.</li>
@@ -200,8 +199,9 @@
 <p><code>EventBus</code>:</p>
 <ul>
 <li><code>publish</code> only enqueues and returns at once, so it never blocks the publisher.</li>
-<li>Each subscription has a bounded queue (<code>core.event_queue_size</code>) and exactly one worker task, so one slow or failing subscriber can't block the bus or the others. Task count grows with subscriptions, never with traffic.</li>
+<li>Each subscription (<code>Subscription</code>) has a bounded queue (<code>core.event_queue_size</code>) and exactly one worker task, so one slow or failing subscriber can't block the bus or the others. Task count grows with subscriptions, never with traffic.</li>
 <li>When a subscriber's queue is full, the event is dropped for that subscriber and a warning is logged.</li>
+<li>The bus counts events published and dropped, and handler timeouts and errors (<a href="core.html#generated-files">the counters</a>).</li>
 <li>Subscriber exceptions are caught and logged, never passed back to the publisher. A handler is cancelled after <code>core.event_handler_timeout</code> seconds and logged. In both cases the worker moves on to the next event. Heavy work belongs in a command or background worker, not inside an event handler.</li>
 <li>Subscribing to a base type receives subclasses too, so subscribing to <code>Event</code> receives everything.</li>
 <li>A named subscription (<code>subscribe_named("cv.job_finished")</code>, or <code>"cv.*"</code>) is a <code>ModuleEvent</code> subscription filtered by name.</li>

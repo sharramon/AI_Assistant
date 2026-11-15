@@ -25,7 +25,7 @@
 <tbody>
 <tr>
 <td><strong>Manifest</strong></td>
-<td>Its id and a one-line <code>description</code>. The contracts it <code>provides</code>, <code>requires</code>, uses if present (<code>optional</code>) or looks up at each call (<code>uses</code>). The modules it <code>needs</code> and the pip <code>packages</code> it uses (both from its <code>module.toml</code>). The commands it <code>handles</code> and <code>sends</code>, the events it <code>publishes</code> and <code>listens</code> to, the named events it <code>publishes_named</code> and <code>listens_named</code>, and its permissions (<a href="../api/modules.html#manifest"><code>Manifest</code></a>)</td>
+<td>Its <code>id</code> and a one-line <code>description</code>. The contracts it <code>provides</code>, <code>requires</code>, uses if present (<code>optional</code>) or looks up at each call (<code>uses</code>). The modules it <code>needs</code> and the pip <code>packages</code> it uses (both from its <code>module.toml</code>). The commands it <code>handles</code> and <code>sends</code>, the events it <code>publishes</code> and <code>listens</code> to, the named events it <code>publishes_named</code> and <code>listens_named</code>, and its <code>permissions</code> and <code>optional_permissions</code> (<a href="../api/modules.html#manifest"><code>Manifest</code></a>)</td>
 </tr>
 <tr>
 <td><strong>Lifecycle</strong></td>
@@ -33,7 +33,7 @@
 </tr>
 <tr>
 <td><strong>Context</strong></td>
-<td><code>ctx</code>, its only access to the app: commands, events, contracts, config, log, logs, permissions (<a href="../api/modules.html#modulecontext"><code>ModuleContext</code></a>)</td>
+<td><code>ctx</code>, its only access to the app: commands (<code>send</code>, <code>handle</code>, <code>cancel</code>), events (<code>publish</code>, <code>subscribe</code>, <code>publish_named</code>, <code>subscribe_named</code>, <code>unsubscribe</code>), contracts (<code>provide</code>, <code>withdraw</code>, <code>get_one</code>, <code>get_all</code>), <code>config</code>, <code>log</code>, <code>logs</code>, <code>permissions</code>, <code>store</code> (its small state across a restart), <code>handover</code> (<a href="../api/modules.html#modulecontext"><code>ModuleContext</code></a>)</td>
 </tr>
 <tr>
 <td><strong>Menu</strong></td>
@@ -43,7 +43,7 @@
 </table>
 <ul>
 <li><strong>The wrapper is ours only.</strong> Every module has the same one, so the core can start, stop, swap and list any module without knowing what it does.</li>
-<li><strong>The manifest is checked as the module runs.</strong> <code>handles</code> is strict: <code>ctx.handle</code> for an unlisted command raises, and the module fails to start. <code>sends</code> and <code>publishes</code> are strict: an unlisted send is refused and an unlisted publish is dropped, both logged as errors. Listening and named publishing are loose: an unlisted subscription, lookup or named event still works and is logged once (<a href="communication.html">who may send what</a>).</li>
+<li><strong>The manifest is checked as the module runs.</strong> <code>handles</code> and <code>provides</code> are strict: <code>ctx.handle</code> or <code>ctx.provide</code> for an unlisted type raises, and the module fails to start. <code>sends</code> and <code>publishes</code> are strict: an unlisted send is refused and an unlisted publish is dropped, both logged as errors. Listening and named publishing are loose: an unlisted subscription, lookup or named event still works and is logged once (<a href="communication.html">who may send what</a>).</li>
 <li><strong>The menu is MCP-like:</strong> a list of tools a model can read and call, each with a description and an argument schema. It isn't MCP itself. The agents reach every menu through <a href="#how-the-agents-reach-the-menus-one-door">one MCP door</a> in front of the core, and modules never serve MCP.</li>
 <li><strong>A menu can be empty.</strong> <code>voice_in</code> and <code>voice_notes</code> offer contracts, commands and events, not tools.</li>
 </ul>
@@ -63,7 +63,7 @@
 </tr>
 <tr>
 <td><code>module.toml</code></td>
-<td>Its config defaults, its <code>needs</code> and its <code>packages</code>. Every module folder has one. Your <code>config/&lt;id&gt;.toml</code> overrides the defaults key by key (<a href="core.html#configuration">configuration</a>)</td>
+<td>Its config defaults, its <code>needs</code> and its <code>packages</code>, and optionally <code>contracts = N</code>, the contracts version it was written for (<a href="#dependencies">dependencies</a>). Every module folder has one. Your <code>config/&lt;id&gt;.toml</code> overrides the defaults key by key (<a href="core.html#configuration">configuration</a>)</td>
 </tr>
 <tr>
 <td><code>app/</code></td>
@@ -90,10 +90,10 @@
 <p><code>static/</code> (temp_ui's page files) and other folders are the module's own business.</p>
 <p><strong>Tripwire:</strong> <code>test_nothing_of_an_add_on_is_outside_its_folder</code> in <code>tests/test_module_folders.py</code> checks each add-on: its app is in <code>app/</code>, its <code>needs</code> and <code>packages</code> are in its <code>module.toml</code> and reach its manifest, nothing of it is in <code>pyproject.toml</code> or committed <code>config/</code>, its tests are in its <code>tests/</code>, and its agent's workspace is in its folder. <code>test_every_module_folder_has_its_module_toml</code> checks every module.</p>
 <h2 id="the-three-rules">The three rules</h2>
-<p><a href="img/core-line-rules.svg"><img alt="The core line: the core (host, core modules, door and gate, seven ports), two add-ons that reach each other only through tools, events and contracts, and needs arrows that point from add-on to core or add-on, never back" src="img/core-line-rules.svg" /></a></p>
+<p><a href="img/core-line-rules.svg"><img alt="The core line: the core (host, core modules, door and gate, eight ports), two add-ons that reach each other only through tools, events and contracts, and needs arrows that point from add-on to core or add-on, never back" src="img/core-line-rules.svg" /></a></p>
 <p>Grey: the core and the core modules. Dashed: an add-on. The numbers are the rules:</p>
 <ol>
-<li><strong>The core is what the app can't start without, plus its ports:</strong> the host, the core modules (<code>group = "core"</code> in their <code>docs/docs.toml</code>), the module door and its one gate, and the seven ports (lifecycle, commands, events, contracts, directory, permissions, callers). Every other module is an add-on.</li>
+<li><strong>The core is what the app can't start without, plus its ports:</strong> the host, the core modules (<code>group = "core"</code> in their <code>docs/docs.toml</code>), the module door and its one gate, and the eight ports (lifecycle, commands, events, contracts, directory, permissions, callers, store). Every other module is an add-on.</li>
 <li><strong>Modules talk only through tools, events and contracts</strong> (<code>assistant.contracts</code>), never by importing each other's code. Shared helpers are <code>assistant.infra</code> and <code>app_kit</code>. How each way passes through the core: <a href="core.html">how modules talk</a>.</li>
 <li><strong>Arrows point one way:</strong> an add-on may need the core or another add-on, and the core never names an add-on.</li>
 </ol>
@@ -166,7 +166,7 @@
 <tr>
 <td>A5, A6</td>
 <td><code>use_item("modules.on")</code> becomes <code>InvokeTool</code> → the gate → the core menu's <code>modules.on</code></td>
-<td>The caller is proved, and the item's <code>callers</code> are checked; a risky item asks the permissions handler (P13) and gets allow, deny or a card back (P14)</td>
+<td>The caller is proved, and the item's <code>callers</code> are checked; an item marked <code>ask</code> asks the permissions handler (P13) and gets the step's result or "asked on a card" back (P14)</td>
 </tr>
 <tr>
 <td>A7</td>
@@ -180,8 +180,8 @@
 </tr>
 <tr>
 <td>A9</td>
-<td>It starts voice_notes: <code>init</code>, <code>link_menu</code> (its tools, if any), then <code>start()</code>, where it subscribes</td>
-<td>A module with an access list asks its card here (P7 to P12); voice_notes has none</td>
+<td>It starts voice_notes: <code>init</code> (where it subscribes), <code>link_menu</code> (its tools, if any), then <code>start()</code></td>
+<td>A module with an access list asks its card in <code>start()</code> (P7 to P12); voice_notes has none</td>
 </tr>
 <tr>
 <td>A10</td>
@@ -236,12 +236,12 @@
 <tr>
 <td>P11</td>
 <td>Your answer, <code>AnswerPermissionRequest</code>, goes through the router to the handler</td>
-<td>The sender is stamped; only a "you" caller may answer (or the Talker as a relay: an open decision, <a href="permissions.html">permissions</a>)</td>
+<td>The sender is stamped; only a "you" caller may answer (or the Talker as a relay, only on your turn, <a href="permissions.html">permissions</a>)</td>
 </tr>
 <tr>
 <td>P13, P14</td>
-<td>The gate asks the handler "may it?" for a risky item (<code>modules.add</code>, <code>modules.remove</code>, <code>modules.off</code> with dependents, and so on) and gets allow, deny or "card"</td>
-<td>Asked once, from an agent or from code. In Auto it is allowed with no card, except risky core-menu items, which always card. The gate doesn't wait for your answer</td>
+<td>The gate asks the handler "may it?" for an item marked <code>ask</code> (<code>modules.add</code>, <code>modules.remove</code>, <code>modules.reload</code>, <code>modules.off</code> with dependents) and gets the step's result or "card"</td>
+<td>Asked once, from an agent or from code. These items are <code>ask="always"</code>: they card in Auto too. An <code>ask="risky"</code> item would run with no card for a caller in Auto; no item has that mark. The gate doesn't wait for your answer</td>
 </tr>
 </tbody>
 </table>
@@ -267,6 +267,11 @@
 <td>no</td>
 </tr>
 <tr>
+<td><code>modules.stats</code></td>
+<td>The core's counters since the app started (<a href="core.html#generated-files">core</a>)</td>
+<td>no</td>
+</tr>
+<tr>
 <td><code>modules.on</code></td>
 <td>Turns a module on, with what it requires and needs</td>
 <td>no; the module's own access card still shows (in Manual)</td>
@@ -278,7 +283,7 @@
 </tr>
 <tr>
 <td><code>modules.reload</code></td>
-<td>Swaps a module's code (<a href="#hot-swap">hot swap</a>); <code>now</code> cuts in if it's busy</td>
+<td>Swaps a module's code (<a href="#hot-swap">hot swap</a>); <code>now</code> cuts in if it's busy, and is refused for an agent's own module</td>
 <td>always</td>
 </tr>
 <tr>
@@ -307,7 +312,7 @@
 <ul>
 <li><strong>How a call travels:</strong> the door is a small <strong>stdio relay</strong> that <code>claude</code> starts itself (<code>python -m assistant.infra.mcp_door</code>, from the session's <code>--mcp-config</code>). It passes each call over local HTTP, with a token, to the <code>DoorServer</code> the core hosts (<code>core/door.py</code>, <code>[core.door]</code> in config). That server sends <code>ListModules</code>, <code>GetMenu</code> or <code>InvokeTool</code> through the router, with the caller the token proved. Agents and module code share one path: router, then gate. The core offers the door as the <a href="../api/tools.html#imoduledoor"><code>IModuleDoor</code></a> contract.</li>
 <li><strong>The door is the core's</strong> (<a href="decisions.html">decision D1</a>). It opens before any module starts, so every agent's first session has it, and reloading a module (the Hub too) doesn't touch it.</li>
-<li><strong>A module gets a config only for itself or its agents.</strong> Its <code>ctx.get_one(IModuleDoor)</code> is a door bound to its id: <code>mcp_config(caller)</code> answers only when <code>caller</code> is the module or an agent id it claimed in the core's Callers port. Anyone else gets a warning in the log and <code>{}</code>.</li>
+<li><strong>A module gets a config only for itself or its agents.</strong> Its <code>ctx.get_one(IModuleDoor)</code> is a door bound to its id (<code>ModuleDoor</code>): <code>mcp_config(caller)</code> answers only when <code>caller</code> is the module or an agent id it claimed in the core's Callers port. Anyone else gets a warning in the log and <code>{}</code>.</li>
 <li><strong>Menus aren't in the DI container.</strong> The core keeps them in its own table (<code>MenuTable</code>), so no module can call a menu as a plain <code>IToolProvider</code> and name its own caller. A module's own <code>InvokeTool</code> always has the module as its caller.</li>
 <li>Agents, other modules and UI buttons all reach a module the same way, through the core (<a href="core.html">how modules talk</a>).</li>
 </ul>
@@ -348,11 +353,11 @@
 </tbody>
 </table>
 <h3 id="why-not-plain-mcp">Why not plain MCP?</h3>
-<p>Plain MCP here means an MCP server per module, each offering its tools to the agents directly. We chose one door for control. It wasn't because MCP can't change its tools: our test on Claude Code 2.1.318 showed that a running session follows tools added or removed when the server sends <code>list_changed</code>.</p>
+<p>Plain MCP here means an MCP server per module, each offering its tools to the agents directly. We chose one door for control. It wasn't because MCP can't change its tools: tested on Claude Code 2.1.318, a running session follows tools added or removed when the server sends <code>list_changed</code>.</p>
 <ul>
 <li><strong>Per-module servers would go around the core.</strong> Each would face only the agent. It would skip the permission check, the module directory, the links between modules (<code>requires</code>, events), and hot swap in one process (handing over state, waiting while busy).</li>
 <li><strong>Callers that aren't agents need the same checks.</strong> The mic button, the viewer and other modules reach a module through commands, events and contracts. An MCP server would serve only the agents, so these callers would need a second path.</li>
-<li><strong>The agent's context stays small.</strong> The door has three fixed tools, so it doesn't grow with every module that's on. They never change on a swap, so no <code>list_changed</code> notice is needed. In the test, a tool added without a notice was never seen, and a removed one stayed listed until a call failed.</li>
+<li><strong>The agent's context stays small.</strong> The door has three fixed tools, so it doesn't grow with every module that's on. They never change on a swap, so no <code>list_changed</code> notice is needed. In the same test, a tool added without a notice was never seen, and a removed one stayed listed until a call failed.</li>
 <li><strong>MCP is still used.</strong> The door is an MCP server (<code>assistant.infra.mcp_door</code>). An outside tool that already speaks MCP gets a module that is an MCP client of it and offers the tool's list on its own menu. cv does this for Rezi: its <code>rezi.*</code> items call Rezi's MCP server (<code>cv/mcp.py</code>). A module never serves MCP itself.</li>
 </ul>
 <p><strong>What plain MCP would replace:</strong> only the list, menu and call steps; the agent would see each tool directly. <strong>What it wouldn't:</strong> events, commands and contracts between modules; callers that aren't agents; hot swap inside the app; one permission check for every caller; the module directory; and the Agent Hub's coordination (task board, focus, held questions, message delivery).</p>
@@ -368,9 +373,9 @@
 <p><a href="img/module-folders-outside.svg"><img alt="Add-ons kept in a folder outside the repo: the loader finds them in C:/AddOns as well as the repo, and they reach the core through the same door, gate, Callers, router, bus and permissions handler; the red marks are the known gaps" src="img/module-folders-outside.svg" /></a></p>
 <p>The legend is the same as in the picture above. Arrows 1 to 13 and the ≠ marks are those of the <a href="core.html">inside of the core</a>. Red marks are the known gaps below.</p>
 <ul>
-<li><strong>Found the same way.</strong> At launch the loader appends each folder to <code>assistant.modules.__path__</code>, after the repo's, so a module there keeps the import name <code>assistant.modules.&lt;id&gt;</code>. <code>loader.find_modules</code> then takes every sub-folder with the same id check. The <code>LifecycleManager</code> keeps every class, on or off, and starts one with <code>init</code>, <code>link_menu</code> and <code>start</code> (A1, A9).</li>
+<li><strong>Found the same way.</strong> At launch the loader appends each folder to <code>assistant.modules.__path__</code>, after the repo's (<code>loader.add_module_folders</code>), so a module there keeps the import name <code>assistant.modules.&lt;id&gt;</code>. <code>loader.find_modules</code> then takes every sub-folder with the same id check. The <code>LifecycleManager</code> keeps every class, on or off, and starts one with <code>init</code>, <code>link_menu</code> and <code>start</code> (A1, A9).</li>
 <li><strong>Reached the same way.</strong> An add-on in an outside folder gets its tool calls through the same door and gate, and its cards through the same permissions handler. It uses the same Callers, router and bus, and its agent's folder grants go on the core's own access card. There is no separate path.</li>
-<li><strong>Absolute paths only.</strong> A path relative to the current folder is refused, because the core may run on a server where the current folder means nothing.</li>
+<li><strong>Absolute paths only.</strong> A path relative to the current folder is refused (<code>loader.configured_module_folders</code>), because the core may run on a server where the current folder means nothing.</li>
 <li><strong>An id in two folders stops the startup</strong> (<code>LoadError</code>): a module is never shadowed by another copy.</li>
 <li><strong>The core group stays in the repo.</strong> A module outside the repo must be an add-on.</li>
 <li><strong>Folders are read at launch.</strong> A module added later with <code>modules.add</code> must already sit in a folder named at launch.</li>
@@ -401,8 +406,9 @@
 <li>A needed id that doesn't exist is refused by name (at startup a <code>StartupError</code>, at runtime <code>not_available</code>). A cycle is refused.</li>
 <li>A core module may need only core modules (rule 3). All the core modules' <code>needs</code> are empty, so each runs alone.</li>
 <li><strong>Why both <code>needs</code> and <code>requires</code>:</strong> <code>requires</code> is about code (which contract it calls), and <code>needs</code> is about running (which module must come up first). The code still talks to the other module only through contracts, its menu and named events.</li>
+<li><strong><code>contracts = N</code></strong> in <code>module.toml</code> is the <code>assistant.contracts.VERSION</code> the module was written for. A missing line means 1. A module asking for more than the app has is refused alone: at startup it is logged and left off while everything else starts, and at run time <code>modules.on</code> and <code>modules.add</code> refuse it ("update the app"). An older module on a newer app runs, because contract changes only add. The repo's own modules leave the line out; <code>scripts/move_add_on.py</code> writes it when it moves an add-on out of the repo (<a href="core.html#lifecycle">core</a>).</li>
 <li><strong><code>optional</code></strong> contracts are used if some module provides them, and the module copes without them. <strong><code>uses</code></strong> contracts are looked up at each call with no start order (the slots above).</li>
-<li><strong><code>packages</code> lists its pip packages</strong> in <code>module.toml</code> (cv: <code>pymupdf</code>, <code>pypdf</code>, <code>mcp</code>, <code>httpx2</code>; voice_in: the voice service's). The core reads them into <code>Manifest.packages</code>, but nothing installs them: install them by hand with pip from that list. <code>pyproject.toml</code> holds only the app's own packages and the <code>dev</code> extra. cv's <code>tests/test_packages.py</code> checks that every import is listed.</li>
+<li><strong><code>packages</code> lists its pip packages</strong> in <code>module.toml</code> (cv: <code>pymupdf</code>, <code>pypdf</code>, <code>mcp</code>, <code>httpx2</code>; voice_in: the voice service's <code>fastapi</code>, <code>uvicorn</code>, <code>sherpa-onnx</code>, <code>faster-whisper</code>, <code>sounddevice</code>, <code>websockets</code>). The core reads them into <code>Manifest.packages</code> and never installs anything itself. <code>scripts/install_module_packages.py</code> installs every module's list into the Python that runs it (<code>--list</code> only prints them); you run it by hand, and CI runs it after <code>pip install -e ".[dev]"</code>. <code>pyproject.toml</code> holds only the app's own packages and the <code>dev</code> extra. cv's <code>tests/test_packages.py</code> checks that every import is listed.</li>
 <li><strong>On-demand chaining</strong> (<a href="decisions.html">decisions</a>): a module may turn on the add-on it chains to at the moment it needs it, with <a href="../api/control.html#activatemodule"><code>ActivateModule</code></a>. The core still asks that module's access card (in Manual), and the reply comes back as the other module's named events. Example: job_search's <code>job.tailor_cv</code> turns cv on at the CV step, sends <code>cv.task</code> for its agent (allowed by cv's <code>[hand_off] modules</code>), and hears <code>cv.job_finished</code>. If cv can't come on, job_search tells its agent, which asks you whether to use the base PDF untailored. Why not <code>needs</code>: job_search works without cv for everything else.</li>
 <li><strong>Voice:</strong> <code>voice_in</code> provides the voice contract <a href="../api/messaging.html#ivoice"><code>IVoice</code></a>, and voice notes requires it. Turning voice notes on turns <code>voice_in</code> on first. <code>voice_in</code> can still be turned off: voice notes stays on and says "voice input is off" at Record. Any other module that provides <code>IVoice</code> can replace <code>voice_in</code>.</li>
 </ul>
@@ -416,11 +422,11 @@
 <li><strong>Keep message shapes general.</strong> Reuse a shared event before adding a new type, because a new type is a contract change and needs a restart. A module's own event is a <strong>named event</strong> instead (<a href="../api/messaging.html#moduleevent"><code>ModuleEvent</code></a>): <code>ctx.publish_named("cv.job_finished", data)</code> under its own id, and <code>ctx.subscribe_named("cv.job_finished", handler)</code> (or <code>cv.*</code>) on the other side. <code>ctx.unsubscribe(handle)</code> drops one subscription at any time. There is no class and no restart, and either side reloads on its own (<a href="decisions.html">decided</a>). <strong>Modules talk to each other through named events; a tool is only for a call out.</strong> Example: the job agent calls <code>job.tailor_cv</code>. The job module turns cv on at that moment and sends <code>cv.task</code> for its agent. cv publishes <code>cv.job_finished</code> when its worker ends and <code>cv.job_submitted</code> at your Submit, and job_search subscribes and wakes its agent.</li>
 </ul>
 <h2 id="hot-swap">Hot swap</h2>
-<p>A module's code is swapped while the app runs. <code>modules.reload</code> (<code>ReloadModule</code>) waits until the module isn't <code>busy()</code> (or cuts in with <code>now</code>), stops it, imports its package fresh, and starts a new instance with what the old one's <code>export_state</code> handed over. If the new code fails, the old code runs again. <code>modules.add</code> loads a module that wasn't there at launch.</p>
+<p>A module's code is swapped while the app runs. You or an agent ask for it with <code>modules.reload</code> on the core's menu, the one road, after your Allow on a card. <code>modules.reload</code> (<code>ReloadModule</code>) waits until the module isn't <code>busy()</code> (or cuts in with <code>now</code>), stops it, imports its package fresh, and starts a new instance with what the old one's <code>export_state</code> handed over. If the new code fails, the old code runs again. <code>modules.add</code> loads a module that wasn't there at launch.</p>
 <p>Changes to the shared code (<code>assistant.core</code>, <code>contracts</code>, <code>infra</code>, <code>testkit</code>, <code>app_kit</code>) or <code>__main__</code>, and a new contract, still need a restart, because every module holds the same classes from them. Details: <a href="core.html#reloading-a-modules-code">reloading a module's code</a>.</p>
 <h2 id="not-built-yet">Not built yet</h2>
 <ul>
-<li><strong>Installing a module's <code>packages</code>:</strong> they're listed, not installed; install them by hand with pip.</li>
+<li><strong>Installing a module's <code>packages</code> by the app:</strong> nothing installs them when a module is added or turned on; <code>scripts/install_module_packages.py</code> is run by hand (and by CI).</li>
 <li><strong>Parallel voice sessions:</strong> the voice service takes one listener at a time.</li>
 <li><strong>Generated data types:</strong> the <a href="module-library.html">module library</a>'s data types table is still hand-written.</li>
 </ul>

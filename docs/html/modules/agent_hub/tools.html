@@ -34,7 +34,7 @@
 <td><code>task_id</code></td>
 <td>string</td>
 <td>no</td>
-<td></td>
+<td>The task to show; leave out for the open and recent ones</td>
 </tr>
 </tbody>
 </table>
@@ -54,19 +54,19 @@
 <td><code>text</code></td>
 <td>string</td>
 <td>yes</td>
-<td></td>
+<td>What to do, in full: the agent sees only this and context</td>
 </tr>
 <tr>
 <td><code>agent_id</code></td>
 <td>string</td>
 <td>no</td>
-<td></td>
+<td>The agent to start it on; leave out for a free one</td>
 </tr>
 <tr>
 <td><code>context</code></td>
 <td>string</td>
 <td>no</td>
-<td></td>
+<td>Background it needs: files, decisions so far</td>
 </tr>
 </tbody>
 </table>
@@ -86,25 +86,25 @@
 <td><code>text</code></td>
 <td>string</td>
 <td>yes</td>
-<td></td>
+<td>The words to pass on</td>
 </tr>
 <tr>
 <td><code>task_id</code></td>
 <td>string</td>
 <td>no</td>
-<td></td>
+<td>Your own child task to send them into</td>
 </tr>
 <tr>
 <td><code>agent_id</code></td>
 <td>string</td>
 <td>no</td>
-<td></td>
+<td>The agent to message</td>
 </tr>
 <tr>
 <td><code>pause</code></td>
 <td>boolean</td>
 <td>no</td>
-<td></td>
+<td>true: the task stops after it answers and waits for your next send</td>
 </tr>
 </tbody>
 </table>
@@ -124,7 +124,7 @@
 <td><code>task_id</code></td>
 <td>string</td>
 <td>yes</td>
-<td></td>
+<td>The task to stop</td>
 </tr>
 </tbody>
 </table>
@@ -144,13 +144,13 @@
 <td><code>task_id</code></td>
 <td>string</td>
 <td>yes</td>
-<td></td>
+<td>The task whose permission request is open</td>
 </tr>
 <tr>
 <td><code>allow</code></td>
 <td>boolean</td>
 <td>yes</td>
-<td></td>
+<td>true allows it once, false denies it</td>
 </tr>
 </tbody>
 </table>
@@ -170,13 +170,13 @@
 <td><code>agent_id</code></td>
 <td>string</td>
 <td>yes</td>
-<td></td>
+<td>The agent to switch</td>
 </tr>
 <tr>
 <td><code>mode</code></td>
 <td>string</td>
 <td>yes</td>
-<td></td>
+<td>Only manual is accepted here</td>
 </tr>
 </tbody>
 </table>
@@ -196,7 +196,7 @@
 <td><code>agent_id</code></td>
 <td>string</td>
 <td>yes</td>
-<td></td>
+<td>The agent whose tab the user moves to; empty for the main one</td>
 </tr>
 </tbody>
 </table>
@@ -216,13 +216,13 @@
 <td><code>agent_id</code></td>
 <td>string</td>
 <td>yes</td>
-<td></td>
+<td>The agent the user should talk to</td>
 </tr>
 <tr>
 <td><code>reason</code></td>
 <td>string</td>
 <td>no</td>
-<td></td>
+<td>One line on why; the Talker tells the user</td>
 </tr>
 </tbody>
 </table>

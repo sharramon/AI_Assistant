@@ -31,11 +31,11 @@
 </tr>
 <tr>
 <td>Calls</td>
-<td><a href="../../api/modules.html#modulecontextpermissions"><code>ctx.permissions.request_set</code></a> per kind (through <a href="../../api/infra.html#agent_access"><code>request_access</code></a>); <a href="../../api/agents.html#reporttask"><code>ReportTask</code></a> (<code>milestone</code> from <code>STATUS:</code> lines, <code>need</code>, <code>permission</code>, <code>done</code>, ...); <a href="../../api/agents.html#starttask"><code>StartTask</code></a> (a launched helper's task, as the caller's child) and <a href="../../api/agents.html#gettaskstatus"><code>GetTaskStatus</code></a> (the caller's open task); <a href="../../api/agents.html#iagentnames"><code>IAgentNames</code></a>, the core's Callers (<code>check</code> at launch, <code>is_you</code> for the caller, <code>claim</code> / <code>release</code> through <code>ProfileAgent</code>); <a href="../../api/agents.html#itaskagentrequest_approval"><code>request_approval</code></a> on the caller of <code>agents.launch</code>; the <a href="../../api/agents.html#the-hubs-menu">Hub's menu</a> through the core's door, under each helper's own id</td>
+<td><a href="../../api/modules.html#modulecontextpermissions"><code>ctx.permissions.request_set</code></a> per kind (through <a href="../../api/infra.html#agent_access"><code>request_access</code></a>); <a href="../../api/agents.html#reporttask"><code>ReportTask</code></a> (<code>milestone</code> from <code>STATUS:</code> lines, <code>need</code>, <code>permission</code>, <code>done</code>, ...); <a href="../../api/agents.html#starttask"><code>StartTask</code></a> (a launched helper's task, as the caller's child) and <a href="../../api/agents.html#gettaskstatus"><code>GetTaskStatus</code></a> (the caller's open task); <a href="../../api/agents.html#iagentnames"><code>IAgentNames</code></a>, the core's Callers (<code>check</code> at launch, <code>taken</code> for free names, <code>is_you</code> for the caller, <code>claim</code> / <code>release</code> through <code>ProfileAgent</code>); <a href="../../api/agents.html#itaskagentrequest_approval"><code>request_approval</code></a> on the caller of <code>agents.launch</code>; the <a href="../../api/agents.html#the-hubs-menu">Hub's menu</a> through the core's door, under each helper's own id</td>
 </tr>
 <tr>
 <td>Publishes</td>
-<td><a href="../../api/agents.html#agentactivity"><code>AgentActivity</code></a>, <a href="../../api/agents.html#agentstatechanged"><code>AgentStateChanged</code></a>, <a href="../../api/agents.html#sessionusage"><code>SessionUsage</code></a>, <a href="../../api/agents.html#permissionmodechanged"><code>PermissionModeChanged</code></a></td>
+<td><a href="../../api/agents.html#agentactivity"><code>AgentActivity</code></a>, <a href="../../api/agents.html#agentstatechanged"><code>AgentStateChanged</code></a> (also with <code>change</code> <code>"opened"</code> or <code>"closed"</code> for a helper), <a href="../../api/agents.html#sessionusage"><code>SessionUsage</code></a>, <a href="../../api/agents.html#permissionmodechanged"><code>PermissionModeChanged</code></a></td>
 </tr>
 <tr>
 <td>Listens to</td>
@@ -44,17 +44,87 @@
 </tbody>
 </table>
 <h2 id="owns-and-launches">Owns and launches</h2>
+<pre><code class="language-mermaid">classDiagram
+    direction LR
+    class TaskAgentsModule {
+        module.py
+        +kinds_item() agents.kinds
+        +launch_item(name, task, kind) agents.launch
+        +close_item(agent_id) agents.close
+        +busy() str
+        -_agents: autostarted
+        -_launched: name to kind and agent
+        -_opening: your opens in the background
+        -_open_for_you(name, kind, task)
+        -_launch(name, kind, task, parent_task_id)
+        -_build(agent_id, kind, config)
+        -_on_grant(kind, granted)
+    }
+    class AgentKit {
+        infra/agent_kit.py
+        +add(agent)
+        +take_back(agent)
+        +stop()
+    }
+    class ProfileAgent {
+        infra/profile_agent.py
+        AgentProfile + ClaudeSession + SessionTaskAgent
+        +start() claims its id
+        +set_access(config)
+        +busy()
+    }
+    class kind_configs {
+        &lt;&lt;function&gt;&gt;
+        each kind's full config
+    }
+    class instances {
+        &lt;&lt;function&gt;&gt;
+        kind, kind_2, ... at autostart
+    }
+    class launched_config {
+        &lt;&lt;function&gt;&gt;
+        workspace/name, own transcript
+    }
+    class request_access {
+        &lt;&lt;infra function&gt;&gt;
+        one card per kind
+    }
+    TaskAgentsModule *-- AgentKit
+    AgentKit o-- ProfileAgent : every helper
+    TaskAgentsModule ..&gt; kind_configs : init
+    TaskAgentsModule ..&gt; instances : start, _on_grant
+    TaskAgentsModule ..&gt; launched_config : _launch, _on_grant
+    TaskAgentsModule ..&gt; request_access : start, _launch
+</code></pre>
+<pre><code class="language-mermaid">sequenceDiagram
+    participant A as asking agent (Main Assistant)
+    participant T as TaskAgentsModule
+    participant C as core (Callers, permissions)
+    participant Y as You
+    participant H as Agent Hub
+    A-&gt;&gt;T: agents.launch(name, task, kind) through the door
+    T-&gt;&gt;C: IAgentNames.check(name), is_you(caller)
+    T-&gt;&gt;H: GetTaskStatus (the caller's open task)
+    T-&gt;&gt;A: request_approval(action, run): the card on its task
+    T--&gt;&gt;A: &quot;Asked the user to allow name. End your turn now&quot;
+    Y-&gt;&gt;A: Allow (the run starts)
+    T-&gt;&gt;C: request_access(subject = kind, wait = True)
+    T-&gt;&gt;T: _build, AgentKit.add, agent.start() claims the name
+    T--&gt;&gt;H: AgentStateChanged(change = &quot;opened&quot;)
+    T-&gt;&gt;H: StartTask(text, agent_id = name, parent_task_id)
+    T--&gt;&gt;A: the outcome, as its next message
+</code></pre>
 <ul>
-<li><strong>Kinds, not agents:</strong> each <code>[agents.&lt;kind&gt;]</code> section of the module's <code>module.toml</code> (<code>helper</code>, <code>rezi</code>), or <code>[modules.task_agents.agents.&lt;kind&gt;]</code> in the app's config (which adds a kind, or changes keys of a shipped one), is a kind of helper (its prompt, access and workspace). A helper is a <a href="../../api/infra.html#profileagent"><code>ProfileAgent</code></a> (an <code>AgentProfile</code>, a <code>ClaudeSession</code> and a <code>SessionTaskAgent</code>). Its <code>claude</code> process starts on its first task, a fresh one per task. Its prompt is the helper prompt with the kind's <code>prompt</code> (its role) and the helper's half of the shared block (<code>STATUS:</code> for the coordinator, <code>NEED:</code> for you).</li>
-<li><strong>Launched by name:</strong> <code>agents.launch(name, task, kind)</code> checks the kind, the name (<code>IAgentNames.check</code>, or <a href="../../api/infra.html#agent_names"><code>check_agent_id</code></a> in a bare context with no core) and that the caller is an agent with an open task. The Talker, or a caller with no task, is refused with "hand it to the Main Assistant". Then it asks the caller to put it to you (<a href="../../api/agents.html#itaskagentrequest_approval"><code>request_approval</code></a>): the permission card. On Allow it asks for the kind's access list inside that approved run (<code>request_access(subject=kind, wait=True)</code>; a saved grant answers at once, otherwise it waits for the card, and Deny fails the launch). Then it builds the helper in <code>&lt;kind workspace&gt;/&lt;name&gt;</code> (it reads the kind's workspace, transcript <code>&lt;name&gt;.jsonl</code>), provides it, starts it (which claims its name), and sends <code>StartTask</code> with the caller's task as parent, so the Hub's cap and folder check apply. The outcome reaches the caller as its next message. Deny or no answer: nothing is built.</li>
-<li><strong>Opened by you</strong> (the temp UI's <strong>+</strong>; caller <code>temp_ui</code>, which the core's Callers counts as you: <code>IAgentNames.is_you</code>, from <code>[core.permissions] you</code>; the module keeps no list of its own): no open task and no launch card are needed, and the task is optional. The kind and name are checked at once; the access card and the build run in the background (<code>busy</code> says "opening …" meanwhile), so the call returns at once. A failure after that is logged. With no task the helper is idle until your first message to its tab; with one, the task is your own (no parent). Either way <code>AgentStateChanged</code> is published once it's provided, so UIs add its tab. <code>agents.kinds</code> gives each kind's <code>free_name</code> (<a href="../../api/infra.html#agent_names"><code>free_agent_id</code></a> over the taken names).</li>
-<li><strong>Closing:</strong> <code>agents.close(agent_id)</code> stops a launched helper that has no task, frees its name and takes it back with <a href="../../api/modules.html#modulecontextwithdraw"><code>ctx.withdraw</code></a>. Then it publishes <code>AgentStateChanged</code> for it, as a launch does, so the helper's tab's Talker closes at once and the usage tally marks its rows closed. A launch that fails after providing its helper is taken back the same way.</li>
+<li><strong>Kinds, not agents:</strong> each <code>[agents.&lt;kind&gt;]</code> section of the module's <code>module.toml</code> (<code>helper</code>, <code>rezi</code>), or <code>[modules.task_agents.agents.&lt;kind&gt;]</code> in the app's config (which adds a kind, or changes keys of a shipped one), is a kind of helper (its prompt, access and workspace). <code>kind_configs</code> puts the module's top-level keys under each kind as defaults, without <code>agents</code>, <code>needs</code> and <code>packages</code>. A helper is a <a href="../../api/infra.html#profileagent"><code>ProfileAgent</code></a> (an <code>AgentProfile</code>, a <code>ClaudeSession</code> and a <code>SessionTaskAgent</code>). Its <code>claude</code> process starts on its first task, a fresh one per task. Its prompt is <code>HELPER_PROMPT</code> with the kind's <code>prompt</code> (its role) and the helper's half of the shared block (<code>STATUS:</code> for the coordinator, <code>NEED:</code> for you).</li>
+<li><strong>Launched by name:</strong> <code>agents.launch(name, task, kind)</code> checks the kind, the name (<code>IAgentNames.check</code>, or <a href="../../api/infra.html#agent_names"><code>check_agent_id</code></a> in a bare context with no core) and that the caller is an agent with an open task. The Talker, or a caller with no task, is refused with "hand it to the Main Assistant". Then it asks the caller to put it to you (<a href="../../api/agents.html#itaskagentrequest_approval"><code>request_approval</code></a>): the permission card. On Allow it asks for the kind's access list inside that approved run (<code>request_access(subject=kind, wait=True)</code>; a saved grant answers at once, otherwise it waits for the card, and Deny fails the launch). Then it builds the helper in <code>&lt;kind workspace&gt;/&lt;name&gt;</code> (<code>launched_config</code>: it reads the kind's workspace, transcript <code>&lt;name&gt;.jsonl</code>), provides it, starts it (which claims its name), and sends <code>StartTask</code> with the caller's task as parent, so the Hub's cap and folder check apply. The outcome reaches the caller as its next message. Deny or no answer: nothing is built.</li>
+<li><strong>Opened by you</strong> (the temp UI's <strong>+</strong>; caller <code>temp_ui</code>, which the core's Callers counts as you: <code>IAgentNames.is_you</code>, from <code>[core.permissions] you</code>; the module keeps no list of its own): no open task and no launch card are needed, and the task is optional. The kind and name are checked at once; the access card and the build run in the background (<code>_open_for_you</code>; <code>busy</code> says "opening …" meanwhile), so the call returns at once. A failure after that is logged. With no task the helper is idle until your first message to its tab; with one, the task is your own (no parent). Either way <code>AgentStateChanged</code> is published once it's provided, so UIs add its tab. <code>agents.kinds</code> gives each kind's <code>free_name</code> (<a href="../../api/infra.html#agent_names"><code>free_agent_id</code></a> over the taken names).</li>
+<li><strong>Closing:</strong> <code>agents.close(agent_id)</code> stops a launched helper that has no task, frees its name and takes it back (<code>AgentKit.take_back</code>, which uses <a href="../../api/modules.html#modulecontextwithdraw"><code>ctx.withdraw</code></a>). Then it publishes <code>AgentStateChanged</code> for it, as a launch does, so the helper's tab's Talker closes at once and the usage tally marks its rows closed. A launch that fails after providing its helper is taken back the same way.</li>
 <li><strong>Autostart:</strong> a kind with <code>autostart = true</code> starts at launch. <code>instances = N</code> gives <code>&lt;kind&gt;</code>, <code>&lt;kind&gt;_2</code>, ...; with more than one, each writes only <code>&lt;workspace&gt;/&lt;its id&gt;</code> and reads the rest, so the Hub's folder check lets them run together.</li>
 <li><strong>Access per kind:</strong> a grant is saved per kind, so <code>helper_2</code> and every launched helper share <code>helper</code>'s. On start, every autostart kind's list is asked for at once. While any card waits, the start ends with one <code>AccessPending</code> naming them, and your Allow turns the module on. The helpers are then built from each kind's granted config (<code>instances(kind, config)</code>).</li>
-<li><strong>Grants live</strong> (built 2026-11-06, after the restart): it listens to <code>PermissionChanged</code> for every kind (<a href="../../api/infra.html#agent_access"><code>watch_grant</code></a>). A kind's new grant reaches all its helpers through <code>set_access</code>: autostarted ones get <code>instances(kind, base)[id]</code>, launched ones <code>launched_config(name, base)</code>, the same function a launch uses (its own sub-folder, the kind's workspace read-only, its transcript). Each helper is built with <code>subject=kind</code>, so it may ask with <code>permissions.request</code>.</li>
-<li><strong>Names:</strong> the Hub's rules (<a href="../../architecture/agents.html#agent-names">agent names</a>, <a href="../../api/infra.html#agent_names"><code>check_agent_id</code></a>). A taken or reserved name is refused, and the refusal names a free one.</li>
+<li><strong>Grants live:</strong> it listens to <code>PermissionChanged</code> for every kind (<a href="../../api/infra.html#agent_access"><code>watch_grant</code></a>, handled by <code>_on_grant</code>). A kind's new grant reaches all its helpers through <code>set_access</code>: autostarted ones get <code>instances(kind, base)[id]</code>, launched ones <code>launched_config(name, base)</code>, the same function a launch uses (its own sub-folder, the kind's workspace read-only, its transcript). Each helper is built with <code>subject=kind</code>, so it may ask with <code>permissions.request</code>.</li>
+<li><strong>Names:</strong> the core's rules (<a href="../../architecture/agents.html#agent-names">agent names</a>, <a href="../../api/infra.html#agent_names"><code>check_agent_id</code></a>); claims live in the core's Callers. A taken or reserved name is refused, and the refusal names a free one.</li>
 </ul>
-<p>Launched helpers end with the module. A reload restarts every helper in it, so it waits while any of them has a task. A big agent with code of its own (a menu, workers) is bundled with its own module instead, on the same <code>ProfileAgent</code> (the multi-agent note's decision); the job agent is the first.</p>
+<p>Launched helpers end with the module. A reload restarts every helper in it, so it waits while any of them has a task or one is opening. A big agent with code of its own (a menu, workers) is bundled with its own module instead, on the same <code>ProfileAgent</code>; <code>job_search</code> and <code>cv</code> do that.</p>
 <footer>Generated from <code>src/assistant/modules/task_agents/docs/architecture.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
 </main>
 </div>

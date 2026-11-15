@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rules only a prompt enforces</title>
+<!-- Generated from docs/agents/prompt-only-rules.md by scripts/build_docs.py. Edit the Markdown, not this file. -->
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="layout">
+<nav data-root="../" data-page="agents/prompt-only-rules.html"></nav>
+<main>
+<h1 id="rules-only-a-prompt-enforces">Rules only a prompt enforces</h1>
+<p>These rules hold only because a prompt says so: no code stops an agent that breaks one. Each row names the prompt that states the rule and what would enforce it in code. Back to <a href="index.html">Agents</a>. What the code does enforce (the gate, the cards, the modes, the <code>git push</code> block) is on <a href="../architecture/permissions.html">permissions</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Where the prompt says it</th>
+<th>What could enforce it in code</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Make a load call (<code>modules.reload</code>, <code>modules.add</code>) your last step, and claim nothing that needs the new code</td>
+<td><code>DOOR_PROMPT</code> (<code>infra/agent_profile.py</code>)</td>
+<td>Nothing simple; the outcome only arrives with the next message</td>
+</tr>
+<tr>
+<td>Module agents never reload, add or restart</td>
+<td><code>infra/developer_rules.md</code></td>
+<td>A per-caller deny list at the gate</td>
+</tr>
+<tr>
+<td>Never <code>git commit</code> or <code>git push</code> unless the user asks (Manual)</td>
+<td><code>infra/developer_rules.md</code></td>
+<td>The push hook in every mode, extended to commit</td>
+</tr>
+<tr>
+<td>The risky-step pause in Auto (<code>NEED: Risky:</code>)</td>
+<td><code>AUTO_ACCESS</code> (<code>infra/agent_profile.py</code>)</td>
+<td>Hook patterns for deletes, history rewrites, installs</td>
+</tr>
+<tr>
+<td>Ask before turning a module on</td>
+<td><code>BASICS_BLOCK</code> (<code>infra/agent_profile.py</code>)</td>
+<td><code>ask</code> on <code>modules.on</code></td>
+</tr>
+<tr>
+<td>Never edit the core or another module's folder</td>
+<td><code>infra/developer_rules.md</code></td>
+<td>Write rules, or a hook on the path</td>
+</tr>
+<tr>
+<td>Never submit or send anything</td>
+<td>The job agent's and cv's own prompts (<code>job_search/module.py</code>, <code>cv/worker.py</code>); the access card shows it as a fixed rule (<code>FIXED_RULES</code> in <code>core/permissions/rules.py</code>)</td>
+<td>A hook on the browser tools' submit actions</td>
+</tr>
+<tr>
+<td>Close your Chrome tabs</td>
+<td><code>BASICS_BLOCK</code> (<code>infra/agent_profile.py</code>)</td>
+<td>Partly enforced already: one more turn asks for it at the task's end (<code>CLOSE_TABS</code> in <code>infra/session_agent.py</code>)</td>
+</tr>
+<tr>
+<td>A question never goes in STATUS</td>
+<td><code>HELPER_BLOCK</code> (<code>infra/agent_profile.py</code>)</td>
+<td>Nothing</td>
+</tr>
+<tr>
+<td><code>agents.launch</code> only when the user asked</td>
+<td><code>COORDINATOR_BLOCK</code> (<code>main_assistant/module.py</code>)</td>
+<td>The card already asks in Manual</td>
+</tr>
+<tr>
+<td>The Talker: ALLOW only after a clear yes</td>
+<td>The Talker's tags text (<code>talker/prompt.py</code>)</td>
+<td>Partly in code now: the answer counts only in a turn your message started, for a card open before it. "A clear yes" stays with the prompt</td>
+</tr>
+<tr>
+<td>The Talker: FOCUS, CANCEL, RESET, RESTART only when asked</td>
+<td><code>talker/prompt.py</code></td>
+<td>The same turn check</td>
+</tr>
+<tr>
+<td>The Talker: never open HTML in the browser; never claim done before the update</td>
+<td><code>talker/prompt.py</code></td>
+<td>Nothing</td>
+</tr>
+<tr>
+<td>The Main Assistant: never open HTML with Start-Process</td>
+<td><code>WORKER_PROMPT</code> (<code>main_assistant/module.py</code>)</td>
+<td>A hook pattern</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Good to know:</strong></p>
+<ul>
+<li>A rule here can fail silently: the model may skip it, and nothing logs that it did.</li>
+<li>When one of these gets code behind it, move its row out of this table and describe the check on <a href="../architecture/permissions.html">permissions</a>.</li>
+</ul>
+<footer>Generated from <code>docs/agents/prompt-only-rules.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
+</main>
+</div>
+<script src="../nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script src="../site.js"></script>
+</body>
+</html>

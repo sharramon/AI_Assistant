@@ -14,16 +14,21 @@
 <h1 id="voice">Voice</h1>
 <p>Speech to text, so you can talk to the assistant instead of typing. It's <strong>Voice in</strong> in the <a href="../../architecture/index.html">overview</a>. Voice out (the Talker speaking back) is a separate, later part.</p>
 <blockquote>
-<p><strong>Status: being built (designed 2026-10-28; code design added and approved 2026-11-02).</strong> Phase 1 below is built in steps, listed in the next-steps list. The code-level design is under <a href="#code-design-phase-1">Code design (phase 1)</a>.</p>
-<p><strong>Built: step 1, the contracts</strong> (2026-11-03): <code>StartListening</code>, <code>StopListening</code>, <code>ListeningState</code>, <code>VoiceState</code>, <code>VoiceTranscript</code> in <code>contracts/voice.py</code>, and the protocol's messages in <code>voice_service/protocol.py</code>, which <code>voice_in</code> will import (<a href="../../api/messaging.html#voice">API</a>). <code>voice_in</code> is next.</p>
-<p><strong>Built: step 2, the voice service</strong> (2026-11-03): <code>src/voice_service/</code> as designed below, run alone with <code>python -m voice_service</code> (or <code>voice-service</code>); <code>python -m voice_service download zipformer</code> fetched the model (310 MB) into <code>%LOCALAPPDATA%\AI_Assistant\voice_models</code>, outside the repo. Tested with the fake engine and fake sources (<a href="../../api/messaging.html#the-voice-services-parts">API</a>). On the model's own test recordings, fed at the speed of speech through the whole service, int8 matched both reference texts word for word, with the final 46 to 78 ms after <code>stop</code>. The first partial came about 1.1 s after <code>start</code>; that includes the recording's lead-in, so the real check is your own mic (step 6). The full-precision files gave the same text (only <em>dishonored</em> for <em>dishonoured</em>) and were slower (62 to 93 ms), so int8 stays the default.</p>
-<p><strong>Built: step 3, the <code>voice_in</code> module</strong> (2026-11-03): <code>src/assistant/modules/voice_in/</code>, off by default, as designed in <a href="#the-voice_in-module">the voice_in module</a>, plus two additions you asked for. <strong>A dropped mic is waited for:</strong> the service keeps the session and tries to reopen the mic for <code>mic_recovery_seconds</code> (15 s), sending <code>mic_dropped</code> and then <code>mic_back</code>. If the mic doesn't come back, the session ends and its text is dropped. <strong>A quick <code>/health</code> check</strong> runs before reusing a service that's already running. Tested against the real service app with its fake engine and fake mic on a local port. Your own mic is step 6.</p>
-<p><strong>Built: step 4, the temp UI's mic button</strong> (2026-11-03): the button sends <code>StartListening</code> / <code>StopListening</code> and shows <code>VoiceState</code>; a grey line shows the live text, the dropped mic's countdown and word count, or the failure's reason; spoken messages show in the chat as yours. <code>voice_in</code> is now in <code>[modules] enabled</code>. Details: <a href="../../agents/runtime.html#temp-ui">runtime: temp UI</a>. <strong>Clear button</strong> (2026-11-03): a ✕ next to the mic throws away what was heard (<code>StopListening(discard=True)</code>) and keeps listening in a new session; the voice service is unchanged.</p>
-<p><strong>Built: step 6, the real mic on this laptop</strong> (2026-11-03). <strong><code>python -m voice_service check</code></strong> tells whether this machine is ready. It checks the voice extra, Windows' mic privacy switches (read only), the input devices, the model's load time, and a few seconds of the real mic through <code>MicSource</code>, and it transcribes anything said during the check. Two fixes came out of it:
-- <strong>An unreported unplug counts as a drop.</strong> No chunks at all for <code>[audio] stall_seconds</code> (2 s) starts the same recovery as a reported unplug. Silence and a muted mic still send chunks, so they don't trip it.
-- <strong>The device list is reloaded after a drop.</strong> PortAudio reads it only once, so a replugged or other mic couldn't open. <code>MicSource</code> now reloads it on the next open after a lost or stalled mic.</p>
-<p>Measured on this laptop, without speech: privacy allows desktop apps, and the default mic is the Realtek array (MME). The model loads in 1.9 s. The mic opens in 12 ms and the first audio arrives at 50 ms. <code>started</code> comes 283 ms after <code>start</code>, the final 78 ms after <code>stop</code>, and decoding runs at 0.03× real time. A live mic ran 5 s without a false drop. The room read almost silent on every device and audio API (rms 0 to 1), so the next check is you speaking. Delays with real speech, and a real unplug, are yours to try.</p>
-<p><strong>Built: the layers and whisper</strong> (2026-11-03): a <code>FileSource</code>, <code>transcribe</code> / <code>transcribe_file</code> (an engine with no server), the <code>live_partials</code> flag, <code>WhisperEngine</code> on faster-whisper, the protocol's <code>partials</code> fields, the level-based silence stop, and the swap by config (<a href="#layers">Layers</a>, <a href="#hot-swappable-engines">Hot-swappable engines</a>). <code>voice_in</code> gained <code>live_text</code> and <code>final_timeout_on_send</code>; its cleanup keeps text that comes cased. The wait after you stop, measured with <code>transcribe</code> on CPU int8:</p>
+<p><strong>Status: built.</strong> Everything on this page is in the code unless it says "later" or "not built".</p>
+<ul>
+<li><strong>The contracts:</strong> <code>IVoice</code>, <code>StartListening</code>, <code>StopListening</code>, <code>ListeningState</code>, <code>VoiceState</code>, <code>VoiceTranscript</code> in <code>src/assistant/contracts/voice.py</code> (<a href="../../api/messaging.html#voice">API</a>), and the protocol's messages in <code>voice_service/protocol.py</code>, which <code>voice_in</code> imports.</li>
+<li><strong>The voice service:</strong> <code>src/assistant/modules/voice_in/app/voice_service/</code>, its own app, run alone with <code>python -m voice_service</code> (that <code>app/</code> folder on <code>PYTHONPATH</code>). Two engines, the Zipformer (live text) and whisper (the text sent), run as <a href="#two-passes-live-text-cleaned-piece-by-piece">two passes</a> by default. The models are fetched once with <code>python -m voice_service download zipformer</code> and <code>download whisper</code> into <code>%LOCALAPPDATA%\AI_Assistant\voice_models</code>, outside the repo.</li>
+<li><strong>The <code>voice_in</code> module:</strong> <code>src/assistant/modules/voice_in/</code>, on by default. It provides the voice contract <code>IVoice</code>, handles the two commands, and launches the service on the first mic click (<a href="#the-voice_in-module">the voice_in module</a>).</li>
+<li><strong>The users:</strong> the temp UI's mic button, live line and clear button (✕), and the voice notes page.</li>
+<li><strong>A machine check:</strong> <code>python -m voice_service check</code> tells whether this machine is ready: the voice packages, Windows' mic privacy switches (read only), the input devices, the model's load time, and a few seconds of the real mic through <code>MicSource</code>. It transcribes anything said during the check.</li>
+<li><strong>Not built:</strong> <code>/ws/audio</code> (remote recorders), the Nemotron engine and the engine comparison, hands-free, several listeners at once.</li>
+</ul>
+<p><strong>Measurements.</strong> All on this laptop, CPU, int8 models.</p>
+<ul>
+<li><strong>The Zipformer through the whole service</strong> (measured 2026-11-03, the model's own test recordings fed at the speed of speech): int8 matched both reference texts word for word, with the final 46 to 78 ms after <code>stop</code>. The first partial came about 1.1 s after <code>start</code>, which includes the recording's lead-in. The full-precision files gave the same text (only <em>dishonored</em> for <em>dishonoured</em>) and were slower (62 to 93 ms), so int8 is the default.</li>
+<li><strong>The real mic, without speech</strong> (measured 2026-11-03 with <code>python -m voice_service check</code>): privacy allows desktop apps, and the default mic is the Realtek array (MME). The model loads in 1.9 s. The mic opens in 12 ms and the first audio arrives at 50 ms. <code>started</code> comes 283 ms after <code>start</code>, the final 78 ms after <code>stop</code>, and decoding runs at 0.03× real time. A live mic ran 5 s without a false drop. The room read almost silent on every device and audio API (rms 0 to 1). Delays with real speech, and a real unplug, were not measured.</li>
+<li><strong>The wait after you stop, one engine</strong> (measured 2026-11-03 with <code>transcribe</code>):</li>
+</ul>
 <table>
 <thead>
 <tr>
@@ -65,13 +70,16 @@
 </tr>
 </tbody>
 </table>
-<p>Whisper's text was correct, cased and punctuated; the Zipformer's correct, in capitals. The swap was tried by hand on the real service: an <code>[audio]</code> change left it running; changing <code>[engine] name</code> logged "engine changed: fake → zipformer; restarting" and exited in 1.2 s, and the relaunch came up with the new engine. Your check after an app restart: set <code>[engine] name = "whisper"</code> in <code>voice_service.local.toml</code> (beside the service's <code>voice_service.toml</code>), talk, stop, and see the text arrive on send.</p>
-<p><strong>Built: two passes, chunked whisper</strong> (2026-11-03): the Zipformer fills the live line while you talk; at each pause the audio so far becomes a piece that whisper cleans in the background, and its text replaces the rough words. On stop only the last piece is left, and whisper's joined text is sent. It's now the default (<code>[engine] final = "whisper"</code>). Design: <a href="#two-passes-live-text-cleaned-piece-by-piece">Two passes</a>. Measured with both real models over the test recordings fed at speech speed: on 49.8 s of speech in 4 pieces, CPU averaged 3.5 of 24 cores (2.8 with the Zipformer alone), peaking near 11; live words came at most 47 ms later than without whisper; never more than one piece waited; the wait after stop was <strong>1.7 s</strong> on <code>small.en</code> (0.7 s on <code>base.en</code>). Pass.</p>
+<p>Whisper's text was correct, cased and punctuated; the Zipformer's correct, in capitals.</p>
+<ul>
+<li><strong>The engine swap</strong> (checked 2026-11-03 by hand on the real service): an <code>[audio]</code> change left it running; changing <code>[engine] name</code> logged "engine changed: fake → zipformer; restarting" and exited in 1.2 s, and the relaunch came up with the new engine.</li>
+<li><strong>Two passes</strong> (measured 2026-11-03, both real models, the test recordings fed at speech speed): on 49.8 s of speech in 4 pieces, CPU averaged 3.5 of 24 cores (2.8 with the Zipformer alone), peaking near 11; live words came at most 47 ms later than without whisper; never more than one piece waited; the wait after stop was <strong>1.7 s</strong> on <code>small.en</code> (0.7 s on <code>base.en</code>). The full table is under <a href="#two-passes-live-text-cleaned-piece-by-piece">Two passes</a>.</li>
+</ul>
 </blockquote>
 <h2 id="rules">Rules</h2>
 <ul>
 <li><strong>English only.</strong> Local, with no cloud APIs and no internet needed.</li>
-<li><strong>Real time:</strong> you see partial text while you speak. Targets: first partial under 500 ms; final under 500 ms after you stop. Neither engine has run on this PC yet, so the targets are checked in the first build, not assumed. <strong>Refined 2026-11-03:</strong> live text only with an engine that gives partials; with one that doesn't (whisper), or with the force-on-send setting, the text appears on send (<a href="#hot-swappable-engines">decided</a>).</li>
+<li><strong>Real time:</strong> you see partial text while you speak. Targets: first partial under 500 ms; final under 500 ms after you stop. With the Zipformer alone the final came 46 to 78 ms after <code>stop</code> (measured 2026-11-03); with two passes, the default, the wait after stop is the last piece's whisper time, 1.7 s on <code>small.en</code> (measured 2026-11-03), so the 500 ms target for the final holds only with one live engine. Live text comes only from an engine that gives partials; with one that doesn't (whisper alone), or with the force-on-send setting, the text appears on send (<a href="#hot-swappable-engines">hot-swappable engines</a>).</li>
 <li><strong>A button first:</strong> click to turn the mic on, click again to turn it off. Hands-free comes later.</li>
 <li><strong>One message to the Talker when the mic turns off.</strong> Everything said while the mic was on goes out as one message, so the Talker never answers half a thought and each message is one paid turn.</li>
 <li><strong>Swappable engine:</strong> the engine is a config value. Nothing outside the engine knows which model runs.</li>
@@ -81,33 +89,35 @@
 <pre><code class="language-mermaid">flowchart LR
     You([&quot;&lt;b&gt;You&lt;/b&gt;&lt;br/&gt;click mic · speak · click&quot;])
     subgraph Svc[&quot;voice_service: its own app, shared&quot;]
-        Rec[&quot;&lt;b&gt;1. Recorder&lt;/b&gt;&lt;br/&gt;mic → audio&quot;]
-        Eng[&quot;&lt;b&gt;2. Receiver&lt;/b&gt;&lt;br/&gt;audio → text&lt;br/&gt;engine from config&quot;]
+        Rec[&quot;&lt;b&gt;1. Recorder&lt;/b&gt;&lt;br/&gt;mic → audio&lt;br/&gt;(MicSource)&quot;]
+        Eng[&quot;&lt;b&gt;2. Receiver&lt;/b&gt;&lt;br/&gt;audio → text&lt;br/&gt;engine from config&lt;br/&gt;(ListenSession, SttEngine)&quot;]
         Rec --&gt; Eng
     end
     subgraph Main[&quot;Main app&quot;]
-        UI[&quot;&lt;b&gt;temp_ui&lt;/b&gt;&lt;br/&gt;mic button · live text&lt;br/&gt;(built, a stand-in)&quot;]
-        Handler[&quot;&lt;b&gt;3. Voice handler&lt;/b&gt;&lt;br/&gt;thin module voice_in&lt;br/&gt;(built, on)&quot;]
+        UI[&quot;&lt;b&gt;temp_ui&lt;/b&gt;&lt;br/&gt;mic button · live text&lt;br/&gt;(a stand-in)&quot;]
+        Notes[&quot;&lt;b&gt;voice_notes&lt;/b&gt;&lt;br/&gt;Record button&quot;]
+        Handler[&quot;&lt;b&gt;3. Voice handler&lt;/b&gt;&lt;br/&gt;thin module voice_in&quot;]
         Talker[&quot;&lt;b&gt;Talker&lt;/b&gt;&quot;]
     end
     Other[&quot;Other apps (later)&lt;br/&gt;own thin client&quot;]
     Quest[&quot;Quest recorder (later)&quot;]
     You --&gt; UI
     UI -- &quot;StartListening / StopListening&quot; --&gt; Handler
+    Notes -- &quot;IVoice.listen / finish&quot; --&gt; Handler
     Handler -- &quot;launch · /health&lt;br/&gt;(CompanionApp)&quot; --&gt; Svc
     Handler &lt;-- &quot;WS: start · stop /&lt;br/&gt;started · partial · cleaned · refining ·&lt;br/&gt;mic_dropped · mic_back · final · error&quot; --&gt; Svc
     Handler -- &quot;VoiceState · VoiceTranscript&quot; --&gt; UI
+    Handler -- &quot;VoiceState · VoiceTranscript&quot; --&gt; Notes
     Handler -- &quot;InputReceived(source=voice)&quot; --&gt; Talker
     Other &lt;-. &quot;same protocol&quot; .-&gt; Svc
     Quest -. &quot;audio in&quot; .-&gt; Eng
 
-    classDef planned fill:#efeaf7,stroke:#6b4fa0,color:#1d1d1b
     classDef later fill:#f2f1ee,stroke:#8a877c,stroke-dasharray:5 4,color:#5f5e58
     classDef person fill:#e6f0f7,stroke:#2f6f9f,color:#1d1d1b
     class Other,Quest later
     class You person
 </code></pre>
-<p><strong>Built (2026-11-03):</strong> the service (recorder and receiver), <code>voice_in</code> (on), and the temp UI's mic button and live line (a stand-in until the <a href="../../architecture/decisions.html#open-decisions">UI handler</a>). <strong>Dashed:</strong> later.</p>
+<p><strong>Built:</strong> the service (recorder and receiver), <code>voice_in</code> (on), the temp UI's mic button and live line (a stand-in until the <a href="../../architecture/decisions.html#open-decisions">UI handler</a>), and voice notes. <strong>Dashed:</strong> later.</p>
 <table>
 <thead>
 <tr>
@@ -124,12 +134,12 @@
 <td><code>voice_service</code>, its own app</td>
 <td>The microphone</td>
 <td><code>start</code> / <code>stop</code> from a client</td>
-<td>Audio to the receiver: PCM16, 16 kHz mono, chunks of about 32 ms (about 32 KB/s)</td>
+<td>Audio to the receiver: PCM16, 16 kHz mono, chunks of 32 ms (about 32 KB/s)</td>
 </tr>
 <tr>
 <td><strong>2. Receiver</strong></td>
 <td><code>voice_service</code></td>
-<td>The speech engine (sherpa-onnx or faster-whisper, chosen in config)</td>
+<td>The speech engines (sherpa-onnx and faster-whisper, chosen in config)</td>
 <td>Audio from the recorder, or later from a remote recorder</td>
 <td>Partial text while you speak; final text when the mic stops</td>
 </tr>
@@ -137,7 +147,7 @@
 <td><strong>3. Voice handler</strong></td>
 <td>Main app: the thin module <code>voice_in</code></td>
 <td>Launching the service, the mic permission, what reaches this app</td>
-<td><code>StartListening</code> / <code>StopListening</code>; text from the service</td>
+<td><code>StartListening</code> / <code>StopListening</code>, <code>IVoice.listen</code> / <code>finish</code>; text from the service</td>
 <td>Live text to the UI; the final message as <a href="../../api/messaging.html#inputreceived"><code>InputReceived</code></a><code>(source="voice")</code> to the Talker</td>
 </tr>
 </tbody>
@@ -149,10 +159,7 @@
 <li><strong>The rest of this app sees only messages.</strong> The Talker gets <code>InputReceived</code>, the same event typed text uses. The Talker, the Agent Hub, and the logs don't change.</li>
 </ul>
 <h2 id="layers">Layers</h2>
-<blockquote>
-<p><strong>Built 2026-11-03</strong>: all four layers, with the file source, whisper, the file utility (<code>transcribe</code>), and the engine swap.</p>
-</blockquote>
-<p><code>voice_service</code> stays one package, arranged in four layers. Each layer uses only the one below it, so the engine works without a mic or a server.</p>
+<p><code>voice_service</code> is one package, arranged in four layers. Each layer uses only the one below it, so the engine works without a mic or a server.</p>
 <pre><code class="language-mermaid">flowchart BT
     subgraph L1[&quot;1. Audio sources: AudioSource (audio.py)&quot;]
         Mic[&quot;&lt;b&gt;MicSource&lt;/b&gt;&lt;br/&gt;the live mic&quot;]
@@ -208,7 +215,7 @@
 <tr>
 <td><strong>4. Users</strong></td>
 <td>Whoever wants text</td>
-<td><code>voice_in</code> (your speech to the Talker); <code>transcribe</code> / <code>transcribe_file</code> in <code>transcribe.py</code>, which import neither the server nor sounddevice, and the <code>transcribe</code> command. The engine comparison (step 7) reuses them</td>
+<td><code>voice_in</code> (your speech to the Talker); <code>transcribe</code> / <code>transcribe_file</code> in <code>transcribe.py</code>, which import neither the server nor sounddevice, and the <code>transcribe</code> command. An engine comparison would reuse them</td>
 </tr>
 </tbody>
 </table>
@@ -218,32 +225,24 @@
 <li><strong><code>voice_in</code> and the Talker know nothing about which engine is used.</strong> They see only the protocol and <code>InputReceived</code>. This is the page's <a href="#rules">swappable engine</a> rule, kept per layer.</li>
 </ul>
 <h3 id="hot-swappable-engines">Hot-swappable engines</h3>
-<blockquote>
-<p><strong>Built 2026-11-03</strong>. The service checks its config file and its <code>.local</code> override every 2 s. When the <code>[engine]</code> section differs from the running one, it waits until nothing is listening, logs "engine changed: A → B; restarting", and quits through the <code>/quit</code> path. The next mic click relaunches it through <code>CompanionApp</code>. Other config changes don't restart it; a file that can't be read is logged and looked at again on the next save.</p>
-</blockquote>
+<p>The service checks its config file and its <code>.local</code> override every 2 s (<code>watch_engine</code> in <code>server.py</code>, an asyncio task comparing the files' modification times). When the <code>[engine]</code> section differs from the running one, it waits until nothing is listening, logs "engine changed: A → B; restarting", and quits through the <code>/quit</code> path (<code>app.state.on_quit</code>). The next mic click relaunches it through <code>CompanionApp</code>. A <code>[pieces]</code> change applies to the next session without a restart. Other config changes do nothing until the service restarts; a file that can't be read is logged and looked at again on the next save.</p>
 <ul>
 <li><strong>The engine is chosen by name in config</strong> (<code>[engine] name</code>, through <code>load_engine</code>) and can change <strong>between listening sessions</strong> without restarting the app. A session in progress keeps its engine to the end.</li>
 <li><strong><code>voice_in</code> and the Talker don't notice.</strong> The protocol names no models, so nothing above layer 3 changes.</li>
 </ul>
-<p><strong>Decided (2026-11-03, by you):</strong></p>
+<p><strong>Decided:</strong></p>
 <ol>
 <li><strong>A swap restarts the voice service</strong>, and only while nothing is listening. <code>voice_in</code> already recovers when the service goes away: the next click relaunches it through <code>CompanionApp</code>. Restarting is simpler and cleaner than loading a big model inside a running service. A clean in-place reload may replace it later without changing anything else, since nothing above layer 3 sees the difference.</li>
 <li><strong>Switching models on the fly uses the same mechanism.</strong> Change the engine name in config (a picker later), and the service restarts with the new model. Trying whisper and then going back to another engine is one config change each way.</li>
 <li><strong>While the new model loads,</strong> the existing rule applies: the model loads in the background at service start, and a <code>start</code> during the load opens the mic and buffers the audio, so nothing said is lost (<a href="#the-voice-service-threads-and-audio-flow">threads</a>).</li>
-<li><strong>Whisper is used for now, for the live mic too, with the text on send.</strong> Whisper gives no live partial text, so with it the text appears when you stop the mic, not while you talk. This refines the earlier "no Whisper" decision (<a href="#engines">engines</a>): that decision was about live partial text, and the capability flag below now covers it. <strong>Revised 2026-11-03 (<a href="#two-passes-live-text-cleaned-piece-by-piece">two passes</a>):</strong> the live engine listens, and the final engine (<code>[engine] final</code>, whisper by default) cleans each piece and writes the text you send. One engine is still one line away (<code>final = ""</code>), and <code>final</code> is part of the swap: changing it restarts an idle service, as <code>name</code> does.</li>
-<li>
-<p><strong>Each engine declares whether it gives live partial text</strong> (a capability flag on the engine). If it does, the live line updates as you talk. If not (whisper), the text appears on send. <strong>A setting forces on-send</strong> even for a live engine. Clients still don't know which engine runs: they see partials or they don't.</p>
-</li>
-<li>
-<p><strong>The config file is the only swap trigger for now.</strong> A picker, a command from the main app, or a service endpoint is a possible later option; nothing is built for it.</p>
-</li>
-<li><strong>Whisper runs on faster-whisper</strong>, <code>small.en</code> on the CPU (int8) now and the GPU later. It's the exception to "every engine through sherpa-onnx" (<a href="#engines">engines</a>).</li>
-<li><strong>The force-on-send setting lives in <code>voice_in</code></strong> (<code>live_text</code>), sent with each session. <strong>The file source reads 16 kHz mono WAV only</strong> for now. ~~No background decoding while you talk~~ (revised 2026-11-03: whisper now cleans pieces while you talk, <a href="#two-passes-live-text-cleaned-piece-by-piece">below</a>).</li>
+<li><strong>Two engines by default.</strong> The live engine (<code>[engine] name</code>, the Zipformer) listens, and the final engine (<code>[engine] final</code>, whisper) cleans each piece and writes the text you send (<a href="#two-passes-live-text-cleaned-piece-by-piece">two passes</a>). One engine is one line away (<code>final = ""</code>), and <code>final</code> is part of the swap: changing it restarts an idle service, as <code>name</code> does. Whisper alone as the live engine works too, with the text on send: it gives no live partial text, so the text appears when you stop the mic.</li>
+<li><strong>Each engine declares whether it gives live partial text</strong> (<code>SttEngine.live_partials</code>). If it does, the live line updates as you talk. If not (whisper), the text appears on send. <strong>A setting forces on-send</strong> even for a live engine. Clients still don't know which engine runs: they see partials or they don't.</li>
+<li><strong>The config file is the only swap trigger.</strong> A picker, a command from the main app, or a service endpoint is a possible later option; nothing is built for it.</li>
+<li><strong>Whisper runs on faster-whisper</strong>, <code>small.en</code> on the CPU (int8); the GPU is later. It's the exception to "every engine through sherpa-onnx" (<a href="#engines">engines</a>).</li>
+<li><strong>The force-on-send setting lives in <code>voice_in</code></strong> (<code>live_text</code>), sent with each session as <code>start.partials</code>. <strong>The file source reads 16 kHz mono WAV only.</strong></li>
 </ol>
 <h3 id="two-passes-live-text-cleaned-piece-by-piece">Two passes: live text cleaned piece by piece</h3>
-<blockquote>
-<p><strong>Built 2026-11-03</strong> (all its recommendations approved). The default.</p>
-</blockquote>
+<p>The default: the Zipformer fills the live line while you talk; at each pause the audio so far becomes a piece that whisper cleans in the background, and its text replaces the rough words. On stop only the last piece is left, and whisper's joined text is sent.</p>
 <table>
 <thead>
 <tr>
@@ -271,45 +270,45 @@
 <tr>
 <td>same as <code>name</code></td>
 <td></td>
-<td>One engine</td>
+<td>One engine (<code>final_engine_name</code> gives <code>""</code>)</td>
 </tr>
 <tr>
 <td><code>whisper</code></td>
 <td><code>zipformer</code></td>
-<td>Run as one engine, with a log line: an engine with no live text can't be the live one</td>
+<td>Run as one engine, with a log line: an engine with no live text can't be the live one (<code>create_app</code>)</td>
 </tr>
 </tbody>
 </table>
 <ul>
-<li><strong>Pieces</strong> (<code>PieceCutter</code>, <code>pieces.py</code>, from each chunk's level, the same <code>rms</code> and <code>speech_rms</code> the silence stop uses): a piece ends after <code>[pieces] pause_seconds</code> (0.7 s) of quiet once it's <code>min_seconds</code> (4 s) long. With no pause by <code>max_seconds</code> (20 s after its first speech, so a piece is always within whisper's 30 s window) it's cut at the quietest chunk of the last <code>cut_search_seconds</code> (3 s). A mic drop and the stop also end a piece. Quiet with no speech never cuts. No overlap at cuts.</li>
-<li><strong>Matching live words to a piece:</strong> at each cut the session notes how many live words there are, so piece <em>k</em> covers live words <code>[start, end)</code>, back to back from word 0. A word the Zipformer gives just after a cut shows twice on the line until the next piece is cleaned, never in the sent text (that's whisper's).</li>
-<li><strong>The <code>voice-clean</code> thread</strong>, one per session, cleans pieces in order, one at a time (<code>new_stream</code>, <code>accept</code>, <code>finish</code>), with the previous piece's text as the prompt (<code>[pieces] prompt_previous</code>, <code>SttStream.set_prompt</code>), and posts <code>cleaned</code>. Pieces queue while the final engine loads or if it falls behind; nothing is dropped. Each piece's audio is freed once it's read.</li>
-<li><strong>On stop:</strong> the live stream finishes as before, <code>refining</code> goes out, the last piece is queued, and the session waits up to <code>[engine] final_timeout_seconds</code> (20 s) from the stop, then sends <code>final</code> with its <code>parts</code>. A silence stop does the same. A session that ended early (<code>complete: false</code>) drops the queue.</li>
-<li><strong>Fallbacks, per piece:</strong> the final engine raises → <code>failed</code>; it gives nothing where there were live words → <code>empty</code>; not done by the timeout → <code>timed_out</code> (its text is thrown away with <code>cancel()</code>; whisper decodes its window in one call, so the call itself finishes in the background, at most one 20 s piece). Each keeps its live words. One exception (added 2026-11-04): a piece with no speech (the last piece after a stop, or a mic-drop piece, with no chunk at or above <code>speech_rms</code>) that the final engine gives nothing for is settled as cleaned with empty text. Its live words are only the live engine catching up on the piece before (Zipformer lags the audio by about a word), so keeping them doubled the last word ("right? Write."). A final engine that doesn't load leaves the service as one engine: <code>clean_pieces: false</code>, <code>/health</code> <code>final_ready: false</code> with the error.</li>
+<li><strong>Pieces</strong> (<code>PieceCutter</code>, <code>pieces.py</code>, from each chunk's level, the same <code>rms</code> and <code>speech_rms</code> the silence stop uses): a piece ends after <code>[pieces] pause_seconds</code> (0.7 s) of quiet once it's <code>min_seconds</code> (4 s) long. With no pause by <code>max_seconds</code> (20 s after its first speech, so a piece is always within whisper's 30 s window) it's cut after the quietest chunk of the last <code>cut_search_seconds</code> (3 s). A mic drop and the stop also end a piece. Quiet with no speech never cuts. No overlap at cuts.</li>
+<li><strong>Matching live words to a piece:</strong> after each chunk the session notes how many live words there are (<code>_piece_counts</code>), so piece <em>k</em> covers live words <code>[start, end)</code>, back to back from word 0 (<code>ListenSession._cut</code> makes the <code>Piece</code>). A word the Zipformer gives just after a cut shows twice on the line until the next piece is cleaned, never in the sent text (that's whisper's).</li>
+<li><strong>The <code>voice-clean</code> thread</strong> (<code>_Cleaner</code>), one per session, cleans pieces in order, one at a time (<code>new_stream</code>, <code>accept</code>, <code>finish</code>), with the previous piece's text as the prompt (<code>[pieces] prompt_previous</code>, <code>SttStream.set_prompt</code>), and posts <code>cleaned</code>. Pieces queue while the final engine loads or if it falls behind; nothing is dropped. The cleaner keeps each piece, with its audio, until the session ends.</li>
+<li><strong>On stop:</strong> the live stream finishes as with one engine, <code>refining</code> goes out, the last piece is queued, and the session waits up to <code>[engine] final_timeout_seconds</code> (20 s) from the stop (<code>ListenSession._finish_pieces</code>, <code>_Cleaner.finish</code>), then sends <code>final</code> with its <code>parts</code>. A silence stop does the same. A session that ended early (<code>complete: false</code>) drops the queue.</li>
+<li><strong>Fallbacks, per piece:</strong> the final engine raises → <code>failed</code>; it gives nothing where there were live words → <code>empty</code>; not done by the timeout → <code>timed_out</code> (its text is thrown away with <code>cancel()</code>; whisper decodes its window in one call, so the call itself finishes in the background, at most one 20 s piece). Each keeps its live words. One exception: a piece with no speech (the last piece after a stop, or a mic-drop piece, with no chunk at or above <code>speech_rms</code>; <code>Piece.speech</code> is false) that the final engine gives nothing for is settled as cleaned with empty text. Its live words are only the live engine catching up on the piece before (the Zipformer lags the audio by about a word), so keeping them would double the last word ("right? Write."). A final engine that doesn't load leaves the service as one engine: <code>clean_pieces: false</code>, <code>/health</code> <code>final_ready: false</code> with the error.</li>
 <li><strong>Force-on-send</strong> (<code>live_text = false</code>): no <code>partial</code> or <code>cleaned</code> go out, but pieces are still cleaned inside, so the wait after stop is still only the last piece.</li>
 <li><strong>The clear button (✕)</strong>, while talking or finishing: the socket closes, the session aborts, the queue is dropped and the running piece's text thrown away.</li>
 </ul>
 <pre><code class="language-mermaid">sequenceDiagram
     participant Mic as MicSource
     participant S as ListenSession (voice-engine thread)
-    participant W as voice-clean thread
+    participant W as _Cleaner (voice-clean thread)
     participant C as voice_in
-    Mic-&gt;&gt;S: chunks
-    S-&gt;&gt;S: live stream.accept, cutter.feed(rms), keep the piece's audio
+    Mic-&gt;&gt;S: chunks (_on_chunk, the chunk queue)
+    S-&gt;&gt;S: _accept: live stream.accept, cutter.feed(rms), keep the piece's audio
     S--&gt;&gt;C: partial (all live words so far)
-    S-&gt;&gt;W: piece 0 (audio, live words 0 to 12)
+    S-&gt;&gt;W: _cut → put(piece 0: audio, live words 0 to 12)
     W--&gt;&gt;C: cleaned (piece 0, words 0 to 12, whisper's text)
-    S-&gt;&gt;W: piece 1 (words 12 to 30)
+    S-&gt;&gt;W: put(piece 1: words 12 to 30)
     C-&gt;&gt;S: stop
     S-&gt;&gt;S: live stream.finish()
     S--&gt;&gt;C: refining (the live final text, 2 pieces left)
-    S-&gt;&gt;W: the last piece (words 30 to 41)
+    S-&gt;&gt;W: _finish_pieces: the last piece (words 30 to 41), then finish(deadline)
     W--&gt;&gt;C: cleaned (piece 1)
     W--&gt;&gt;C: cleaned (piece 2)
     S--&gt;&gt;C: final (the joined text, its parts)
 </code></pre>
-<p><strong>In <code>voice_in</code>:</strong> <code>LiveLine</code> (<code>voice_in/line.py</code>, internal) builds the line from the latest live words and the cleaned spans; the settled start (whisper's text, or a fallback's live words) and the rough tail. It publishes <code>VoiceTranscript(settled_chars=…)</code> on each <code>partial</code> and <code>cleaned</code>, and <code>VoiceState(finishing, "cleaning up…")</code> on <code>refining</code>. The final's parts are cleaned one by one (whisper's kept as they are; fallbacks as all-caps text; a part that carries on a sentence keeps a small first letter, <code>clean_text(capitalize=False)</code>), joined, and the last gets its end mark. The wait for the final is <code>final_timeout_on_send</code> (90 s) with <code>clean_pieces</code>; the service's 20 s comes first. The temp UI shows the settled part in normal text and the rest dimmed; while finishing, the button pulses and ignores clicks.</p>
-<p><strong>Measured</strong> (2026-11-03, <code>scripts/voice_two_pass_check.py</code>: the service in-process with the real models, the test recordings fed at speech speed, config overrides in memory). Pass test: live words on time (within about 100 ms), at most one piece waiting, wait after stop under 2 s.</p>
+<p><strong>In <code>voice_in</code>:</strong> <code>LiveLine</code> (<code>voice_in/line.py</code>, internal) builds the line from the latest live words and the cleaned spans; the settled start (whisper's text, or a fallback's live words) and the rough tail. It publishes <code>VoiceTranscript(settled_chars=…)</code> on each <code>partial</code> and <code>cleaned</code>, and <code>VoiceState(finishing, "cleaning up…")</code> on <code>refining</code>. The final's parts are cleaned one by one (whisper's kept as they are; fallbacks as all-caps text; a part that carries on a sentence keeps a small first letter, <code>clean_text(capitalize=False)</code>), joined, and the last gets its end mark (<code>render</code>). The wait for the final is <code>final_timeout_on_send</code> (90 s) with <code>clean_pieces</code>; the service's 20 s comes first. The temp UI shows the settled part in normal text and the rest dimmed; while finishing, the button pulses and ignores clicks.</p>
+<p><strong>Measured</strong> (measured 2026-11-03, <code>scripts/voice_two_pass_check.py</code>: the service in-process with the real models, the test recordings fed at speech speed, config overrides in memory). Pass test: live words on time (within about 100 ms), at most one piece waiting, wait after stop under 2 s.</p>
 <table>
 <thead>
 <tr>
@@ -361,17 +360,17 @@
 </tr>
 </tbody>
 </table>
-<p>One-piece recordings (6.7 s, 16.7 s) waited 1.17 to 1.48 s on <code>small.en</code>, 0.45 to 0.61 s on <code>base.en</code>. No fallbacks and no doubled words. The differences from whole-recording whisper were "for ever" for "forever" and one comma. The prompt made no difference here, but every cut fell at a sentence end, so its purpose (joins mid-sentence) is for your own check; the defaults stay. <code>base.en</code> is the fallback if the wait or the load is ever too much.</p>
+<p>In the same runs (measured 2026-11-03), one-piece recordings (6.7 s, 16.7 s) waited 1.17 to 1.48 s on <code>small.en</code>, 0.45 to 0.61 s on <code>base.en</code>. No fallbacks and no doubled words. The differences from whole-recording whisper were "for ever" for "forever" and one comma. The prompt made no difference here, but every cut fell at a sentence end, so its purpose (joins mid-sentence) was not tested by these recordings; the defaults stay. <code>base.en</code> is the fallback if the wait or the load is ever too much.</p>
 <h2 id="a-shared-service">A shared service</h2>
 <p>Voice to text is wanted in several apps, so <code>voice_service</code> is shared. Any app connects over the same WebSocket protocol and decides what to do with the text. This app sends the final message to the Talker; another might type it into a box.</p>
 <ul>
 <li><strong>Each app keeps only a thin client.</strong> Everything specific to an app (here: the Talker, the UI events, the permission check) stays in that client, never in the service.</li>
-<li><strong>One listener at a time:</strong> a second <code>start</code> gets <code>busy</code>. Several modules (the mic button, voice notes) share the one service through <code>voice_in</code>: the voice contract <a href="../../api/messaging.html#ivoice"><code>IVoice</code></a> (built 2026-11-05) gives each caller its own session id and destination, and the second press wins (<a href="../../architecture/modules.html#chaining-modules">modules</a>).</li>
-<li><strong>Localhost only</strong> at first, with no access control between apps.</li>
+<li><strong>One listener at a time:</strong> a second <code>start</code> gets <code>busy</code>. Several modules (the mic button, voice notes) share the one service through <code>voice_in</code>: the voice contract <a href="../../api/messaging.html#ivoice"><code>IVoice</code></a> gives each caller its own session id and destination, and the second press wins (<a href="../../architecture/modules.html#chaining-modules">modules</a>).</li>
+<li><strong>Localhost only</strong>, with no access control between apps on this machine.</li>
 </ul>
 <h2 id="the-protocol">The protocol</h2>
-<p>Written down so other apps can use it. It names no models and nothing about the assistant.</p>
-<p><strong><code>/ws/listen</code></strong> (apps):</p>
+<p>Written down so other apps can use it. It names no models and nothing about the assistant. The messages are pydantic models in <code>voice_service/protocol.py</code> (class names in the table); <code>parse_client_message</code>, <code>parse_service_message</code> and <code>dump</code> read and write the frames, and a frame that isn't a valid message raises <code>ProtocolError</code>.</p>
+<p><strong><code>/ws/listen</code></strong> (apps), one JSON object per WebSocket text frame:</p>
 <table>
 <thead>
 <tr>
@@ -383,80 +382,78 @@
 <tbody>
 <tr>
 <td>app → service</td>
-<td><code>{"type": "start", "partials"}</code></td>
-<td>Open the mic and start transcribing. <code>partials: false</code> asks for the text on send only, even from a live engine (optional, default true; added 2026-11-03)</td>
+<td><code>{"type": "start", "partials"}</code> (<code>Start</code>)</td>
+<td>Open the mic and start transcribing. <code>partials: false</code> asks for the text on send only, even from a live engine (optional, default true). A <code>start</code> on a connection that is already listening gets <code>started</code> again</td>
 </tr>
 <tr>
 <td>app → service</td>
-<td><code>{"type": "stop"}</code></td>
+<td><code>{"type": "stop"}</code> (<code>Stop</code>)</td>
 <td>Close the mic; the final text follows. A <code>stop</code> with nothing listening gets an empty <code>final</code></td>
 </tr>
 <tr>
 <td>service → app</td>
-<td><code>{"type": "started", "partials", "clean_pieces"}</code></td>
-<td>The mic is open (added 2026-11-02, so the app knows <code>start</code> worked). <code>partials</code> says whether live text will come this session: false when the engine gives none or the app asked for none (optional, default true; added 2026-11-03). <code>clean_pieces</code>: <a href="#two-passes-live-text-cleaned-piece-by-piece">two passes</a>, so <code>cleaned</code> and <code>refining</code> come and the final is the final engine's (optional, default false; added 2026-11-03)</td>
+<td><code>{"type": "started", "partials", "clean_pieces"}</code> (<code>Started</code>)</td>
+<td>The mic is open, so the app knows <code>start</code> worked. <code>partials</code> says whether live text will come this session: false when the engine gives none or the app asked for none (default true). <code>clean_pieces</code>: <a href="#two-passes-live-text-cleaned-piece-by-piece">two passes</a>, so <code>cleaned</code> (with <code>partials</code>) and <code>refining</code> come and the final is the final engine's (default false)</td>
 </tr>
 <tr>
 <td>service → app</td>
-<td><code>{"type": "partial", "text"}</code></td>
+<td><code>{"type": "partial", "text"}</code> (<code>Partial</code>)</td>
 <td>The text so far; replaces the previous partial</td>
 </tr>
 <tr>
 <td>service → app</td>
-<td><code>{"type": "cleaned", "piece", "start", "end", "text", "fallback"}</code></td>
-<td>Live words <code>[start, end)</code> (split on spaces, from the session's start) are replaced by <code>text</code>. With <code>fallback</code> (<code>failed</code>, <code>empty</code>, <code>timed_out</code>), <code>text</code> is empty and the span keeps its live words. In piece order; only with <code>clean_pieces</code> and <code>partials</code> (added 2026-11-03)</td>
+<td><code>{"type": "cleaned", "piece", "start", "end", "text", "fallback"}</code> (<code>Cleaned</code>)</td>
+<td>Live words <code>[start, end)</code> (split on spaces, from the session's start) are replaced by <code>text</code>. With <code>fallback</code> (<code>failed</code>, <code>empty</code>, <code>timed_out</code>), <code>text</code> is empty and the span keeps its live words. In piece order; only with <code>clean_pieces</code> and <code>partials</code></td>
 </tr>
 <tr>
 <td>service → app</td>
-<td><code>{"type": "refining", "text", "pending"}</code></td>
-<td>After <code>stop</code>, with <code>clean_pieces</code>: the live engine's final text (empty with <code>partials</code> off) and the pieces still being cleaned; <code>final</code> follows (added 2026-11-03)</td>
+<td><code>{"type": "refining", "text", "pending"}</code> (<code>Refining</code>)</td>
+<td>After <code>stop</code>, with <code>clean_pieces</code>: the live engine's final text (empty with <code>partials</code> off) and the pieces still being cleaned; <code>final</code> follows</td>
 </tr>
 <tr>
 <td>service → app</td>
-<td><code>{"type": "mic_dropped", "detail", "wait_seconds"}</code></td>
-<td>The mic went away mid-session. The session stays open with its text, and the service tries to reopen the mic for <code>wait_seconds</code> (added 2026-11-03; never sent with <code>mic_recovery_seconds = 0</code>)</td>
+<td><code>{"type": "mic_dropped", "detail", "wait_seconds"}</code> (<code>MicDropped</code>)</td>
+<td>The mic went away mid-session. The session stays open with its text, and the service tries to reopen the mic for <code>wait_seconds</code> (never sent with <code>mic_recovery_seconds = 0</code>)</td>
 </tr>
 <tr>
 <td>service → app</td>
-<td><code>{"type": "mic_back"}</code></td>
-<td>A mic opened again; listening carries on with the same text (added 2026-11-03)</td>
+<td><code>{"type": "mic_back"}</code> (<code>MicBack</code>)</td>
+<td>A mic opened again; listening carries on with the same text</td>
 </tr>
 <tr>
 <td>service → app</td>
-<td><code>{"type": "final", "text", "latency_ms", "complete", "ended_by"}</code></td>
-<td>The finished text after <code>stop</code>; empty if nothing was heard. <code>complete</code> is false when the session ended early (the mic was lost and didn't come back, or you stopped while it was dropped). <code>ended_by</code> is <code>"stop"</code> (the app sent <code>stop</code>) or <code>"silence"</code> (the service stopped itself after a long silence, see <a href="#the-voice-service-config">config</a>); a silence stop needs no <code>stop</code> from the app. <code>parts</code> (two passes, added 2026-11-03): <code>[{text, cleaned, fallback}]</code>, one per piece in order; <code>text</code> is them joined with spaces. Empty with one engine</td>
+<td><code>{"type": "final", "text", "latency_ms", "complete", "ended_by", "parts"}</code> (<code>Final</code>, <code>FinalPart</code>)</td>
+<td>The finished text after <code>stop</code>; empty if nothing was heard. <code>latency_ms</code> is the time from the stop to the final. <code>complete</code> is false when the session ended early (the mic was lost and didn't come back, or you stopped while it was dropped). <code>ended_by</code> is <code>"stop"</code> (the app sent <code>stop</code>) or <code>"silence"</code> (the service stopped itself after a long silence, see <a href="#the-voice-service-config">config</a>); a silence stop needs no <code>stop</code> from the app. <code>parts</code> (two passes): <code>[{text, cleaned, fallback}]</code>, one per piece in order; <code>text</code> is them joined with spaces. Empty with one engine</td>
 </tr>
 <tr>
 <td>service → app</td>
-<td><code>{"type": "error", "reason", "detail"}</code></td>
-<td><code>reason</code> is a fixed code (below); <code>detail</code> is a sentence for the log</td>
+<td><code>{"type": "error", "reason", "detail"}</code> (<code>Error</code>)</td>
+<td><code>reason</code> is a fixed code (below, <code>ErrorCode</code>); <code>detail</code> is a sentence for the log</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Error codes:</strong> <code>busy</code> (another app is listening), <code>mic_unavailable</code> (no mic, or it couldn't be opened), <code>mic_lost</code> (the mic went away mid-session and didn't come back within <code>mic_recovery_seconds</code>), <code>engine_failed</code> (the model didn't load), <code>bad_message</code> (unknown or malformed message). After any error except <code>bad_message</code> the session is over and the service is idle again.</p>
-<p><strong><code>/ws/audio</code></strong> (remote recorders, later): <code>start</code> (format <code>pcm16</code>, rate <code>16000</code>, mono), binary audio frames, <code>stop</code>; the replies are the same as above.</p>
+<p><strong>Error codes:</strong> <code>busy</code> (another app is listening), <code>mic_unavailable</code> (no mic, or it couldn't be opened), <code>mic_lost</code> (the mic went away mid-session and didn't come back within <code>mic_recovery_seconds</code>), <code>engine_failed</code> (the model didn't load, or the engine crashed), <code>bad_message</code> (unknown or malformed message). After any error except <code>bad_message</code> the session is over and the service is idle again.</p>
+<p><strong><code>/ws/audio</code></strong> (remote recorders, later, not built): <code>start</code> (format <code>pcm16</code>, rate <code>16000</code>, mono), binary audio frames, <code>stop</code>; the replies are the same as above.</p>
 <h2 id="the-app-side">The app side</h2>
 <ul>
-<li><strong>Contracts</strong> (built, Messaging group; fields in <a href="#the-voice_in-module">the voice_in module</a>): commands <code>StartListening</code> and <code>StopListening</code>, handled by <code>voice_in</code>; events <code>VoiceState</code> (<code>idle</code>, <code>starting</code>, <code>listening</code>, <code>dropped</code>, <code>failed</code> with a reason) for the button, and <code>VoiceTranscript</code> (the live text). Any UI can send the commands: the temp UI today, the real <a href="../../architecture/decisions.html#open-decisions">UI handler</a> or the Quest later.</li>
-<li><strong>The Event Bus is the stream</strong> (decided 2026-11-02): no <code>Streamable</code> class. <code>VoiceTranscript</code> is the public output; any module that wants voice text calls <code>ctx.subscribe(VoiceTranscript, ...)</code>. <code>InputReceived</code> is only the Talker's way in.</li>
-<li><strong><code>send_as_input: bool = True</code></strong> on <code>StartListening</code> (decided 2026-11-02): with <code>False</code> (dictating into a text box, say), the text goes only to <code>VoiceTranscript</code> subscribers, never to the Talker.</li>
+<li><strong>Contracts</strong> (Messaging group; fields in <a href="#the-voice_in-module">the voice_in module</a>): commands <code>StartListening</code> and <code>StopListening</code>, handled by <code>voice_in</code>; the contract <code>IVoice</code> (<code>listen</code>, <code>finish</code>) for a module that wants its own session; events <code>VoiceState</code> (<code>idle</code>, <code>starting</code>, <code>listening</code>, <code>dropped</code>, <code>finishing</code>, <code>failed</code> with a reason) for the button, and <code>VoiceTranscript</code> (the live text). Any UI can send the commands: the temp UI today, the real <a href="../../architecture/decisions.html#open-decisions">UI handler</a> or the Quest later.</li>
+<li><strong>The Event Bus is the stream:</strong> no <code>Streamable</code> class. <code>VoiceTranscript</code> is the public output; any module that wants voice text calls <code>ctx.subscribe(VoiceTranscript, ...)</code>. <code>InputReceived</code> is only the Talker's way in.</li>
+<li><strong><code>send_as_input: bool = True</code></strong> on <code>StartListening</code>: with <code>False</code> (dictating into a text box, say), the text goes only to <code>VoiceTranscript</code> subscribers, never to the Talker. <code>IVoice.listen</code> says the same with its <code>destination</code> (<code>VoiceDestination.TALKER</code> or <code>CALLER</code>, the default).</li>
 <li><strong>Where you see the text:</strong> while you speak, a grey line above the input box in the temp UI shows the partials. When the mic turns off, the final text appears in the chat as your own message, exactly like typed text. If nothing was heard, nothing is sent.</li>
-<li><strong>Config:</strong> <code>[modules.voice_in]</code> (<code>host</code>, <code>port</code>, <code>start_timeout</code>, <code>service_config</code>, <code>reply_timeout</code>, <code>live_text</code>, <code>final_timeout_on_send</code>), on (in <code>[modules] enabled</code> since step 4); the service has its own config file for the engine and model path, read with the shared <a href="../../api/app_kit.html#load_layered"><code>app_kit.load_layered</code></a> (<a href="#the-voice-service-config">details</a>).</li>
-<li><strong>Dependencies</strong> (FastAPI, Uvicorn, sherpa-onnx, faster-whisper, sounddevice) are listed in voice_in's <code>module.toml</code> (<code>packages</code>; until 2026-11-13 the optional <code>voice</code> extra), so the app installs without them. Model files download once.</li>
+<li><strong>Config:</strong> voice_in's <code>module.toml</code> (<code>host</code>, <code>port</code>, <code>start_timeout</code>, <code>service_config</code>, <code>reply_timeout</code>, <code>live_text</code>, <code>final_timeout_on_send</code>, <code>cleanup</code>, <code>terms</code>), overridden by <code>config/voice_in.toml</code>; the module is in <code>enabled</code> in <code>config/modules.toml</code>. The service has its own config file for the engine and model path, read with the shared <a href="../../api/app_kit.html#load_layered"><code>app_kit.load_layered</code></a> (<a href="#the-voice-service-config">details</a>).</li>
+<li><strong>Dependencies</strong> (FastAPI, Uvicorn, sherpa-onnx, faster-whisper, sounddevice, websockets) are listed in voice_in's <code>module.toml</code> (<code>packages</code>), so the app installs without them; <code>scripts/install_module_packages.py</code> installs them. Model files download once.</li>
 </ul>
 <h2 id="the-mic-permission">The mic permission</h2>
-<p>The <strong>voice handler</strong> asks, once, when you click the mic and before it sends <code>start</code>. The service never asks; it only needs Windows' mic access (<em>Settings → Privacy → Microphone → Let desktop apps access your microphone</em>).</p>
+<p>The <strong>voice handler</strong> asks when you click the mic, before it sends <code>start</code>. The service never asks; it only needs Windows' mic access (<em>Settings → Privacy → Microphone → Let desktop apps access your microphone</em>).</p>
 <ul>
-<li>From day one, <code>voice_in</code> declares <code>microphone</code> as an optional permission in its manifest and asks <code>ctx.permissions</code> at that point (revised 2026-11-02).</li>
-<li>Until the <a href="../../architecture/permissions.html">permissions handler</a> is built, the <code>ctx.permissions</code> stand-in applies its decided rule: allow and log a warning. Your click is the consent, each start is logged, and nothing listens in the background. When the handler arrives, <code>voice_in</code> doesn't change.</li>
+<li><code>voice_in</code> declares <code>microphone</code> as an optional permission in its manifest and asks <code>ctx.permissions.request("microphone", reason="You clicked the mic")</code> on each start.</li>
+<li>The core's permissions port doesn't check single names yet: it allows the request and logs a warning the first time (later ones at debug). Your click is the consent, each start is logged, and nothing listens in the background. When single names are checked, <code>voice_in</code> doesn't change; a denial already ends the start with <code>not_allowed</code>.</li>
 <li>Other apps do their own check in their own clients. On the Quest, the headset's mic permission applies too.</li>
 </ul>
 <h2 id="code-design-phase-1">Code design (phase 1)</h2>
-<blockquote>
-<p>Added and approved 2026-11-02. Everything here fits the decisions above; the few small additions, and what you decided on each, are under <a href="#for-you-to-check">For you to check</a>.</p>
-</blockquote>
+<p>The code as it is: the service's threads, files, classes, config and errors, then the <code>voice_in</code> module.</p>
 <h3 id="the-voice-service-threads-and-audio-flow">The voice service: threads and audio flow</h3>
-<p><strong>One asyncio loop for the network, two plain threads for audio and the engine.</strong> The engine's decoding is CPU work that releases the GIL, so it gets its own thread instead of blocking the loop; the mic callback must never block, so it only copies and queues.</p>
+<p><strong>One asyncio loop for the network, plain threads for audio and the engines.</strong> The engine's decoding is CPU work that releases the GIL, so it gets its own thread instead of blocking the loop; the mic callback must never block, so it only copies and queues.</p>
 <table>
 <thead>
 <tr>
@@ -468,28 +465,33 @@
 <tbody>
 <tr>
 <td><strong>Main</strong></td>
-<td>Uvicorn's asyncio loop: <code>/health</code>, <code>/quit</code>, <code>/ws/listen</code>, the one-listener slot</td>
-<td>Never decodes or touches the mic directly</td>
+<td>Uvicorn's asyncio loop: <code>/health</code>, <code>/quit</code>, <code>/ws/listen</code>, the one-listener slot (<code>_Slot</code>), each connection's forwarder task (<code>forward</code>: outbox → WebSocket), the config watch (<code>watch_engine</code>)</td>
+<td>Never decodes or touches the mic directly. It calls <code>ListenSession.start</code>, <code>stop</code> and <code>abort</code> through <code>asyncio.to_thread</code>, so they run on the loop's worker threads</td>
 </tr>
 <tr>
 <td><strong>Mic callback</strong> (PortAudio's own thread)</td>
-<td><code>MicSource</code>'s sounddevice callback, every 32 ms</td>
+<td><code>MicSource</code>'s sounddevice callback, every 32 ms; it calls <code>ListenSession._on_chunk</code></td>
 <td>Copies the chunk's bytes and <code>put_nowait</code>s them on the session's chunk queue. Nothing else: no locks, no logging, no engine calls</td>
 </tr>
 <tr>
 <td><strong>Engine</strong> (one per session, <code>voice-engine</code>)</td>
-<td><code>ListenSession._run</code>: takes chunks, <code>accept</code>s them, reads <code>partial()</code></td>
-<td>Hands results to the loop with <code>loop.call_soon_threadsafe</code>, never awaits anything</td>
+<td><code>ListenSession._run</code>: waits for the model, then <code>_listen</code> takes chunks, <code>_accept</code>s them, reads <code>partial()</code>, cuts pieces, and reopens a lost mic (<code>_recover</code>)</td>
+<td>Hands results to the loop with <code>loop.call_soon_threadsafe</code> (<code>_post</code>), never awaits anything</td>
 </tr>
 <tr>
 <td><strong>Model load</strong> (once, at service start)</td>
-<td><code>SttEngine.load</code> on a daemon thread, <code>voice-model-load</code> (built so instead of <code>asyncio.to_thread</code>, so a shutdown never waits on a load); a second one for the final engine</td>
-<td>Sets the <code>ready</code> event, or records the load error</td>
+<td><code>EngineLoader.load</code> → <code>SttEngine.load</code> on a daemon thread, <code>voice-model-load</code> (a plain thread, so a shutdown never waits on a load); a second one for the final engine, <code>voice-final-load</code></td>
+<td>Sets the loader's <code>done</code> event, or records the load error; <code>ready</code> and <code>error</code> are what <code>/health</code> reports</td>
 </tr>
 <tr>
-<td><strong>Clean</strong> (one per session with two passes, <code>voice-clean</code>, added 2026-11-03)</td>
-<td>Takes pieces from its queue in order and runs the final engine on each</td>
+<td><strong>Clean</strong> (one per session with two passes, <code>voice-clean</code>)</td>
+<td><code>_Cleaner._run</code>: takes pieces from its queue in order and runs the final engine on each</td>
 <td>Posts <code>cleaned</code> through the loop like the engine thread; a dropped session drops its queue (<a href="#two-passes-live-text-cleaned-piece-by-piece">two passes</a>)</td>
+</tr>
+<tr>
+<td><strong>Chunk feeder</strong> (<code>chunk-feeder</code>, only with <code>FileSource</code> or <code>FakeSource</code>)</td>
+<td><code>_ChunkFeeder._feed</code>: feeds a list of chunks in place of the mic callback</td>
+<td>The same rule as the mic callback</td>
 </tr>
 </tbody>
 </table>
@@ -497,131 +499,397 @@
     Mic([&quot;Mic&quot;])
     CB[&quot;&lt;b&gt;MicSource callback&lt;/b&gt;&lt;br/&gt;PortAudio thread&lt;br/&gt;copy bytes&quot;]
     Q[(&quot;&lt;b&gt;chunk queue&lt;/b&gt;&lt;br/&gt;queue.Queue&lt;br/&gt;≤ 10 s of audio&quot;)]
-    W[&quot;&lt;b&gt;engine thread&lt;/b&gt;&lt;br/&gt;accept · partial · finish&quot;]
+    W[&quot;&lt;b&gt;voice-engine thread&lt;/b&gt;&lt;br/&gt;ListenSession._run&lt;br/&gt;accept · partial · finish&quot;]
+    PC[&quot;&lt;b&gt;PieceCutter&lt;/b&gt;&lt;br/&gt;feed(rms)&quot;]
+    CL[&quot;&lt;b&gt;voice-clean thread&lt;/b&gt;&lt;br/&gt;_Cleaner: final engine&lt;br/&gt;per piece&quot;]
     Out[(&quot;&lt;b&gt;outbox&lt;/b&gt;&lt;br/&gt;asyncio.Queue&quot;)]
-    WS[&quot;&lt;b&gt;/ws/listen&lt;/b&gt;&lt;br/&gt;asyncio loop&quot;]
+    WS[&quot;&lt;b&gt;/ws/listen&lt;/b&gt;&lt;br/&gt;asyncio loop&lt;br/&gt;forward task&quot;]
     App([&quot;App: voice_in&quot;])
-    Mic --&gt; CB -- &quot;put_nowait&quot; --&gt; Q --&gt; W
-    W -- &quot;call_soon_threadsafe&quot; --&gt; Out --&gt; WS -- &quot;partial · final&quot; --&gt; App
+    Mic --&gt; CB -- &quot;_on_chunk: put_nowait&quot; --&gt; Q --&gt; W
+    W -- &quot;two passes: each chunk's level&quot; --&gt; PC
+    W -- &quot;a cut: put(Piece)&quot; --&gt; CL
+    W -- &quot;_post (call_soon_threadsafe):&lt;br/&gt;partial · refining · mic_dropped ·&lt;br/&gt;mic_back · final · error · DONE&quot; --&gt; Out
+    CL -- &quot;_post: cleaned&quot; --&gt; Out
+    Out --&gt; WS -- &quot;JSON frames&quot; --&gt; App
     App -- &quot;start · stop&quot; --&gt; WS
+    WS -- &quot;to_thread: start · stop · abort&quot; --&gt; W
 </code></pre>
 <ul>
-<li><strong>The chunk queue</strong> is a bounded <code>queue.Queue</code> holding <code>audio.queue_seconds</code> of audio (10 s, about 312 chunks). If the engine falls that far behind, new chunks are dropped and counted, and the final's log line says how many milliseconds were lost. It should never happen with Zipformer; it's a guard, not a feature.</li>
+<li><strong>The chunk queue</strong> is a bounded <code>queue.Queue</code> holding <code>audio.queue_seconds</code> of audio (10 s, 312 chunks). If the engine falls that far behind, new chunks are dropped and counted, and the final's log line says how many milliseconds were lost. It should never happen with the Zipformer; it's a guard, not a feature.</li>
 <li><strong>Partials</strong> are sent only when the text changed, and at most every <code>engine.partial_interval_ms</code> (100 ms), and only if the engine has <code>live_partials</code> and the app didn't send <code>start</code> with <code>partials: false</code>. The final is always sent.</li>
-<li><strong>Silence stop:</strong> the engine thread notes when the recognized text last changed (the clock starts at <code>started</code>). If it hasn't changed for <code>audio.silence_stop_seconds</code> (120 s), no speech was detected in that stretch, so the session stops itself exactly like a <code>stop</code> and the final carries <code>ended_by: "silence"</code>. While you keep talking the text keeps changing, so the session stays on with no time limit. Using the engine's own text means no separate voice-activity detector, and background noise that isn't words doesn't keep the mic on. <strong>With an engine that gives no live text</strong> (whisper, added 2026-11-03), a chunk counts as speech when its level (RMS, int16 scale) is at least <code>audio.speech_rms</code> (300). A live engine with <code>partials: false</code> still reads its partials inside the session, so it keeps the text rule.</li>
-<li><strong>Stop:</strong> the loop gets <code>stop</code>, records the time, and calls <code>source.stop()</code> (sounddevice waits for its last callback). It puts an end marker on the queue; the engine thread drains what's left, calls <code>finish()</code> (which pads the tail and flushes the model), and posts the <code>final</code>. <code>latency_ms</code> is the time from <code>stop</code> received to final ready, which is the "final under 500 ms" target.</li>
+<li><strong>Silence stop:</strong> the engine thread notes when the recognized text last changed (the clock starts when the session starts, and again after a mic drop). If it hasn't changed for <code>audio.silence_stop_seconds</code> (120 s), no speech was detected in that stretch, so the session stops itself exactly like a <code>stop</code> and the final carries <code>ended_by: "silence"</code>. While you keep talking the text keeps changing, so the session stays on with no time limit. Using the engine's own text means no separate voice-activity detector, and background noise that isn't words doesn't keep the mic on. <strong>With an engine that gives no live text</strong> (whisper), a chunk counts as speech when its level (<code>rms</code>, int16 scale) is at least <code>audio.speech_rms</code> (300). A live engine with <code>partials: false</code> still reads its partials inside the session, so it keeps the text rule.</li>
+<li><strong>Stop:</strong> the loop gets <code>stop</code> and calls <code>ListenSession.stop</code> (in a worker thread), which records the time, closes the source (sounddevice waits for its last callback) and sets the <code>_stopping</code> event. The engine thread sees the event, drains what's left in the queue, calls <code>finish()</code> (which pads the tail and flushes the model), and posts the <code>final</code>. <code>latency_ms</code> is the time from the stop to the final ready.</li>
+<li><strong>The outbox:</strong> everything the session sends goes through <code>ListenSession.outbox</code>, and the connection's <code>forward</code> task sends each item as a frame. The last item is <code>DONE</code>. The slot is freed just before a <code>final</code> or an <code>error</code> is sent, so the client can start again as soon as it hears the session is over.</li>
+<li><strong>A lost mic</strong> is handled on the engine thread: the source's <code>on_lost</code> (or the stall check: no chunk at all for <code>audio.stall_seconds</code>) sets <code>_lost</code>; the thread takes what was already queued, posts the last partial and <code>mic_dropped</code>, and tries a fresh source from the factory once a second (<code>retry_seconds</code>) for <code>audio.mic_recovery_seconds</code>. <code>MicSource</code> reloads PortAudio's device list on the next open after a loss (<code>stale_devices</code>), so a replugged or other mic can open.</li>
 <li><strong>The model loads once</strong>, in the background when the service starts; streams are per session. A <code>start</code> that comes while it's still loading opens the mic at once and buffers in the chunk queue, so nothing you say is lost; the engine catches up when the model is ready.</li>
-<li><strong>Later, <code>/ws/audio</code></strong> plugs in as a second <code>AudioSource</code> (<code>RemoteSource</code>) that fills the same queue from WebSocket frames. <code>ListenSession</code> doesn't change.</li>
+<li><strong>Later, <code>/ws/audio</code></strong> plugs in as a second <code>AudioSource</code> (<code>RemoteSource</code>, not built) that fills the same queue from WebSocket frames. <code>ListenSession</code> doesn't change.</li>
 </ul>
 <h3 id="the-voice-service-files-and-classes">The voice service: files and classes</h3>
 <pre><code>src/assistant/modules/voice_in/app/voice_service/   # never imports assistant
-├── __init__.py
+├── __init__.py             # empty, so clients can import voice_service.protocol without the server's packages
 ├── __main__.py             # CLI: `python -m voice_service [--config F] [--host H] [--port P]`
 │                           #      `python -m voice_service download &lt;zipformer|whisper&gt; [--model small.en]`
 │                           #      `python -m voice_service transcribe &lt;file.wav&gt; [--engine E] [--model M]`
 │                           #      `python -m voice_service check [--seconds S] [--no-model]`
-├── check.py                # run_check: extra, mic privacy, devices, model, a real-mic level check (step 6)
-├── config.py               # ServiceConfig from app_kit.load_layered(path, local), plus overrides
+├── voice_service.toml      # the defaults ([server], [audio], [engine], [pieces], [logging])
+├── check.py                # run_check: packages, mic privacy, devices, model, a real-mic level check
+├── config.py               # ServiceConfig and its sections; load_service_config (app_kit.load_layered), models_dir
 ├── protocol.py             # message models (pydantic) and the error codes
-├── server.py               # create_app(config, engine, source_factory, config_path) → FastAPI; the engine watch
-├── session.py              # ListenSession: one mic session, its queue and engine thread; Piece, the voice-clean thread
+├── server.py               # create_app(config, engine, source_factory, final_engine, config_path) → FastAPI; LocalOnly; the engine watch
+├── session.py              # ListenSession: one mic session, its queue and engine thread; EngineLoader; Piece; _Cleaner (the voice-clean thread)
 ├── pieces.py               # PieceCutter: where two-pass pieces end (pure)
 ├── audio.py                # AudioSource, MicSource (sounddevice), FileSource (a WAV), FakeSource (tests)
 ├── transcribe.py           # transcribe(engine, source), transcribe_file(path, engine_name, config): no server
-├── download.py             # fetch model files once into models_dir
+├── download.py             # download_model: fetch model files once into models_dir
 └── engines/
-    ├── __init__.py         # SttEngine (live_partials), SttStream, load_engine(name, config)
+    ├── __init__.py         # SttEngine (live_partials), SttStream, EngineError, load_engine(name, config)
     ├── zipformer.py        # ZipformerEngine (sherpa-onnx OnlineRecognizer), live text
     ├── whisper.py          # WhisperEngine (faster-whisper), text on send
     └── fake.py             # FakeEngine (tests): reveals a set text word by word
 </code></pre>
 <pre><code class="language-mermaid">classDiagram
     direction LR
-    class Server {
-        &lt;&lt;new, server.py&gt;&gt;
-        +create_app(config, engine, source_factory) FastAPI
+    class create_app {
+        &lt;&lt;function&gt;&gt;
+        in server.py
+        +create_app(config, engine, source_factory, final_engine, config_path, watch_seconds) FastAPI
         GET /health · POST /quit · WS /ws/listen
-        slot: the one ListenSession, or none
+        watch_engine: the config watch
+        app.state.on_quit, loader, final_loader
+    }
+    class Slot {
+        in server.py
+        session: the one ListenSession, or None
+    }
+    class LocalOnly {
+        &lt;&lt;ASGI guard&gt;&gt;
+        in server.py
+        refuses other hosts and origins
+    }
+    class EngineLoader {
+        in session.py
+        engine: SttEngine
+        done: Event
+        error: str or None
+        +ready bool
+        +load()
     }
     class ListenSession {
-        &lt;&lt;new, session.py&gt;&gt;
-        +start() opens the source, starts the engine thread
-        +stop() Final
-        +abort() drop everything, no final
+        in session.py
         outbox: asyncio.Queue
-        live engine + optional final engine
-        voice-clean thread: pieces in order
+        partials, clean_pieces
+        +stopping bool
+        +start() opens the source, starts voice-engine
+        +stop() closes the mic, final follows on outbox
+        +abort() drop everything, no final
+        +join(timeout)
+        -_on_chunk(pcm) / _on_lost(reason)
+        -_run() / _listen(stream) / _accept(stream, pcm)
+        -_cut(length, speech) / _finish_pieces(text)
+        -_recover() bool
+        -_post(item)
+    }
+    class Cleaner {
+        &lt;&lt;voice clean thread&gt;&gt;
+        in session.py
+        +start()
+        +put(piece)
+        +given int
+        +pending int
+        +finish(deadline) list~FinalPart~
+        +cancel()
+        -_run() / _clean(piece) FinalPart
+    }
+    class Piece {
+        &lt;&lt;dataclass&gt;&gt;
+        in session.py
+        index, audio, start, end
+        words, speech
+        +seconds float
     }
     class PieceCutter {
-        &lt;&lt;pieces.py&gt;&gt;
-        +feed(level) cut or None
+        in pieces.py
+        +from_config(pieces, chunk_ms, speech_rms)
+        +feed(level) cut length or None
         +reset()
+        +speech bool
     }
     class AudioSource {
-        &lt;&lt;new, abstract&gt;&gt;
-        +start(on_chunk)
+        &lt;&lt;abstract&gt;&gt;
+        in audio.py
+        +start(on_chunk, on_lost)
         +stop()
     }
     class MicSource {
         sounddevice RawInputStream
         int16 · 16 kHz · mono · 512 frames
-        on device lost → on_lost (the session waits for a new mic)
+        stale_devices: reload PortAudio's list
+        finished callback → on_lost
     }
-    class FakeSource {
-        chunks from a WAV or a list
+    class ChunkFeeder {
+        chunks on the chunk-feeder thread
+        interval, lose_after
     }
     class FileSource {
         16 kHz mono WAV in chunks
         realtime pacing optional
+        seconds
+    }
+    class FakeSource {
+        chunks from a list
+        fail_on_open
+        +from_wav(path, chunk_ms, realtime)
     }
     class SttEngine {
-        &lt;&lt;new, abstract&gt;&gt;
+        &lt;&lt;abstract&gt;&gt;
+        in engines/__init__.py
         +name str
         +live_partials bool
+        +load()
         +new_stream() SttStream
     }
     class SttStream {
-        &lt;&lt;new, abstract&gt;&gt;
+        &lt;&lt;abstract&gt;&gt;
+        in engines/__init__.py
         +accept(pcm bytes)
         +partial() str
         +finish() str
         +set_prompt(text) optional
         +cancel() optional
     }
-    class ZipformerEngine
+    class ZipformerEngine {
+        in engines/zipformer.py
+        +model_files() dict
+        stream: _ZipformerStream
+    }
     class WhisperEngine {
+        in engines/whisper.py
         live_partials False
+        stream: _WhisperStream
         buffers, decodes at finish
     }
-    class FakeEngine
-    class Transcribe {
-        &lt;&lt;transcribe.py&gt;&gt;
-        +transcribe(engine, source) str
-        +transcribe_file(path, engine_name, config) str
+    class FakeEngine {
+        in engines/fake.py
+        chunks_per_word, fail_on_load
+        fail_on_accept, load_gate
+        stream: _FakeStream
     }
-    Server --&gt; ListenSession : one at a time
-    ListenSession --&gt; AudioSource
-    ListenSession --&gt; SttStream : engine thread · voice-clean thread
+    class transcribe {
+        &lt;&lt;functions&gt;&gt;
+        in transcribe.py
+        +transcribe(engine, source, load, timings) str
+        +transcribe_file(path, engine_name, config, timings) str
+    }
+    create_app --&gt; Slot : one session at a time
+    create_app --&gt; LocalOnly : middleware
+    create_app --&gt; EngineLoader : live and final
+    create_app --&gt; ListenSession : one per start
+    ListenSession --&gt; EngineLoader
+    ListenSession --&gt; AudioSource : from source_factory
+    ListenSession --&gt; SttStream : live stream, voice-engine thread
     ListenSession --&gt; PieceCutter
-    Transcribe --&gt; FileSource
-    Transcribe --&gt; SttEngine : no server
+    ListenSession --&gt; Cleaner : two passes
+    Cleaner --&gt; Piece : queue
+    Cleaner --&gt; SttStream : one per piece, voice-clean thread
+    EngineLoader --&gt; SttEngine
+    transcribe --&gt; FileSource
+    transcribe --&gt; SttEngine : no server
     AudioSource &lt;|-- MicSource
-    AudioSource &lt;|-- FakeSource
-    AudioSource &lt;|-- FileSource
+    AudioSource &lt;|-- ChunkFeeder
+    ChunkFeeder &lt;|-- FileSource
+    ChunkFeeder &lt;|-- FakeSource
     SttEngine &lt;|-- ZipformerEngine
     SttEngine &lt;|-- WhisperEngine
     SttEngine &lt;|-- FakeEngine
     SttEngine ..&gt; SttStream : new_stream()
 </code></pre>
+<p>In the diagram, <code>Slot</code> is the code's <code>_Slot</code> and <code>Cleaner</code> is the code's <code>_Cleaner</code> and <code>ChunkFeeder</code> is the code's <code>_ChunkFeeder</code>: the leading underscore is left out of a class's name there.</p>
+<p><strong>Every class and function of the service, by file:</strong></p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Name</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>server.py</code></td>
+<td><code>create_app</code></td>
+<td>Builds the FastAPI app: the three routes, the slot, the loaders, the config watch (<code>watch_engine</code>), the lifespan that starts the model loads and aborts a session at shutdown</td>
+</tr>
+<tr>
+<td></td>
+<td><code>_Slot</code></td>
+<td>Holds the one <code>ListenSession</code>, or <code>None</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>LocalOnly</code></td>
+<td>ASGI middleware: 403 (a WebSocket: close 1008) for a request addressed to another host or opened by another origin</td>
+</tr>
+<tr>
+<td></td>
+<td><code>APP_NAME</code></td>
+<td><code>"voice_service"</code>, what <code>/health</code> answers as <code>app</code></td>
+</tr>
+<tr>
+<td><code>session.py</code></td>
+<td><code>ListenSession</code></td>
+<td>One mic session: the source, the chunk queue, the <code>voice-engine</code> thread, the outbox; with two passes the cutter and the cleaner</td>
+</tr>
+<tr>
+<td></td>
+<td><code>EngineLoader</code></td>
+<td>Loads one engine's model once, in the background; <code>ready</code>, <code>error</code>, <code>done</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>Piece</code></td>
+<td>A cut piece: its audio, the span of live words it covers, whether it had speech</td>
+</tr>
+<tr>
+<td></td>
+<td><code>_Cleaner</code></td>
+<td>The <code>voice-clean</code> thread: the final engine on each piece, in order; keeps each result as a <code>FinalPart</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>rms</code></td>
+<td>The level of a PCM16 chunk (0 to 32768)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>DONE</code></td>
+<td>The outbox's last item</td>
+</tr>
+<tr>
+<td><code>pieces.py</code></td>
+<td><code>PieceCutter</code></td>
+<td>Where a piece ends, from each chunk's level; pure</td>
+</tr>
+<tr>
+<td><code>audio.py</code></td>
+<td><code>AudioSource</code></td>
+<td>The source interface: <code>start(on_chunk, on_lost)</code>, <code>stop()</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>MicSource</code></td>
+<td>The mic, a sounddevice <code>RawInputStream</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>_ChunkFeeder</code></td>
+<td>Base of the two below: feeds a list of chunks on its own thread</td>
+</tr>
+<tr>
+<td></td>
+<td><code>FileSource</code></td>
+<td>A 16 kHz mono 16-bit WAV in chunks; any other format raises <code>ValueError</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>FakeSource</code></td>
+<td>Chunks from a list, for tests; <code>fail_on_open</code>, <code>lose_after</code>, <code>from_wav</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>MicUnavailable</code></td>
+<td>Raised by a source that can't open</td>
+</tr>
+<tr>
+<td></td>
+<td><code>SAMPLE_RATE</code></td>
+<td>16000</td>
+</tr>
+<tr>
+<td><code>engines/__init__.py</code></td>
+<td><code>SttEngine</code>, <code>SttStream</code></td>
+<td>The engine interface: the model, and one stream per session</td>
+</tr>
+<tr>
+<td></td>
+<td><code>EngineError</code></td>
+<td>The engine can't be used: unknown name, model or library missing</td>
+</tr>
+<tr>
+<td></td>
+<td><code>load_engine</code></td>
+<td>The engine called <code>name</code>, configured but not loaded; the one place that knows the engine names</td>
+</tr>
+<tr>
+<td><code>engines/zipformer.py</code></td>
+<td><code>ZipformerEngine</code>, <code>_ZipformerStream</code></td>
+<td>sherpa-onnx's <code>OnlineRecognizer</code>; <code>finish</code> feeds 0.66 s of silence so the model emits its last words</td>
+</tr>
+<tr>
+<td><code>engines/whisper.py</code></td>
+<td><code>WhisperEngine</code>, <code>_WhisperStream</code></td>
+<td>faster-whisper; the stream buffers the audio and decodes it all in <code>finish</code> (English, the built-in VAD filter, the prompt as <code>initial_prompt</code>)</td>
+</tr>
+<tr>
+<td><code>engines/fake.py</code></td>
+<td><code>FakeEngine</code>, <code>_FakeStream</code></td>
+<td>One more word of a set text every <code>chunks_per_word</code> chunks</td>
+</tr>
+<tr>
+<td><code>protocol.py</code></td>
+<td><code>Start</code>, <code>Stop</code>, <code>Started</code>, <code>Partial</code>, <code>Cleaned</code>, <code>Refining</code>, <code>MicDropped</code>, <code>MicBack</code>, <code>Final</code>, <code>FinalPart</code>, <code>Error</code></td>
+<td>The messages (<a href="#the-protocol">the protocol</a>)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>ErrorCode</code>, <code>ProtocolError</code>, <code>Fallback</code></td>
+<td>The error codes; a bad frame; the fallback values</td>
+</tr>
+<tr>
+<td></td>
+<td><code>parse_client_message</code>, <code>parse_service_message</code>, <code>dump</code></td>
+<td>Reading and writing frames</td>
+</tr>
+<tr>
+<td><code>config.py</code></td>
+<td><code>ServiceConfig</code>, <code>ServerConfig</code>, <code>AudioConfig</code>, <code>EngineConfig</code>, <code>ZipformerConfig</code>, <code>WhisperConfig</code>, <code>FakeConfig</code>, <code>PiecesConfig</code>, <code>LoggingConfig</code></td>
+<td>The config's sections (unknown keys are refused)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>load_service_config</code>, <code>final_engine_name</code>, <code>models_dir</code>, <code>whisper_folder</code>, <code>DEFAULT_CONFIG</code></td>
+<td>Loading it, and where the models are</td>
+</tr>
+<tr>
+<td><code>transcribe.py</code></td>
+<td><code>transcribe</code>, <code>transcribe_file</code></td>
+<td>A file straight through an engine, no server</td>
+</tr>
+<tr>
+<td><code>download.py</code></td>
+<td><code>download_model</code>, <code>extract</code></td>
+<td>Fetching a model once</td>
+</tr>
+<tr>
+<td><code>check.py</code></td>
+<td><code>run_check</code>, <code>mic_privacy</code>, <code>record</code>, <code>level</code></td>
+<td>The <code>check</code> command</td>
+</tr>
+<tr>
+<td><code>__main__.py</code></td>
+<td><code>main</code></td>
+<td>The command line; for the server it loads the engines, builds the app with a <code>MicSource</code> factory and runs Uvicorn</td>
+</tr>
+</tbody>
+</table>
 <ul>
-<li><strong>The engine interface's four calls</strong> are split across two objects: <code>SttEngine.new_stream()</code> (the model, loaded once) gives an <code>SttStream</code> with <code>accept(pcm)</code>, <code>partial()</code>, and <code>finish()</code> (one per session). Engines take PCM16 bytes; converting to floats is each engine's job.</li>
+<li><strong>The engine interface's calls</strong> are split across two objects: <code>SttEngine.new_stream()</code> (the model, loaded once) gives an <code>SttStream</code> with <code>accept(pcm)</code>, <code>partial()</code>, and <code>finish()</code> (one per session). Engines take PCM16 bytes; converting to floats is each engine's job.</li>
 <li><strong>Tests</strong> build the app with <code>create_app(config, FakeEngine(...), lambda: FakeSource(...))</code> and drive <code>/ws/listen</code> with FastAPI's test client. No mic, no model.</li>
-<li><strong><code>/health</code></strong> answers <code>{"app": "voice_service", "engine": "zipformer", "ready": true|false, "error": null|"...", "final": "whisper"|"", "final_ready": true|false, "final_error": null|"..."}</code> (the <code>final</code> fields added 2026-11-03). <code>voice_in</code> uses it as its ping, like the viewer's <code>/api/ping</code>.</li>
+<li><strong><code>/health</code></strong> answers <code>{"app": "voice_service", "engine": "zipformer", "ready": true|false, "error": null|"...", "final": "whisper"|"", "final_ready": true|false, "final_error": null|"..."}</code>. <code>voice_in</code> uses it as its ping, like the viewer's <code>/api/ping</code>.</li>
 <li><strong><code>/quit</code></strong> (POST, JSON body like the viewer's; anything else gets 415) ends the current session and shuts the server down.</li>
-<li><strong>Local only (2026-11-08):</strong> the service refuses other hosts and other origins with <a href="../../api/app_kit.html#local_guard"><code>app_kit.local_guard</code></a>: every request and WebSocket whose <code>Host</code> isn't this machine, or whose browser <code>Origin</code> is another site, gets 403 (a WebSocket is closed with 1008), so a web page you visit can't open the mic or quit the service. <code>python -m voice_service</code> refuses a non-local <code>--host</code>.</li>
+<li><strong>Local only:</strong> the service refuses other hosts and other origins with <a href="../../api/app_kit.html#local_guard"><code>app_kit.local_guard</code></a> (<code>LocalOnly</code>): every request and WebSocket whose <code>Host</code> isn't this machine, or whose browser <code>Origin</code> is another site, gets 403 (a WebSocket is closed with 1008), so a web page you visit can't open the mic or quit the service. <code>python -m voice_service</code> refuses a non-local <code>--host</code>.</li>
 </ul>
 <h3 id="the-voice-service-config">The voice service: config</h3>
-<p>Its own TOML file, read with the shared <a href="../../api/app_kit.html#load_layered"><code>app_kit.load_layered</code></a> (revised 2026-11-02; no loader of its own, and still no <code>assistant</code> import): <code>voice_service.toml</code> beside its code (<code>voice_in/app/voice_service/</code>; in <code>config/</code> until 2026-11-13), overridden by <code>voice_service.local.toml</code> next to it (not committed), then by command-line flags. <code>--config</code> points at another file.</p>
+<p>Its own TOML file, read with the shared <a href="../../api/app_kit.html#load_layered"><code>app_kit.load_layered</code></a> (no loader of its own, and no <code>assistant</code> import): <code>voice_service.toml</code> beside its code (<code>voice_in/app/voice_service/</code>), overridden by <code>voice_service.local.toml</code> next to it (not committed), then by command-line flags. <code>--config</code> points at another file. A missing default file means the built-in defaults, which are the same values. An unknown key is refused at start.</p>
 <pre><code class="language-toml">[server]
 host = &quot;127.0.0.1&quot;
 port = 8767                 # temp_ui is 8765, the HTML viewer 8766
@@ -637,7 +905,7 @@ speech_rms = 300            # a chunk this loud (RMS, 0-32768) counts as speech 
 
 [engine]
 name = &quot;zipformer&quot;          # the live engine: &quot;zipformer&quot; (live text), &quot;whisper&quot; (text when you stop) or &quot;fake&quot;. Changing it restarts a running service once nothing is listening
-final = &quot;whisper&quot;           # the final engine: cleans each piece while you talk and writes the text sent; &quot;&quot; = one engine (as before). Also restarts an idle service
+final = &quot;whisper&quot;           # the final engine: cleans each piece while you talk and writes the text sent; &quot;&quot; = one engine. Also restarts an idle service
 final_timeout_seconds = 20.0  # after stop: pieces not cleaned by then keep their live words
 models_dir = &quot;&quot;             # &quot;&quot; = %LOCALAPPDATA%\AI_Assistant\voice_models; env VOICE_SERVICE_MODELS overrides
 partial_interval_ms = 100
@@ -671,6 +939,7 @@ file = &quot;&quot;                   # &quot;&quot; = stderr only
 </code></pre>
 <ul>
 <li><strong>Models are never downloaded while running</strong> (local, no internet). <code>python -m voice_service download zipformer</code> (or <code>download whisper [--model small.en]</code>, a CTranslate2 model read with <code>local_files_only</code>) fetches them once. A missing model is <code>engine_failed</code>, and its detail names that command.</li>
+<li><strong>What a change does while the service runs:</strong> <code>[engine]</code> restarts it once nothing is listening; <code>[pieces]</code> applies to the next session; the other sections are read at start only (<a href="#hot-swappable-engines">hot-swappable engines</a>).</li>
 </ul>
 <h3 id="the-voice-service-errors">The voice service: errors</h3>
 <table>
@@ -685,7 +954,7 @@ file = &quot;&quot;                   # &quot;&quot; = stderr only
 <tr>
 <td><strong>No mic, or it can't be opened</strong> (sounddevice raises on open; also Windows' mic privacy switch off)</td>
 <td><code>error mic_unavailable</code> with the device and the reason; session over, idle</td>
-<td>The button shows <em>failed: no microphone</em> (or <em>mic blocked in Windows settings</em>). Nothing sent</td>
+<td>The button shows <em>failed: no microphone (or blocked in Windows settings)</em>. Nothing sent</td>
 </tr>
 <tr>
 <td><strong>Mic busy</strong></td>
@@ -693,24 +962,24 @@ file = &quot;&quot;                   # &quot;&quot; = stderr only
 <td>Same as above</td>
 </tr>
 <tr>
-<td><strong>Mic lost mid-session</strong> (unplugged: the stream's finished callback fires, or the callback reports an error)</td>
-<td>Keeps the session and its text (revised 2026-11-03). It sends the last partial, then <code>mic_dropped</code>, and tries a fresh source from the factory about once a second (the silence timer is paused). If one opens: <code>mic_back</code>, and listening carries on. If none opens within <code>mic_recovery_seconds</code>, or the app sends <code>stop</code> meanwhile: <code>final</code> with <code>complete: false</code>, then <code>error mic_lost</code>. With <code>mic_recovery_seconds = 0</code>, it ends at once as before</td>
-<td><em>dropped</em>: the drop symbol and a countdown while it waits. If the mic doesn't come back: <em>failed: mic disconnected</em>, and the text heard so far is <strong>dropped</strong> (cleared from the live line, kept only as its length in the log, never sent to the Talker)</td>
+<td><strong>Mic lost mid-session</strong> (unplugged: the stream's finished callback fires)</td>
+<td>Keeps the session and its text. It sends the last partial, then <code>mic_dropped</code>, and tries a fresh source from the factory once a second (the silence timer starts again after a drop). If one opens: <code>mic_back</code>, and listening carries on. If none opens within <code>mic_recovery_seconds</code>, or the app sends <code>stop</code> meanwhile: <code>final</code> with <code>complete: false</code>, then <code>error mic_lost</code>. With <code>mic_recovery_seconds = 0</code>, it ends at once with those two</td>
+<td><em>dropped</em>: the drop symbol and a countdown while it waits. If the mic doesn't come back: <em>failed: mic disconnected; what you said was dropped</em>, and the text heard so far is <strong>dropped</strong> (cleared from the live line, kept only as its length in voice_in's log, never sent to the Talker)</td>
 </tr>
 <tr>
-<td><strong>Mic goes quiet without a report</strong> (an unplug Windows doesn't signal: the stream stays open but no chunks come; added in step 6)</td>
+<td><strong>Mic goes quiet without a report</strong> (an unplug Windows doesn't signal: the stream stays open but no chunks come)</td>
 <td>After <code>stall_seconds</code> (2 s) with no chunk at all, the same as a lost mic, with the detail "no audio from the mic for 2 s". <code>MicSource</code> reloads PortAudio's device list on the next open, so a replugged mic is found</td>
 <td>The same as a lost mic</td>
 </tr>
 <tr>
 <td><strong>Model didn't load</strong> (missing files, bad model, sherpa-onnx missing)</td>
-<td>The service still starts; <code>/health</code> shows <code>ready: false</code> and the error; every <code>start</code> gets <code>error engine_failed</code></td>
-<td><em>failed: speech model not installed</em> (detail in the log)</td>
+<td>The service still starts; <code>/health</code> shows <code>ready: false</code> and the error; every <code>start</code> gets <code>error engine_failed</code>. A session that started while the model was still loading gets it mid-session</td>
+<td><em>failed: speech model not installed</em> (detail in the log); mid-session, <em>failed: speech engine error</em></td>
 </tr>
 <tr>
 <td><strong>Client disconnects mid-session</strong></td>
-<td><code>abort()</code>: close the mic, stop the engine thread, drop the audio, free the slot. No final. Logged</td>
-<td>—</td>
+<td><code>abort()</code>: close the mic, stop the engine thread, drop the audio and the pieces, free the slot. No final. Logged</td>
+<td></td>
 </tr>
 <tr>
 <td><strong>Stop with no speech</strong>, or a stop with nothing listening</td>
@@ -720,7 +989,7 @@ file = &quot;&quot;                   # &quot;&quot; = stderr only
 <tr>
 <td><strong>Long silence</strong> (no speech detected for <code>silence_stop_seconds</code>)</td>
 <td>Stops itself like a <code>stop</code>: <code>final</code> with <code>ended_by: "silence"</code>, then idle</td>
-<td>The text heard so far is sent to the Talker as usual (if any); the button goes idle with <em>mic turned off after 2 minutes of silence</em></td>
+<td>The text heard so far is sent to the Talker as usual (if any); the button goes idle with <em>mic turned off after a long silence</em></td>
 </tr>
 <tr>
 <td><strong>Stop right after start</strong> (before <code>started</code>)</td>
@@ -730,7 +999,22 @@ file = &quot;&quot;                   # &quot;&quot; = stderr only
 <tr>
 <td><strong>A second app sends start</strong></td>
 <td><code>error busy</code> to that app; the first session carries on</td>
-<td>—</td>
+<td><em>failed: another app is using the mic</em> in that app, if it is <code>voice_in</code></td>
+</tr>
+<tr>
+<td><strong>Start again on a connection that is listening</strong></td>
+<td><code>started</code> again; the session carries on</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>An unknown or malformed frame</strong></td>
+<td><code>error bad_message</code> with the reason; the session, if any, carries on</td>
+<td>Nothing; <code>voice_in</code> logs it</td>
+</tr>
+<tr>
+<td><strong>The engine falls more than <code>queue_seconds</code> behind</strong></td>
+<td>New chunks are dropped and counted; the final's log line says how many milliseconds</td>
+<td>Words may be missing; nothing else</td>
 </tr>
 <tr>
 <td><strong>The final engine fails, gives nothing, or is too slow on a piece</strong> (two passes)</td>
@@ -747,17 +1031,39 @@ file = &quot;&quot;                   # &quot;&quot; = stderr only
 <td><code>error engine_failed</code> with the exception; session over. The model stays loaded for the next try</td>
 <td><em>failed: speech engine error</em></td>
 </tr>
+<tr>
+<td><strong><code>/quit</code>, or the service shutting down, while listening</strong></td>
+<td><code>abort()</code> of the current session, then the server ends</td>
+<td><em>failed: voice service stopped</em> (the socket closes with no final)</td>
+</tr>
+<tr>
+<td><strong>A request from another host or origin</strong></td>
+<td>403; a WebSocket is closed with 1008; logged</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>The <code>[engine]</code> config changed</strong></td>
+<td>Waits until nothing is listening, then quits; the next client relaunches it</td>
+<td>The next mic click takes a little longer</td>
+</tr>
 </tbody>
 </table>
 <h3 id="the-voice_in-module">The voice_in module</h3>
 <p><strong>Manifest:</strong></p>
 <pre><code class="language-python">class VoiceInModule(ModuleProtocol):
-    manifest = Manifest(id=&quot;voice_in&quot;, optional_permissions=(&quot;microphone&quot;,))
-    # provides, requires, optional: none
+    manifest = Manifest(
+        id=&quot;voice_in&quot;,
+        description=&quot;Speech to text; launches the voice service app&quot;,
+        provides=(IVoice,),
+        optional_permissions=(&quot;microphone&quot;,),
+        handles=(StartListening, StopListening,),
+        publishes=(VoiceState, VoiceTranscript, InputReceived,),
+    )
 </code></pre>
 <ul>
-<li><strong>Provides nothing, requires nothing, uses nothing optional.</strong> It talks only through commands and events: it handles <code>StartListening</code> and <code>StopListening</code>, publishes <code>VoiceState</code>, <code>VoiceTranscript</code>, and <code>InputReceived</code>. The Talker already subscribes to <code>InputReceived</code>, so it needs no contract from it. Not an <code>IToolProvider</code>: agents don't turn on your mic.</li>
-<li><strong>Permissions, from day one:</strong> <code>microphone</code>, declared <strong>optional</strong> (the module starts and shows its button without it), and asked in the moment with <code>ctx.permissions.request("microphone", reason="You clicked the mic")</code> on each <code>StartListening</code>. A denial returns <code>Status.FAILED</code> with "microphone not allowed" and <code>VoiceState(failed)</code>. The core's <a href="../../architecture/permissions.html">permissions handler</a> doesn't check single names yet, so <code>ctx.permissions</code> allows it and logs the warning; <code>voice_in</code> logs none of its own.</li>
+<li><strong>Provides the voice contract <a href="../../api/messaging.html#ivoice"><code>IVoice</code></a></strong> (<code>ctx.provide(IVoice, _Voice(self))</code> in <code>init</code>); requires nothing, uses nothing optional. <code>IVoice.listen(session_id, destination)</code> and <code>IVoice.finish(session_id, discard)</code> run the same sessions as the commands (<code>_begin</code>, <code>_finish_session</code>); the caller makes the session id, and <code>finish</code> ends only that session. It also handles <code>StartListening</code> and <code>StopListening</code>, and publishes <code>VoiceState</code>, <code>VoiceTranscript</code>, and <code>InputReceived</code>. The Talker already subscribes to <code>InputReceived</code>, so it needs no contract from it. No menu: agents don't turn on your mic.</li>
+<li><strong>One session at a time, the second press wins.</strong> A start while a session is open ends that one first: an empty final <code>VoiceTranscript</code>, <code>VoiceState(idle, reason="taken_over")</code>, its socket closed, nothing sent to the Talker. A waiting stop of that session gets <code>ok</code> with <code>{"text": "", "taken_over": true}</code>.</li>
+<li><strong>Permissions:</strong> <code>microphone</code>, declared <strong>optional</strong> (the module starts and shows its button without it), and asked in the moment with <code>ctx.permissions.request("microphone", reason="You clicked the mic")</code> on each start. A denial returns <code>Status.FAILED</code> with "microphone not allowed" and <code>VoiceState(failed)</code>. The core's <a href="../../architecture/permissions.html">permissions handler</a> doesn't check single names yet, so <code>ctx.permissions</code> allows it and logs the warning; <code>voice_in</code> logs none of its own.</li>
 </ul>
 <p><strong>Commands</strong> (Messaging group, <code>src/assistant/contracts/voice.py</code>):</p>
 <table>
@@ -772,15 +1078,16 @@ file = &quot;&quot;                   # &quot;&quot; = stderr only
 <tr>
 <td><code>StartListening</code></td>
 <td><code>send_as_input: bool = True</code> (with <code>False</code>, no <code>InputReceived</code>; the text goes only to <code>VoiceTranscript</code> subscribers)</td>
-<td><code>ok</code> once the service says <code>started</code> (value <code>{"session_id"}</code>). Already listening: <code>ok</code> with the same session. <code>not_available</code> (retryable) if the service couldn't start or answered <code>mic_unavailable</code> / <code>engine_failed</code>; <code>failed</code> for <code>busy</code> or a denied permission. Timeout: <code>core.command_timeouts.StartListening = 30</code>, since a first start may launch the service and load the model</td>
+<td><code>ok</code> once the service says <code>started</code> (value <code>{"session_id"}</code>). Already listening: the open session is ended (<code>taken_over</code>) and a new one starts. <code>not_available</code> (retryable) if the service couldn't start, didn't answer, broke off the start, or answered <code>mic_unavailable</code> / <code>engine_failed</code>; <code>failed</code> for <code>busy</code>, a denied permission, or an unexpected reply. Timeout: <code>core.command_timeouts.StartListening = 30</code>, since a first start may launch the service and load the model</td>
 </tr>
 <tr>
 <td><code>StopListening</code></td>
-<td><code>discard</code> (default <code>False</code>)</td>
-<td><code>ok</code> after the final arrives, value <code>{"text", "latency_ms"}</code>. Nothing listening: <code>ok</code> with <code>None</code>. <code>failed</code> if the mic was lost (the text is dropped), the service stopped, or no final came within <code>reply_timeout</code> (<code>final_timeout_on_send</code>, 90 s, when <code>started.partials</code> was false or <code>started.clean_pieces</code> true; <code>core.command_timeouts.StopListening = 120</code>). With <code>discard=True</code> (the clear button): closes the socket (the service aborts, no final), an empty final <code>VoiceTranscript</code>, <code>idle</code> with reason <code>cleared</code>, nothing to the Talker; <code>ok</code> with <code>{"text": "", "discarded": true}</code>. A <code>busy</code> start within 2 s of a clear is retried once</td>
+<td><code>discard</code> (default <code>False</code>), <code>agent_id</code> (default <code>None</code>: the tab the stop was pressed in)</td>
+<td><code>ok</code> after the final arrives, value <code>{"text", "latency_ms"}</code>. Nothing listening: <code>ok</code> with <code>None</code>. <code>failed</code> if the mic was lost (the text is dropped), the service stopped, or no final came within <code>reply_timeout</code> (<code>final_timeout_on_send</code>, 90 s, when <code>started.partials</code> was false or <code>started.clean_pieces</code> true; <code>core.command_timeouts.StopListening = 120</code>). With <code>discard=True</code> (the clear button): closes the socket (the service aborts, no final), an empty final <code>VoiceTranscript</code>, <code>idle</code> with reason <code>cleared</code>, nothing to the Talker; <code>ok</code> with <code>{"text": "", "discarded": true}</code>. A <code>busy</code> start within 2 s of a clear is retried once, after 0.3 s</td>
 </tr>
 </tbody>
 </table>
+<p><code>IVoice.listen</code> returns what <code>StartListening</code> does. <code>IVoice.finish</code> returns what <code>StopListening</code> does for its own session, and <code>ok</code> with <code>{"text": "", "ended": true}</code> when that session is already over (taken over, failed, a silence stop).</p>
 <p><strong>Events:</strong></p>
 <table>
 <thead>
@@ -793,46 +1100,45 @@ file = &quot;&quot;                   # &quot;&quot; = stderr only
 <tbody>
 <tr>
 <td><code>VoiceState</code></td>
-<td><code>state: ListeningState</code> (a <code>StrEnum</code>: <code>idle</code>, <code>starting</code>, <code>listening</code>, <code>dropped</code> (added 2026-11-03), <code>finishing</code> (two passes: the mic is off, the last piece is being cleaned; added 2026-11-03), <code>failed</code>; decided 2026-11-03), <code>reason: str | None</code> (the service's error code; the app's own <code>not_allowed</code>, <code>service_unavailable</code>, <code>service_stopped</code>, <code>timed_out</code>; <code>"mic_dropped"</code> on <code>dropped</code>; or <code>"silence"</code> on an idle after a silence stop), <code>detail: str | None</code> (a short sentence for the button)</td>
+<td><code>state: ListeningState</code> (a <code>StrEnum</code>: <code>idle</code>, <code>starting</code>, <code>listening</code>, <code>dropped</code>, <code>finishing</code> (two passes: the mic is off, the last piece is being cleaned), <code>failed</code>), <code>reason: str | None</code> (the service's error code; the app's own <code>not_allowed</code>, <code>service_unavailable</code>, <code>service_stopped</code>, <code>timed_out</code>; <code>"mic_dropped"</code> on <code>dropped</code>; on an idle <code>"silence"</code> after a silence stop, <code>"cleared"</code> after a clear, <code>"taken_over"</code> after a second start), <code>detail: str | None</code> (a short sentence for the button)</td>
 <td>Every change. <code>starting</code> from the click until <code>started</code> (the service may be launching). <code>dropped</code> from <code>mic_dropped</code> until <code>mic_back</code> (then <code>listening</code>) or the end (<code>failed</code>, <code>mic_lost</code>)</td>
 </tr>
 <tr>
 <td><code>VoiceTranscript</code></td>
-<td><code>session_id: str</code>, <code>text: str</code>, <code>final: bool</code>, <code>settled_chars: int = 0</code> (two passes: how much of the line, from the start, is settled; added 2026-11-03)</td>
+<td><code>session_id: str</code>, <code>text: str</code>, <code>final: bool</code>, <code>settled_chars: int = 0</code> (two passes: how much of the line, from the start, is settled)</td>
 <td>Each partial and each <code>cleaned</code> (<code>final=False</code>), then once with the final text (<code>final=True</code>; empty clears the line). The text is cleaned (below)</td>
 </tr>
 <tr>
 <td><code>InputReceived</code> (existing)</td>
 <td><code>text</code>, <code>source="voice"</code>, <code>agent_id</code></td>
-<td>Once per session, when the final is non-empty and <code>complete</code>, and <code>send_as_input</code> is true. The Talker gets the cleaned text as <code>[Spoken] &lt;text&gt;</code> and reads it for what was meant. <code>agent_id</code> is the tab the stop was pressed in (<code>StopListening.agent_id</code>, built 2026-11-06), so switching tabs while whisper finishes doesn't move the text; <code>None</code> (a silence stop, a UI that doesn't say) means the tab in focus when it arrives</td>
+<td>Once per session, when the final is non-empty and <code>complete</code>, and <code>send_as_input</code> is true. The Talker gets the cleaned text as <code>[Spoken] &lt;text&gt;</code> and reads it for what was meant. <code>agent_id</code> is the tab the stop was pressed in (<code>StopListening.agent_id</code>), so switching tabs while whisper finishes doesn't move the text; <code>None</code> (a silence stop, a UI that doesn't say) means the tab in focus when it arrives</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Text cleanup</strong> (added 2026-11-03): the Zipformer gives all capitals and no punctuation, so <code>voice_in</code> runs <code>clean_text</code> (<code>voice_in/cleanup.py</code>, rules only, no model) on every partial and the final. It lowercases the text, capitalizes the first letter and the word "I" (with I'm, I'll, I've, I'd), and writes the configured <code>terms</code> back as given (whole words, longest first, in one pass). The final, and only the final, gets one end mark: <code>?</code> if its first word is a question word (what, how, can, is, …), <code>.</code> otherwise. No commas and no sentence splitting. <strong>Text that comes cased</strong> (whisper's, revised 2026-11-03) is left as it is, apart from the <code>terms</code>: case and the end mark are fixed only when the text has no lowercase letters. The rule looks at the text, not the engine. With two passes it runs per part, and a part that carries on a sentence keeps a small first letter (<code>capitalize=False</code>, added 2026-11-03). The service still sends the engine's raw text, and <code>voice_in</code> logs it beside the cleaned final, so an engine comparison can measure the raw text. It lives in the thin module because it's presentation, not recognition, so changing it needs only a reload.</p>
-<p>All three carry <code>correlation_id = session_id</code> (the <code>StartListening</code> command's id), so a UI can drop a stale session's updates.</p>
-<p><strong>Config</strong> (<code>[modules.voice_in]</code>; the module is in <code>[modules] enabled</code> since step 4):</p>
-<pre><code class="language-toml">[modules.voice_in]
-# Voice input: launches the voice service (its own app) on the first mic click.
+<p><strong>Text cleanup:</strong> the Zipformer gives all capitals and no punctuation, so <code>voice_in</code> runs <code>clean_text</code> (<code>voice_in/cleanup.py</code>, rules only, no model) on every partial and the final, through <code>render</code> (<code>voice_in/line.py</code>). It lowercases the text, capitalizes the first letter and the word "I" (with I'm, I'll, I've, I'd), and writes the configured <code>terms</code> back as given (whole words, longest first, in one pass). The final, and only the final, gets one end mark: <code>?</code> if its first word is a question word (what, how, can, is, …), <code>.</code> otherwise. No commas and no sentence splitting. <strong>Text that comes cased</strong> (whisper's) is left as it is, apart from the <code>terms</code>: case and the end mark are fixed only when the text has no lowercase letters. The rule looks at the text, not the engine. With two passes it runs per part, and a part that carries on a sentence keeps a small first letter (<code>capitalize=False</code>). <code>cleanup = false</code> turns it off: the raw text, spaces collapsed. The service still sends the engine's raw text, and <code>voice_in</code> logs it beside the cleaned final, so an engine comparison can measure the raw text. It lives in the thin module because it's presentation, not recognition, so changing it needs only a reload.</p>
+<p><code>VoiceState</code> and <code>VoiceTranscript</code> carry <code>correlation_id = session_id</code> (the <code>StartListening</code> command's id, or the id given to <code>IVoice.listen</code>), so a UI can drop a stale session's updates.</p>
+<p><strong>Config</strong> (voice_in's <code>module.toml</code>; your own values go in <code>config/voice_in.toml</code>; the module is in <code>enabled</code> in <code>config/modules.toml</code>):</p>
+<pre><code class="language-toml"># Voice input: launches the voice service (its own app) on the first mic click.
 host = &quot;127.0.0.1&quot;
 port = 8767
-start_timeout = 20.0      # seconds for the service to answer /health after launch
-service_config = &quot;&quot;       # optional path passed as --config to the service
-reply_timeout = 10.0      # seconds to wait for `started` after start, and for the final after stop (added 2026-11-03)
-live_text = true          # false = the text on send even when the engine gives live text (sent as start.partials) (added 2026-11-03)
-final_timeout_on_send = 90.0  # the wait for the final when the session has no live text, or with two passes (added 2026-11-03)
-cleanup = true            # sentence case and one end mark per final (false = the raw text) (added 2026-11-03)
-terms = [&quot;Isaac Sim&quot;, &quot;USD&quot;, &quot;glTF&quot;, &quot;Unity&quot;, &quot;Unitree&quot;, &quot;Zipformer&quot;]  # written back as given; your own list in config/voice_in.toml
+start_timeout = 20.0      # seconds for the service to answer /health after launching it
+service_config = &quot;&quot;       # optional path passed to the service as --config
+reply_timeout = 10.0      # seconds to wait for the service's `started` after start, and its final text after stop
+live_text = true          # false = the text appears when you stop, even with a live engine (sent as start.partials)
+final_timeout_on_send = 90.0  # seconds to wait for the final when the session has no live text, or with two passes
+cleanup = true            # sentence case and one end mark per final (false = the raw text)
+terms = [&quot;Isaac Sim&quot;, &quot;USD&quot;, &quot;glTF&quot;, &quot;Unity&quot;, &quot;Unitree&quot;, &quot;Zipformer&quot;]  # written back as given
 </code></pre>
 <p>The wait for a dropped mic is the service's setting (<code>[audio] mic_recovery_seconds</code>), since only the service can reopen the mic; <code>voice_in</code> gets it in <code>mic_dropped</code>'s <code>wait_seconds</code>.</p>
-<p><strong>How it launches and watches the service</strong> (the <a href="../../architecture/reusable-parts.html#companion-app-checklist">companion app</a> pattern, through the shared <a href="../../api/app_kit.html#companionapp"><code>CompanionApp</code></a>, revised 2026-11-02; no launch code of its own):</p>
+<p><strong>How it launches and watches the service</strong> (the <a href="../../architecture/reusable-parts.html#companion-app-checklist">companion app</a> pattern, through the shared <a href="../../api/app_kit.html#companionapp"><code>CompanionApp</code></a>, held in a <code>CompanionHandover</code>; no launch code of its own):</p>
 <ul>
-<li><strong><code>CompanionApp.ensure_running</code></strong>, on each <code>StartListening</code>, under a lock: ping <code>/health</code>. If it answers, use it (a service you started yourself is used and left running). Otherwise launch <code>sys.executable -m voice_service --host --port [--config]</code> with no console, and poll <code>/health</code> every 100 ms until <code>start_timeout</code>, failing early if the process exits. <code>ready: false</code> with an error is <code>engine_failed</code>, not a timeout.</li>
-<li><strong>A quick health check when reusing a running service</strong> (added 2026-11-03): when <code>ensure_running</code> didn't launch it just now, <code>GET /health</code> (2 s). <code>ready: false</code> with an error fails at once with <code>engine_failed</code>, without opening a WebSocket. Still loading: carry on, because the service buffers the audio. No answer: <code>ensure_running</code> again, which relaunches it. A fresh launch skips the check, since <code>CompanionApp</code> has just pinged it.</li>
-<li><strong>One WebSocket per mic session</strong>, with the <code>websockets</code> client: connect, send <code>start</code> (with <code>partials</code> from <code>live_text</code>), and a reader task maps every message. <code>started</code> → <code>VoiceState(listening)</code>, with the detail "text appears when you stop" when <code>started.partials</code> is false; <code>partial</code> and <code>cleaned</code> → <code>VoiceTranscript</code> (through <code>LiveLine</code>, with <code>settled_chars</code>); <code>refining</code> → <code>VoiceState(finishing)</code>; <code>mic_dropped</code> → <code>VoiceState(dropped)</code>; <code>mic_back</code> → <code>VoiceState(listening)</code>; a <code>final</code> with <code>complete: false</code> → the text is dropped: <code>VoiceTranscript(final=True, text="")</code> clears the line, then <code>VoiceState(failed, "mic_lost")</code>; <code>final</code> → <code>VoiceTranscript(final=True)</code>, then <code>InputReceived</code> if non-empty, complete, and <code>send_as_input</code>, then <code>VoiceState(idle)</code> (with <code>reason="silence"</code> and a short <code>detail</code> when <code>ended_by</code> is <code>"silence"</code>), then close. A silence stop needs no <code>StopListening</code>; a later <code>StopListening</code> finds nothing listening; <code>error</code> → <code>VoiceState(failed)</code> and close.</li>
-<li><strong>Watching:</strong> there's no separate watchdog in phase 1. A crash mid-session shows up as the socket closing without a final: <code>VoiceState(failed, "service_stopped")</code>, nothing sent. The next click runs <code>ensure_running</code> again, which relaunches it; that's the lazy launch, not the left-out auto-restart.</li>
-<li><strong>Logging:</strong> each session logs its start (the stand-in logs the permission warning), the final's length, <code>latency_ms</code>, and how it ended, plus one line with the raw and the cleaned final (<code>raw: '…' -&gt; clean: '…'</code>); the service's <code>detail</code> on every error. The service's own log has the audio length and the text (the protocol doesn't carry the audio length, so <code>voice_in</code> doesn't log it).</li>
-<li><strong><code>stop()</code></strong> (app shutdown or deactivation): abort an open session (close the socket, no <code>InputReceived</code>), then <code>CompanionApp.stop()</code>: only if this module launched the service, <code>POST /quit</code>, wait 5 s, then kill.</li>
-<li><strong>Reload</strong> (<a href="../../architecture/core.html#reloading-a-modules-code"><code>ReloadModule</code></a>, built 2026-11-03): <code>export_state()</code> hands its <code>CompanionApp</code> and its key (service, host, port, args) to the new code, so <code>stop()</code> leaves the voice app running and the new <code>init</code> reuses it if the key matches. An open mic session still ends and its words are dropped; the chat and the Talker aren't touched. While it swaps, the temp UI's mic is crossed out with the reason.</li>
+<li><strong><code>CompanionApp.ensure_running</code></strong>, on each start, under the app's own lock: ping <code>/health</code> (1 s). If it answers, use it (a service you started yourself is used and left running). Otherwise launch <code>sys.executable -m voice_service --host --port [--config]</code> with no console, and poll <code>/health</code> every 100 ms until <code>start_timeout</code>, failing early if the process exits.</li>
+<li><strong>The health answer of a reused service</strong> (<code>_ensure_service</code>): the ping is <code>/health</code>, so its answer (<code>CompanionApp.last_answer</code>) already says whether the model loaded; there is no second call. <code>ready: false</code> with an error fails at once with <code>engine_failed</code>, without opening a WebSocket. Still loading: carry on, because the service buffers the audio. A service launched just now skips this, since it has only just started loading.</li>
+<li><strong>One WebSocket per mic session</strong>, with the <code>websockets</code> client: connect, send <code>start</code> (with <code>partials</code> from <code>live_text</code>), and a reader task (<code>_read</code>, named <code>voice_in:reader</code>) maps every message. <code>started</code> → <code>VoiceState(listening)</code>, with the detail "text appears when you stop" when <code>started.partials</code> is false; <code>partial</code> and <code>cleaned</code> → <code>VoiceTranscript</code> (through <code>LiveLine</code>, with <code>settled_chars</code>); <code>refining</code> → <code>VoiceState(finishing)</code>; <code>mic_dropped</code> → <code>VoiceState(dropped)</code>; <code>mic_back</code> → <code>VoiceState(listening)</code>; a <code>final</code> with <code>complete: false</code> → the text is dropped: <code>VoiceTranscript(final=True, text="")</code> clears the line, then <code>VoiceState(failed, "mic_lost")</code>; <code>final</code> → <code>VoiceTranscript(final=True)</code>, then <code>InputReceived</code> if non-empty, complete, and <code>send_as_input</code>, then <code>VoiceState(idle)</code> (with <code>reason="silence"</code> and a short <code>detail</code> when <code>ended_by</code> is <code>"silence"</code>), then close. A silence stop needs no <code>StopListening</code>; a later <code>StopListening</code> finds nothing listening; <code>error</code> → <code>VoiceState(failed)</code> and close.</li>
+<li><strong>Watching:</strong> there's no separate watchdog. A crash mid-session shows up as the socket closing without a final: <code>VoiceState(failed, "service_stopped")</code>, nothing sent. The next click runs <code>ensure_running</code> again, which relaunches it; that's the lazy launch, not an auto-restart.</li>
+<li><strong>Logging:</strong> each session logs its start (the core logs the permission warning), the final's length, <code>latency_ms</code>, and how it ended, plus one line with the raw and the cleaned final (<code>raw: '…' -&gt; clean: '…'</code>) and, with two passes, each part and whether it was cleaned; the service's <code>detail</code> on every error. The service's own log has the audio length and the text (the protocol doesn't carry the audio length, so <code>voice_in</code> doesn't log it).</li>
+<li><strong><code>stop()</code></strong> (app shutdown or deactivation): abort an open session (<code>VoiceState(idle, "service_stopped")</code>, close the socket, no <code>InputReceived</code>), then <code>CompanionHandover.stop()</code>: only if this module launched the service, <code>POST /quit</code>, wait 5 s, then kill.</li>
+<li><strong>Reload</strong> (<a href="../../architecture/core.html#reloading-a-modules-code"><code>ReloadModule</code></a>): <code>export_state()</code> hands its <code>CompanionApp</code> and its key (service, host, port, args) to the new code, so <code>stop()</code> leaves the voice app running and the new <code>init</code> reuses it if the key matches. If the service's own code changed, nothing is handed over and <code>stop()</code> quits the service, even one it found running; the next click launches the new code. An open mic session still ends and its words are dropped; the chat and the Talker aren't touched. While it swaps, the temp UI's mic is crossed out with the reason.</li>
 <li><strong>The <code>websockets</code> client</strong> is in voice_in's <code>packages</code> (<code>module.toml</code>) and imported in <code>init</code>; without it the module fails to start with "voice_in needs its packages: pip install the packages in voice_in's module.toml", and the rest of the app runs.</li>
 </ul>
 <pre><code class="language-mermaid">sequenceDiagram
@@ -843,20 +1149,20 @@ terms = [&quot;Isaac Sim&quot;, &quot;USD&quot;, &quot;glTF&quot;, &quot;Unity&q
     participant T as talker
     You-&gt;&gt;U: click mic (POST /mic)
     U-&gt;&gt;V: StartListening
-    Note over V: one session at a time (a lock);&lt;br/&gt;already listening → ok, same session
+    Note over V: _begin, under a lock: one session at a time,&lt;br/&gt;an open session is ended first (idle, taken_over)
     V--&gt;&gt;U: VoiceState(starting)
     V-&gt;&gt;V: ctx.permissions.request(&quot;microphone&quot;)&lt;br/&gt;denied → failed, not_allowed
     alt service not running
-        V-&gt;&gt;S: CompanionApp: launch python -m voice_service, poll /health
+        V-&gt;&gt;S: CompanionApp.ensure_running: launch python -m voice_service, poll /health
     else already running (reused)
-        V-&gt;&gt;S: GET /health (2 s): ready:false + error → failed, engine_failed
+        V-&gt;&gt;S: the ping, GET /health: ready false + error → failed, engine_failed
     end
-    V-&gt;&gt;S: WS /ws/listen: start
-    S--&gt;&gt;V: started (or error → failed with its code)
+    V-&gt;&gt;S: WS /ws/listen: start {partials}
+    S--&gt;&gt;V: started {partials, clean_pieces} (or error → failed with its code)
     V--&gt;&gt;U: VoiceState(listening)
     loop while you speak
-        S--&gt;&gt;V: partial
-        V--&gt;&gt;U: VoiceTranscript(final=False)
+        S--&gt;&gt;V: partial · cleaned (two passes)
+        V--&gt;&gt;U: VoiceTranscript(final=False, settled_chars)
     end
     opt the mic drops (reported, or no chunks for stall_seconds)
         S--&gt;&gt;V: mic_dropped {wait_seconds}
@@ -871,16 +1177,20 @@ terms = [&quot;Isaac Sim&quot;, &quot;USD&quot;, &quot;glTF&quot;, &quot;Unity&q
         end
     end
     You-&gt;&gt;U: click mic
-    U-&gt;&gt;V: StopListening
+    U-&gt;&gt;V: StopListening(agent_id)
     V-&gt;&gt;S: stop
-    S--&gt;&gt;V: final {text, latency_ms, complete}
+    opt two passes
+        S--&gt;&gt;V: refining {text, pending}
+        V--&gt;&gt;U: VoiceState(finishing)
+    end
+    S--&gt;&gt;V: final {text, latency_ms, complete, parts}
     V--&gt;&gt;U: VoiceTranscript(final=True)
-    V-&gt;&gt;T: InputReceived(source=&quot;voice&quot;) if text and send_as_input
+    V-&gt;&gt;T: InputReceived(source=&quot;voice&quot;, agent_id) if text and send_as_input
     V--&gt;&gt;U: VoiceState(idle)
 </code></pre>
-<p><strong>The tests</strong> (<code>voice_in/tests/test_voice_in.py</code>) run this flow against the real service app with <code>FakeEngine</code> and <code>FakeSource</code>, under Uvicorn on a free local port in a thread (no mic, no model). They cover every row of <a href="#the-voice_in-module-how-errors-reach-the-button">the errors</a> and the mic drop. A small stub of <code>CompanionApp</code> checks which calls the health check makes.</p>
+<p><strong>The tests</strong> (<code>voice_in/tests/test_voice_in.py</code>) run this flow against the real service app with <code>FakeEngine</code> and <code>FakeSource</code>, under Uvicorn on a free local port in a thread (no mic, no model). They cover the rows of <a href="#the-voice_in-module-how-errors-reach-the-button">the errors</a> and the mic drop.</p>
 <h4 id="the-voice_in-module-how-errors-reach-the-button">The voice_in module: how errors reach the button</h4>
-<p>Every failure ends the session: <code>VoiceState(failed, reason, detail)</code>, the socket closed, the module ready for the next click, and nothing sent to the Talker.</p>
+<p>Every failure ends the session: <code>VoiceState(failed, reason, detail)</code>, the socket closed, the module ready for the next click, and nothing sent to the Talker. The last four rows are endings that aren't failures.</p>
 <table>
 <thead>
 <tr>
@@ -922,6 +1232,18 @@ terms = [&quot;Isaac Sim&quot;, &quot;USD&quot;, &quot;glTF&quot;, &quot;Unity&q
 <td><code>not_available</code>, retryable</td>
 </tr>
 <tr>
+<td>The socket closes, or an unreadable frame comes, before <code>started</code></td>
+<td><code>service_stopped</code></td>
+<td>voice service stopped</td>
+<td><code>not_available</code>, retryable</td>
+</tr>
+<tr>
+<td>A reply to <code>start</code> that is neither <code>started</code> nor <code>error</code></td>
+<td><code>service_stopped</code></td>
+<td>voice service stopped</td>
+<td><code>failed</code></td>
+</tr>
+<tr>
 <td><code>/health</code> on a reused service: <code>ready: false</code> with an error, or <code>error engine_failed</code> at start</td>
 <td><code>engine_failed</code></td>
 <td>speech model not installed</td>
@@ -958,10 +1280,10 @@ terms = [&quot;Isaac Sim&quot;, &quot;USD&quot;, &quot;glTF&quot;, &quot;Unity&q
 <td>a waiting <code>StopListening</code> → <code>failed</code>, retryable</td>
 </tr>
 <tr>
-<td>No final within <code>reply_timeout</code> after stop (<code>final_timeout_on_send</code> without live text)</td>
+<td>No final within <code>reply_timeout</code> after stop (<code>final_timeout_on_send</code> without live text, or with two passes)</td>
 <td><code>timed_out</code></td>
 <td>voice service didn't answer</td>
-<td><code>StopListening</code> → <code>failed</code></td>
+<td><code>StopListening</code> → <code>failed</code>, retryable</td>
 </tr>
 <tr>
 <td><code>error bad_message</code>, or a frame that won't parse</td>
@@ -973,47 +1295,65 @@ terms = [&quot;Isaac Sim&quot;, &quot;USD&quot;, &quot;glTF&quot;, &quot;Unity&q
 <td><code>stop()</code> (app shutdown) with a session open</td>
 <td><code>idle</code>, <code>service_stopped</code></td>
 <td>voice input stopped</td>
-<td></td>
+<td>a waiting <code>StopListening</code> → <code>failed</code></td>
+</tr>
+<tr>
+<td>A second start takes the mic</td>
+<td><code>idle</code>, <code>taken_over</code></td>
+<td>another part of the app took the mic</td>
+<td>the old session's waiting <code>StopListening</code> → <code>ok</code>, <code>{"text": "", "taken_over": true}</code></td>
+</tr>
+<tr>
+<td>The clear button (<code>StopListening(discard=True)</code>)</td>
+<td><code>idle</code>, <code>cleared</code></td>
+<td>cleared</td>
+<td><code>StopListening</code> → <code>ok</code>, <code>{"text": "", "discarded": true}</code></td>
+</tr>
+<tr>
+<td>A silence stop (<code>final ended_by: "silence"</code>)</td>
+<td><code>idle</code>, <code>silence</code></td>
+<td>mic turned off after a long silence</td>
+<td>(already <code>ok</code>)</td>
 </tr>
 </tbody>
 </table>
 <h3 id="for-you-to-check">For you to check</h3>
-<p>Small additions to the agreed design, each needed by the error handling. <strong>Decided by you, 2026-11-02:</strong></p>
+<p>Small additions to the base design, each needed by the error handling. All are decided and built:</p>
 <ol>
-<li><strong>A <code>started</code> reply</strong> in the protocol, so the app knows the mic actually opened. <strong>Approved.</strong></li>
-<li><strong>A <code>starting</code> state</strong> in <code>VoiceState</code>, for the seconds the first click may take to launch the service and load the model. <strong>Approved</strong> (with item 1).</li>
-<li><strong><code>detail</code> on errors and <code>complete</code> on the final.</strong> On a lost mic, the text heard so far is shown and logged but not sent to the Talker. <strong>Approved. Revised 2026-11-03:</strong> a lost mic is waited for (<code>mic_dropped</code>, <code>mic_back</code>, <code>mic_recovery_seconds</code>); if it doesn't come back, the text is dropped.</li>
-<li><strong>A silence stop</strong> instead of the proposed flat two-minute cap: a session stops itself only after a long silence (<code>silence_stop_seconds</code>, default 120 s with no speech detected), and stays on with no limit while you talk. The final says <code>ended_by: "silence"</code> and the text is sent as usual. <strong>Changed as you asked</strong>: a flat cap would cut you off mid-sentence.</li>
-<li><strong>Port 8767</strong> for the service, and models in <code>%LOCALAPPDATA%\AI_Assistant\voice_models</code>, fetched once by a <code>download</code> command. <strong>Approved.</strong></li>
+<li><strong>A <code>started</code> reply</strong> in the protocol, so the app knows the mic actually opened.</li>
+<li><strong>A <code>starting</code> state</strong> in <code>VoiceState</code>, for the seconds the first click may take to launch the service and load the model.</li>
+<li><strong><code>detail</code> on errors and <code>complete</code> on the final.</strong> A lost mic is waited for (<code>mic_dropped</code>, <code>mic_back</code>, <code>mic_recovery_seconds</code>); if it doesn't come back, the final says <code>complete: false</code> and the text is dropped, not sent to the Talker.</li>
+<li><strong>A silence stop</strong> instead of a flat time cap: a session stops itself only after a long silence (<code>silence_stop_seconds</code>, default 120 s with no speech detected), and stays on with no limit while you talk. The final says <code>ended_by: "silence"</code> and the text is sent as usual. A flat cap would cut you off mid-sentence.</li>
+<li><strong>Port 8767</strong> for the service, and models in <code>%LOCALAPPDATA%\AI_Assistant\voice_models</code>, fetched once by a <code>download</code> command.</li>
 </ol>
 <h2 id="engines">Engines</h2>
-<p>Every engine runs through <strong>sherpa-onnx</strong>. It's mature and actively maintained, supports Python, Windows, and Android, and has official mic and streaming-server examples.</p>
+<p>The live engine runs through <strong>sherpa-onnx</strong>. It's mature and actively maintained, supports Python, Windows, and Android, and has official mic and streaming-server examples.</p>
 <ol>
-<li><strong>Streaming Zipformer EN first.</strong> It's small and fast, and proves the pipeline end to end. It's the same model family the standalone Quest would use.</li>
-<li><strong>Nemotron Speech Streaming EN 0.6B INT8 second.</strong> It's compared with Zipformer on the same recordings for latency, accuracy (word error rate), and CPU use.</li>
+<li><strong>Streaming Zipformer EN</strong> (built, the live engine). It's small and fast, and proves the pipeline end to end. It's the same model family the standalone Quest would use.</li>
+<li><strong>Nemotron Speech Streaming EN 0.6B INT8</strong> (planned, not built). To be compared with the Zipformer on the same recordings for latency, accuracy (word error rate), and CPU use.</li>
 </ol>
-<p><strong>Postponed:</strong> Parakeet Unified and other experimental conversions (no proven Python runtime). <strong>Fallback:</strong> Vosk. <strong>Not used:</strong> Whisper and whisper.cpp, which work on windows of audio and give no continuous partials. Parakeet TDT is out too: it's a batch model and loses accuracy when streamed in chunks.</p>
-<p><strong>Refined 2026-11-03:</strong> the "no Whisper" above was about live partial text. Whisper is now used as an on-send engine, for the live mic too: it declares no live partials, so its text appears when the mic stops (<a href="#hot-swappable-engines">decided</a>). It runs on faster-whisper, not sherpa-onnx (decided 2026-11-03): faster-whisper handles long audio and skips silence, where sherpa-onnx's whisper takes 30 s per call. <strong>Measured</strong> (2026-11-03, CPU int8): <code>small.en</code>, the default, waits 1.2 s after 6.6 s of speech, 1.6 s after 17 s and 5.2 s after 47 s (<a href="#voice">table</a>). <code>base.en</code> is about three times faster, <code>distil-large-v3.5</code> about twice as slow; either is one config change. The GPU is a later step. <strong>Two passes</strong> (2026-11-03): whisper is now also the default final engine, cleaning the Zipformer's live text piece by piece (<a href="#two-passes-live-text-cleaned-piece-by-piece">two passes</a>).</p>
+<p><strong>Postponed:</strong> Parakeet Unified and other experimental conversions (no proven Python runtime). <strong>Fallback:</strong> Vosk. <strong>Not used for live text:</strong> Whisper and whisper.cpp, which work on windows of audio and give no continuous partials. Parakeet TDT is out too: it's a batch model and loses accuracy when streamed in chunks.</p>
+<p><strong>Whisper</strong> (built) is used where live partial text isn't needed: as the default final engine, cleaning the Zipformer's live text piece by piece (<a href="#two-passes-live-text-cleaned-piece-by-piece">two passes</a>), or alone as an on-send engine. It declares no live partials, so alone its text appears when the mic stops (<a href="#hot-swappable-engines">hot-swappable engines</a>). It runs on faster-whisper, not sherpa-onnx: faster-whisper handles long audio and skips silence, where sherpa-onnx's whisper takes 30 s per call. Alone, <code>small.en</code>, the default, waits 1.2 s after 6.6 s of speech, 1.6 s after 17 s and 5.2 s after 47 s (measured 2026-11-03, CPU int8; <a href="#voice">table</a>). <code>base.en</code> is about three times faster, <code>distil-large-v3.5</code> about twice as slow; either is one config change. The GPU is a later step.</p>
 <h2 id="roadmap">Roadmap</h2>
 <ol>
-<li><strong>Phase 1, PC prototype:</strong> service and app client both on the PC, the button, live and final text, Zipformer, then Nemotron and the comparison.</li>
-<li><strong>Phase 2, Quest 3 → PC:</strong> a Unity client sends audio to <code>/ws/audio</code>; the PC does the inference.</li>
-<li><strong>Phase 3, standalone Quest 3:</strong> sherpa-onnx with Streaming Zipformer 20M INT8 on the headset.</li>
+<li><strong>Phase 1, PC prototype:</strong> service and app client both on the PC, the button, live and final text, the Zipformer, whisper as the final engine (all built); then Nemotron and the comparison (not built).</li>
+<li><strong>Phase 2, Quest 3 → PC</strong> (not built): a Unity client sends audio to <code>/ws/audio</code>; the PC does the inference.</li>
+<li><strong>Phase 3, standalone Quest 3</strong> (not built): sherpa-onnx with Streaming Zipformer 20M INT8 on the headset.</li>
 </ol>
 <p><strong>Later:</strong> hands-free. The mic stays on, Silero VAD (included in sherpa-onnx) cuts at pauses, and each piece is sent as it comes. A <code>mode</code> setting (<code>toggle</code>, <code>hands_free</code>) on <code>voice_in</code> selects it. Also later: a wake word, not transcribing the assistant's own voice once voice out exists, and a floating mic widget that types into whatever window is focused.</p>
 <h2 id="open">Open</h2>
 <ul>
 <li><strong>Phase 2 and the gateway:</strong> the Quest is meant to connect through the <a href="../../architecture/remote-clients.html">gateway</a>, but streaming audio straight to the service goes around it. The lean is: audio straight to the service, text through the gateway. Decide when phase 2 starts.</li>
 <li><strong>Several apps at once:</strong> sharing one mic between listeners is left for when a second app exists.</li>
-<li><strong>Engine swapping and whisper:</strong> decided and built 2026-11-03 under <a href="#hot-swappable-engines">Hot-swappable engines</a>. A swap trigger beyond the config file (a picker, say) is a possible later option; nothing is built for it.</li>
+<li><strong>A swap trigger beyond the config file</strong> (a picker, say) is a possible later option; nothing is built for it.</li>
 </ul>
-<h2 id="decided-2026-10-28">Decided (2026-10-28)</h2>
+<h2 id="decided">Decided</h2>
 <ol>
 <li>English only, local, real time.</li>
 <li>A toggle button first; hands-free later.</li>
 <li>One message to the Talker when the mic turns off, not one per pause.</li>
 <li>One voice handler in three parts. The recorder and receiver live in <code>voice_service</code>, its own shared app. Each app keeps a thin client; in this app that's <code>voice_in</code>.</li>
-<li>Engines through sherpa-onnx: Streaming Zipformer first, then Nemotron Speech Streaming EN 0.6B INT8. Parakeet Unified postponed, Vosk as the fallback, no Whisper. (Refined 2026-11-03: no Whisper <em>for live partial text</em>; whisper is used as an on-send engine, see <a href="#hot-swappable-engines">Hot-swappable engines</a>.)</li>
+<li>Engines through sherpa-onnx: Streaming Zipformer first, then Nemotron Speech Streaming EN 0.6B INT8. Parakeet Unified postponed, Vosk as the fallback, no Whisper for live partial text; whisper is used as the final engine and as an on-send engine, on faster-whisper (see <a href="#hot-swappable-engines">Hot-swappable engines</a>).</li>
 </ol>
 <footer>Generated from <code>src/assistant/modules/voice_in/docs/voice-service.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
 </main>

@@ -8,7 +8,7 @@ A modular personal AI assistant, built as a long-term experimental platform. A s
 
 The three rules of the core line:
 
-1. **The core** is what the app can't start without: the host, the core modules, the one module door with its gate, and seven ports (lifecycle, commands, events, contracts, directory, permissions, callers). It names no add-on.
+1. **The core** is what the app can't start without: the host, the core modules, the one module door with its gate, and eight ports (lifecycle, commands, events, contracts, directory, permissions, callers, store). It names no add-on.
 2. **Add-ons talk only through tools, events and contracts**, never by importing each other's code.
 3. **Arrows point one way:** an add-on may need the core or another add-on; the core never names an add-on.
 

@@ -27,28 +27,58 @@
 </tr>
 <tr>
 <td>Calls</td>
-<td><a href="../../api/messaging.html#shutdownrequested"><code>ShutdownRequested</code></a> (<code>reason="console exit"</code>): a command the core handles, sent on the exit words</td>
+<td><a href="../../api/messaging.html#shutdownrequested"><code>ShutdownRequested</code></a> (<code>reason="console exit"</code>): a command the core handles, sent on the exit words (<code>exit</code>, <code>quit</code>, or the end of stdin)</td>
 </tr>
 <tr>
 <td>Publishes</td>
-<td><a href="../../api/messaging.html#inputreceived"><code>InputReceived</code></a></td>
+<td><a href="../../api/messaging.html#inputreceived"><code>InputReceived</code></a> (<code>source="console_io"</code>)</td>
 </tr>
 <tr>
 <td>Listens to</td>
-<td><a href="../../api/messaging.html#responseready"><code>ResponseReady</code></a>: replies to its inputs, and uncorrelated ones</td>
+<td><a href="../../api/messaging.html#responseready"><code>ResponseReady</code></a>: replies to its own inputs, and uncorrelated ones (the assistant speaking first)</td>
 </tr>
 </tbody>
 </table>
 <h2 id="owns-and-launches">Owns and launches</h2>
 <ul>
-<li><strong>One stdin reader thread per process.</strong> A blocking <code>input()</code> can't be cancelled, so the thread outlives a deactivated module and is reused when it's activated again; lines typed while it's off are dropped.</li>
+<li><strong>One stdin reader thread per process</strong> (<code>_StdinReader</code>, a daemon thread named <code>console-input</code>). A blocking <code>input()</code> can't be cancelled, so the thread outlives a deactivated module and is reused when it's activated again; lines typed while it's off are dropped.</li>
 </ul>
 <h2 id="inner-workings">Inner workings</h2>
-<pre><code class="language-mermaid">flowchart LR
-    You([&quot;You type&quot;]) --&gt; Thread[&quot;stdin thread&quot;] --&gt; Mod[&quot;console_io&quot;]
-    Mod -- InputReceived --&gt; Core[&quot;core&quot;]
-    Core -- ResponseReady --&gt; Mod --&gt; Print[&quot;printed&quot;]
+<p>Everything is in <code>module.py</code>.</p>
+<pre><code class="language-mermaid">classDiagram
+    direction LR
+    class ConsoleIO {
+        &lt;&lt;module&gt;&gt;
+        in module.py
+        +init(ctx) reads prompt, subscribes ResponseReady
+        +start() attaches to the reader, prints the prompt
+        +stop() detaches
+        -_submit(text)
+        -_on_response(event)
+        -_awaiting: ids of inputs with no reply yet
+    }
+    class StdinReader {
+        &lt;&lt;one per process&gt;&gt;
+        in module.py
+        +attach(loop, callback)
+        +detach(callback)
+        -_run() the console-input thread
+    }
+    ConsoleIO --&gt; StdinReader : attach · detach
+    StdinReader ..&gt; ConsoleIO : call_soon_threadsafe(_submit, line)
 </code></pre>
+<p>In the diagram, <code>StdinReader</code> is the code's <code>_StdinReader</code>: the leading underscore is left out of a class's name there.</p>
+<pre><code class="language-mermaid">flowchart LR
+    You([&quot;You type&quot;]) --&gt; Thread[&quot;console-input thread&lt;br/&gt;_StdinReader._run&quot;]
+    Thread -- &quot;call_soon_threadsafe&quot; --&gt; Sub[&quot;ConsoleIO._submit&quot;]
+    Sub -- &quot;a line: InputReceived&quot; --&gt; Core[&quot;core&quot;]
+    Sub -- &quot;exit · quit: ShutdownRequested&quot; --&gt; Core
+    Core -- ResponseReady --&gt; Resp[&quot;ConsoleIO._on_response&quot;] --&gt; Print[&quot;printed, then the prompt&quot;]
+</code></pre>
+<ul>
+<li><strong>Which replies are printed:</strong> a <code>ResponseReady</code> with a <code>correlation_id</code> is printed only if it answers an input this module published (the id is in <code>_awaiting</code>); one with no <code>correlation_id</code> is always printed. Replies to other clients' inputs are skipped.</li>
+<li><strong>An empty line</strong> only prints the prompt again. <strong>The end of stdin</strong> counts as <code>exit</code> and ends the thread.</li>
+</ul>
 <h2 id="planned">Planned</h2>
 <p>Nothing specific. A core module: part of the main app.</p>
 <footer>Generated from <code>src/assistant/modules/console_io/docs/architecture.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>

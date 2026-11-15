@@ -33,7 +33,7 @@
 </tr>
 <tr>
 <td>requires / optional</td>
-<td>none (uses <a href="../../api/agents.html#iagentnames"><code>IAgentNames</code></a>, the core's Callers: the names, and <code>is_you</code> for who is you)</td>
+<td>none (uses <a href="../../api/agents.html#iagentnames"><code>IAgentNames</code></a>, the core's Callers: the names, and <code>is_you</code> for who is you; <code>IModuleDoor</code> and <code>IPageOpener</code> like every agent; <code>ITaskAgent</code> to find the asking agent)</td>
 </tr>
 <tr>
 <td>needs</td>
@@ -50,11 +50,36 @@
 </tbody>
 </table>
 <h2 id="config">Config</h2>
-<p>Defaults in <code>module.toml</code> in this module's folder, its kinds of helper included: the keys at its top level are defaults for every kind (<code>permission_mode</code>, <code>permission_timeout</code>, <code>chrome = true</code>; never <code>needs</code> or <code>packages</code>), and <code>[agents.&lt;kind&gt;]</code> is one kind. your <code>config/task_agents.toml</code> (top-level keys, gitignored; <code>[modules.task_agents]</code> in <code>config/local.toml</code> still works, last) only overrides them, key by key: <code>[agents.&lt;kind&gt;]</code> there (<code>[modules.task_agents.agents.&lt;kind&gt;]</code> in <code>config/local.toml</code>) changes the keys it names of a shipped kind, or adds a kind. <code>config/default.toml</code> has no section for it. A kind takes the keys of main_assistant's config plus <code>description</code>, <code>prompt</code>, <code>autostart</code> (start at launch; default false) and <code>instances</code> (how many to autostart). The shipped kinds: <code>helper</code> works in <code>../assistant-helper</code> (outside the repo, which the Main Assistant writes); <code>rezi</code> (the Rezi helper) in <code>../assistant-rezi</code>, reading the repo's <code>docs</code> (point it at your own folders in <code>config/task_agents.toml</code> or <code>config/local.toml</code>). Neither is autostarted.</p>
+<p>Defaults in <code>module.toml</code> in this module's folder, its kinds of helper included: the keys at its top level are defaults for every kind (<code>permission_mode = "acceptEdits"</code>, <code>permission_timeout = 600.0</code>, <code>chrome = true</code>; never <code>needs</code> or <code>packages</code>), and <code>[agents.&lt;kind&gt;]</code> is one kind. Your <code>config/task_agents.toml</code> (top-level keys, gitignored; <code>[modules.task_agents]</code> in <code>config/local.toml</code> still works, last) only overrides them, key by key: <code>[agents.&lt;kind&gt;]</code> there (<code>[modules.task_agents.agents.&lt;kind&gt;]</code> in <code>config/local.toml</code>) changes the keys it names of a shipped kind, or adds a kind. <code>config/default.toml</code> has no section for it. A kind takes the keys of main_assistant's config plus <code>description</code>, <code>prompt</code>, <code>autostart</code> (start at launch; default false) and <code>instances</code> (how many to autostart; default 1).</p>
+<p>The shipped kinds, neither autostarted:</p>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Workspace</th>
+<th>Tools</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>helper</code></td>
+<td><code>../assistant-helper</code> (outside the repo, which the Main Assistant writes)</td>
+<td><code>Read,Write,Edit,Glob,Grep</code></td>
+<td>transcript <code>helper.jsonl</code></td>
+</tr>
+<tr>
+<td><code>rezi</code></td>
+<td><code>../assistant-rezi</code></td>
+<td><code>Read,Write,Edit,Glob,Grep,WebSearch,WebFetch,PowerShell</code></td>
+<td>reads the repo's <code>docs</code> (<code>read_dirs</code>); transcript <code>rezi.jsonl</code>; its prompt finds the <code>rezi.*</code> items on the door. Point it at your own folders in <code>config/task_agents.toml</code> or <code>config/local.toml</code></td>
+</tr>
+</tbody>
+</table>
 <h2 id="code-and-tests">Code and tests</h2>
 <ul>
-<li><code>src/assistant/modules/task_agents/module.py</code>, <code>module.toml</code> (defaults and kinds, <code>needs</code>, <code>packages</code>); <code>src/assistant/infra/profile_agent.py</code></li>
-<li><code>tests/test_task_agents.py</code> in this folder (on the <a href="../../api/testkit.html">test kit</a>): its defaults and kinds under <code>module.toml</code>; two agents at once, <code>STATUS:</code> to the coordinator, <code>NEED:</code> held until focused, the cap refusing a fourth extra agent, the door under each agent's name, a kind's grant reaching all its helpers, an idle session restarting on a grant and a busy one waiting)</li>
+<li><code>src/assistant/modules/task_agents/module.py</code> (<code>TaskAgentsModule</code>, <code>HELPER_PROMPT</code>, <code>kind_configs</code>, <code>agent_configs</code>, <code>instances</code>, <code>launched_config</code>), <code>module.toml</code> (defaults and kinds, <code>needs</code>, <code>packages</code>); <code>src/assistant/infra/profile_agent.py</code>, <code>infra/agent_kit.py</code></li>
+<li><code>tests/test_task_agents.py</code> in this folder (on the <a href="../../api/testkit.html">test kit</a>): its defaults and kinds under <code>module.toml</code>; two agents at once, <code>STATUS:</code> to the coordinator, <code>NEED:</code> held until focused, the cap refusing a fourth extra agent, the door under each agent's name, a kind's grant reaching all its helpers, an idle session restarting on a grant and a busy one waiting</li>
 <li>Centrally: <code>tests/test_agent_names.py</code> (launch proposes, allowed, denied, refused from the Talker or with no task)</li>
 <li><code>tests/test_agent_tabs.py</code> (opened by you: idle or with a task, free names, a denied access card, closing)</li>
 <li><code>docs/</code>: this overview, <a href="architecture.html">Architecture</a>, <a href="tools.html">Tools</a> (generated from its menu), and <code>docs.toml</code> (its docs tab and group)</li>

@@ -12,7 +12,7 @@
 <nav data-root="../" data-page="agents/index.html"></nav>
 <main>
 <h1 id="agents">Agents</h1>
-<p>How we run and work with the agents: setup, experiments, and what we've learned. How they fit the system (who is who, where each works, which CLAUDE.md it loads) is on the <a href="../architecture/agents.html">Agents architecture page</a>.</p>
+<p>How we run and work with the agents: setup, experiments, and what we've learned. How they fit the system (who is who, where each works, which CLAUDE.md it loads) is on the <a href="../architecture/agents.html">Agents architecture page</a>; the classes and which method calls which are on <a href="../architecture/agents-code.html">Agents: code layout</a>.</p>
 <p>The Talker, the Main Assistant and the Agent Hub start with <code>python -m assistant</code>, shown in the <a href="runtime.html#temp-ui">temp UI</a>. See <a href="runtime.html">Agent runtime</a> and <a href="self-improvement.html">self-improvement</a>.</p>
 <h2 id="roles">Roles</h2>
 <table>
@@ -27,12 +27,12 @@
 <tr>
 <td><strong>Talker</strong></td>
 <td>Talks with you; hands off work; reports progress; relays questions. One per agent tab</td>
-<td><code>claude -p</code> session, faster model (<code>sonnet</code>), no built-in tools, only the module door's three tools</td>
+<td><code>claude -p</code> session (<code>TalkerSession</code>), faster model (<code>sonnet</code>), no built-in tools, only the module door's three tools</td>
 </tr>
 <tr>
 <td><strong>Main Assistant</strong></td>
 <td>Your main AI: reasons, plans, does the work, coordinates the other agents</td>
-<td><code>claude -p</code> session (Claude Code) with file tools, working in the repo</td>
+<td>A <code>ProfileAgent</code>: a <code>claude -p</code> session (Claude Code) with file tools, working in the repo</td>
 </tr>
 <tr>
 <td><strong>Module agents</strong></td>
@@ -54,18 +54,19 @@
 <h2 id="how-the-sessions-run">How the sessions run</h2>
 <ul>
 <li>Each agent is one <code>claude -p --input-format stream-json --output-format stream-json</code> process. The Talker's is <strong>long-lived</strong>, so it keeps the conversation. The Main Assistant gets a <strong>fresh one per task</strong>, and per handoff within a task, so a task's context holds only that task (<a href="runtime.html#fresh-sessions-and-handoffs">fresh sessions and handoffs</a>).</li>
+<li><strong>When a process starts:</strong> the main tab's Talker and the Main Assistant with the app; a helper tab's Talker on that tab's first use; a module agent's or a helper's on its first task.</li>
 <li><strong>Worker context and batching:</strong> the Main Assistant is reminded at 150k and hands off to a fresh session by itself; its prompt says to batch edits, and a hook adds a note to its second edit to a file, once per file. Neither interrupts it (<a href="runtime.html#fresh-sessions-and-handoffs">runtime</a>, <a href="../architecture/decisions.html#decided">decision</a>).</li>
 <li><strong>Usage:</strong> each session's context now (what every call resends) and its tokens since launch (tokens only), worker and Talker apart. The Talker always knows both and warns you past 150k; the temp UI shows the selected tab's pair live. A Reset starts either one fresh.</li>
 <li>Messages in and out are <strong>JSON lines</strong> over stdin and stdout. The owning module, through <a href="../api/infra.html#claudesession"><code>ClaudeSession</code></a>, writes the agent's input and reads its event stream.</li>
-<li><strong>Transcripts for debugging:</strong> every line in and out goes to a transcript per agent (<code>talker.jsonl</code>, <code>main_assistant.jsonl</code>, …; <code>transcript</code> in each module's config, a file name), next to the app's own <code>assistant.log</code>, in one folder per launch: <code>logs/&lt;start time&gt;_&lt;theme&gt;/</code> (<a href="../architecture/core.html#logging">Logging</a>).</li>
+<li><strong>Transcripts for debugging:</strong> every line in and out goes to a transcript per agent (<code>talker.jsonl</code>, <code>talker-&lt;agent&gt;.jsonl</code> for a helper tab's Talker, <code>main_assistant.jsonl</code>, <code>&lt;helper name&gt;.jsonl</code>, …; <code>transcript</code> in each module's config, a file name), next to the app's own <code>assistant.log</code>, in one folder per launch: <code>logs/&lt;start time&gt;_&lt;theme&gt;/</code> (<a href="../architecture/core.html#logging">Logging</a>).</li>
 <li>Agents never talk to each other directly; everything goes through the Hub's menu on the module door, and the core.</li>
 <li>Started with <code>--strict-mcp-config</code>, so your claude.ai MCP connectors aren't loaded; the module door is the only MCP server a session sees.</li>
 <li>Runs on your <strong>Claude subscription</strong> (terms checked for personal use). The session layer stays swappable to an API key.</li>
 </ul>
 <h2 id="permissions">Permissions</h2>
 <ul>
-<li><strong>Talker:</strong> no built-in tools; only the module door's three tools (list modules, show a menu, use an item). Every item it uses passes the core's one gate.</li>
-<li><strong>Main Assistant:</strong> the same access as Claude Code in this repo (decided 2026-10-26). Every built-in tool (<code>tools = "default"</code>, shell included), <code>acceptEdits</code> mode, and the repo as its working folder, so it loads <code>CLAUDE.md</code> and reads the docs like Claude Code does. Settings in its <code>module.toml</code> (<code>modules/main_assistant/</code>; your <code>config/main_assistant.toml</code>, or <code>[modules.main_assistant]</code> in <code>config/local.toml</code>, overrides them): (<code>workspace</code>, <code>read_dirs</code>, <code>write_dirs</code>, <code>allowed_commands</code>):</li>
+<li><strong>Talker:</strong> no built-in tools; only the module door's three tools (list modules, show a menu, use an item). Every item it uses passes the core's one gate. It is never in Auto.</li>
+<li><strong>Main Assistant:</strong> the same access as Claude Code in this repo. Every built-in tool (<code>tools = "default"</code>, shell included), <code>acceptEdits</code> mode, and the repo as its working folder, so it loads <code>CLAUDE.md</code> and reads the docs like Claude Code does. Settings in its <code>module.toml</code> (<code>modules/main_assistant/</code>; your <code>config/main_assistant.toml</code>, or <code>[modules.main_assistant]</code> in <code>config/local.toml</code>, overrides them): <code>workspace</code>, <code>read_dirs</code>, <code>write_dirs</code>, <code>allowed_commands</code>:</li>
 </ul>
 <table>
 <thead>
@@ -84,15 +85,16 @@
 <td><code>allowed_commands</code>: the tests (<code>.\.venv\Scripts\python -m pytest</code>), <code>.\.venv\Scripts\ruff check</code>, the docs build, read-only git (<code>git status</code>, <code>git diff</code>, <code>git log</code>, <code>git show</code>), and <code>Get-ChildItem</code>, <code>Get-Content</code>, <code>Select-String</code>, with any arguments</td>
 </tr>
 <tr>
-<td><strong>Asks you, each time</strong></td>
+<td><strong>Asks you, each time</strong> (in Manual)</td>
 <td>other shell commands (git commit, push, reset, checkout, deleting files, installs, network, scripts it writes itself), the rest of <code>.claude/</code>, anything outside the repo</td>
 </tr>
 </tbody>
 </table>
+<p>In Auto (only you switch it on, with the button) nothing asks, except <code>git push</code>, which is blocked (<a href="runtime.html#permission-mode">permission mode</a>).</p>
 <p>Its <code>debugger</code> subagent works under the same rules; its requests come to you the same way.</p>
 <p>Both agents' prompts state these permissions, so they don't have to find out by trying. The <a href="../architecture/permissions.html#repo-zones">repo zones</a> are recorded; see that page for which are enforced.
-- <strong>Module agents and helpers:</strong> each asks for its access list on one card when its module turns on (a helper: at launch). A module agent also gets a write grant on its own module folder; a helper doesn't (<a href="../architecture/permissions.html">permissions</a>).
-- <strong>Permission requests:</strong> when an agent uses a tool its rules don't allow, the request comes to you: Allow / Deny buttons on a card in the temp UI's Talker pane, or tell the Talker yes or no. Each answer covers that one use. Unanswered requests are denied after 10 minutes (<code>permission_timeout</code>). The Talker never answers on its own.
+- <strong>Module agents and helpers:</strong> each asks for its access list on one card when its module turns on (a launched helper: at launch, for its kind). A module agent also gets a write grant on its own module folder; a helper doesn't (<a href="../architecture/permissions.html">permissions</a>).
+- <strong>Permission requests:</strong> when an agent uses a tool its rules don't allow, the request comes to you: Allow / Deny buttons on a card in the temp UI's Talker pane, or tell the Talker yes or no. Each answer covers that one use. Unanswered requests are denied after 10 minutes (<code>permission_timeout</code>). The Talker never answers on its own: its ALLOW / DENY counts only in a turn your message started, for a card that was already open then.
 - <strong>"You" means both.</strong> To you the Talker and the Main Assistant are one assistant, and both prompts say so.</p>
 <h2 id="limits">Limits</h2>
 <ul>
@@ -100,7 +102,7 @@
 <li>No scheduling, queues or distributed machinery until needed.</li>
 </ul>
 <h2 id="workflow-skills">Workflow skills</h2>
-<p>Project skills in <code>.claude/skills/</code>, used by Claude Code and the Main Assistant alike. <code>CLAUDE.md</code> says when each applies.</p>
+<p>Project skills in <code>.claude/skills/</code>, used by Claude Code and the Main Assistant alike. <code>CLAUDE.md</code> says when the first four apply.</p>
 <table>
 <thead>
 <tr>
@@ -130,12 +132,29 @@
 <td>Regenerates the browsable HTML in <code>docs/html/</code></td>
 <td>Whenever a file under <code>docs/</code> (Markdown) is created, edited, renamed, or deleted</td>
 </tr>
+<tr>
+<td><code>next-steps-html</code></td>
+<td>Builds the change notes to their own HTML output, <code>docs/html-next-steps/</code></td>
+<td>Whenever a file under <code>docs/next-steps/</code> changes, or a note moves into the permanent docs</td>
+</tr>
+<tr>
+<td><code>app-update</code></td>
+<td>A change note first, your check, then the build, then the offer to relaunch</td>
+<td>Whenever you ask for a change to the app itself</td>
+</tr>
+<tr>
+<td><code>commit</code></td>
+<td>Groups changes into a handful of commits with short titles, shows the proposal first, commits locally only</td>
+<td>Whenever you ask to split, group or make commits</td>
+</tr>
 </tbody>
 </table>
 <h2 id="pages">Pages</h2>
 <ul>
 <li><a href="runtime.html">Agent runtime</a>: how the agents are spawned, behave, and talk to each other</li>
 <li><a href="self-improvement.html">Self-improvement</a>: the plan for the assistant to read and change its own code and docs, and how permissions get granted</li>
+<li><a href="prompt-only-rules.html">Rules only a prompt enforces</a>: the rules that hold only because a prompt says so, and what would enforce each in code</li>
+<li><a href="measuring.html">Measuring the agents</a>: a line per finished task, the replay cases, the core's counters and trace</li>
 <li><a href="spike.html">Two-Claude spike</a>: the disposable experiment and its findings</li>
 </ul>
 <footer>Generated from <code>docs/agents/README.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>

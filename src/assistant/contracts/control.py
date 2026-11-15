@@ -105,9 +105,8 @@ class AddModule(Command):
 
 class RemoveModule(Command):
     """Remove a module from this run: turn it off if it's on, and take it out of the module list, so
-    it isn't offered again until `AddModule` loads it. Refused (`failed`, naming them) while another
-    module needs it: an active one that `needs` it or requires something only it provides, or one in
-    `modules.enabled` whose `needs` lists it.
+    it isn't offered again until `AddModule` loads it. Never refused: the active modules that
+    need it stay on, and the result names them.
 
     `purge` deletes its settings, `config/<id>.toml` and `config/<id>.local.toml`, and nothing else;
     without it nothing is deleted. Its folder is never deleted (that's yours to do), and

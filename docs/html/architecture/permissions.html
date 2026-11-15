@@ -22,7 +22,7 @@
 <p>One <strong>permissions handler</strong> knows three things:</p>
 <ol>
 <li><strong>What the app has:</strong> real capabilities it can check, such as Windows location being on, a microphone being present, or a Google account being connected. Each comes from a permission source (planned).</li>
-<li><strong>What each module needs:</strong> declared in its manifest (<code>permissions</code>, <code>optional_permissions</code>). A task-agent module declares <code>agent.access</code> and lists its access in its config.</li>
+<li><strong>What each module needs:</strong> declared in its manifest (<code>permissions</code>, <code>optional_permissions</code>). A task-agent module (<code>job_search</code>, <code>cv</code>, <code>task_agents</code>) declares <code>agent.access</code> and lists its access in its config; <code>voice_in</code> declares the optional <code>microphone</code>.</li>
 <li><strong>What you've granted each module:</strong> saved across restarts in <code>config/permissions.toml</code> (yours, gitignored), for example "job_search → job_search_agent: read <code>C:\Jobs</code>, use Chrome".</li>
 </ol>
 <p>A module may use a permission only when the app has it <strong>and</strong> you've granted it to that module.</p>
@@ -31,9 +31,9 @@
 <p>The handler is part of the core, not a module (<a href="decisions.html#decided">decisions</a>), so nothing can turn its guardrails off:</p>
 <ul>
 <li><strong>Always on.</strong> No module or agent can turn it off or reload it. It isn't in the module list.</li>
-<li><strong>Generic.</strong> It gets only the core's generic parts from <code>App</code>: the router's <code>send</code>, the bus's <code>publish</code>, the container's <code>get_one</code> (for <a href="../api/agents.html#iagentnames"><code>IAgentNames</code></a> at revoke time), and <code>mode_of</code>, each agent's mode from the core's Callers port. It imports no module.</li>
+<li><strong>Generic.</strong> It gets only the core's generic parts from <code>App</code>: the router's <code>send</code>, the bus's <code>publish</code>, the container's <code>get_one</code> (for <a href="../api/agents.html#iagentnames"><code>IAgentNames</code></a>, when an agent asks for more access and at revoke time), and <code>mode_of</code>, each agent's mode from the core's Callers port. It imports no module.</li>
 <li><strong>No module-specific logic.</strong> A module only declares <code>agent.access</code> and lists its access in config. The handler never starts a task: the <a href="#the-review">review</a> is a listener's job (the Agent Hub's). The one task call it makes is a revoke's stop: when a revoke turns a module off, it cancels that module's agents' running tasks (<code>GetTaskStatus</code> / <code>CancelTask</code>).</li>
-<li><strong>It names no agent:</strong> the reviewer (<code>main_assistant</code>), "you" (<code>temp_ui</code>) and the relays (<code>talker</code>) are set in <code>config/default.toml</code> under <code>[core.permissions]</code>; the code's defaults are empty (principle 21).</li>
+<li><strong>Who reviews and who is you come from config:</strong> the reviewer (<code>main_assistant</code>), "you" (<code>temp_ui</code>) and the relays (<code>talker</code>) are set in <code>config/default.toml</code> under <code>[core.permissions]</code>; the code's defaults are empty (principle 21). One name is left in the code: the <code>talker:</code> prefix (<code>TALKER_PREFIX</code> in <code>handler.py</code>), which maps a helper tab's Talker to its agent's mode (<a href="decisions.html#open-decisions">decisions</a>).</li>
 <li><strong>Its grant calls are on the core's menu</strong> (id <code>core</code>), beside <code>modules.*</code>: <code>permissions.grants / grant / request / revoke</code> (<a href="../api/control.html#the-cores-menu">API</a>).</li>
 </ul>
 <p>There's no <code>IPermissions</code> contract and no permissions module.</p>
@@ -55,7 +55,8 @@
 <h3 id="two-card-roads">Two card roads</h3>
 <ul>
 <li><strong>The handler's cards</strong> (this page): access lists, an agent's grant, request or revoke, a message between agents, and <code>confirm</code> before a risky step. All are <code>PermissionRequested</code>, answered with <code>AnswerPermissionRequest</code>.</li>
-<li><strong>An agent's own card:</strong> a <code>claude</code> tool request outside its rules, or an approval it asks for (a helper launch, a <code>RELOAD:</code> / <code>ADD_MODULE:</code> line). Its <code>PermissionGate</code> sends a <code>permission</code> report to the Agent Hub's task board. The Hub holds the agent's task until you answer with <code>AnswerPermission</code> (a control command too). The Talker answers through <code>hub.answer</code>. How an agent waits: <a href="../agents/runtime.html#permission-mode">runtime</a>.</li>
+<li><strong>An agent's own card:</strong> a <code>claude</code> tool request outside its rules, or an approval it asks for through <code>request_approval</code> (a helper launch). Its <code>PermissionGate</code> sends a <code>permission</code> report to the Agent Hub's task board. The Hub holds the agent's task until you answer with <code>AnswerPermission</code> (a control command too). The Talker answers through <code>hub.answer</code>. How an agent waits: <a href="../agents/runtime.html#permission-mode">runtime</a>.</li>
+<li><strong>The Talker's answer counts only on your turn,</strong> on both roads. Its ALLOW / DENY is passed on only in a turn your message started, and only for a card that was already open when that message arrived (<code>open_card</code> and <code>card_clock</code> in <code>talker/session.py</code>). In any other turn (a task update, a status, a card being read out) the answer is dropped, logged as a warning, and the Talker is told on a <code>[Status]</code> line before its next input. The card stays open. Why: an answer must follow your words, never the Talker's own reading of a card.</li>
 </ul>
 <h2 id="how-a-module-uses-it">How a module uses it</h2>
 <p>Every module uses the same calls on its own context, <code>ctx.permissions</code>:</p>
@@ -78,11 +79,11 @@ result = await ctx.permissions.confirm("restart the app", step, caller=agent_id)
 <li><strong>Fixed rules:</strong> never submit or send anything (a prompt rule, not enforced in code); protected paths are never granted; sessions start in Manual.</li>
 <li><strong>Sessions always start in Manual.</strong> A list can't start an agent in Auto: <code>permission_mode</code> in config is clamped to <code>default</code>, <code>acceptEdits</code> or <code>plan</code> (<a href="../api/infra.html#agentprofile"><code>manual_claude_mode</code></a>). Auto stays your button.</li>
 <li>A denied card, or no answer in 10 minutes, leaves the module off. A denial is saved too, so the same list asks again only when it changes.</li>
-<li><strong>In Auto:</strong> a module turned on by an agent in Auto (<code>modules.on</code> passes its caller on, so the modules it requires count too) gets its list allowed for this launch, not saved, so Manual asks again.</li>
+<li><strong>In Auto:</strong> a module turned on by an agent in Auto (<code>modules.on</code> passes its caller on, so the modules it requires count too) gets its list allowed for this launch, not saved, so Manual asks again. Writes to the protected zone are still taken off.</li>
 </ul>
 <p>The agent is built from the config cut down to what you allowed (<a href="../api/infra.html#agent_access"><code>granted_config</code></a>). A trimmed folder never becomes a rule, so <code>claude</code> asks for it with a normal card.</p>
 <h3 id="the-flow">The flow</h3>
-<p>A module's start can't wait on a card (<code>ActivateModule</code> would time out). So <code>request_set(wait=False)</code> raises <code>AccessPending</code>: the start ends, the module stays off, and the handler turns it on after your Allow. A helper launched inside an approved run waits for the card instead (<code>wait=True</code>).</p>
+<p>A module's start can't wait on a card (<code>ActivateModule</code> would time out). So <code>request_set(wait=False)</code> raises <code>AccessPending</code>: the start ends, the module isn't on (its state is <code>failed</code>, logged as one info line, not an error), and the handler turns it on after your Allow. A helper launched inside an approved run waits for the card instead (<code>wait=True</code>).</p>
 <pre><code class="language-mermaid">sequenceDiagram
     actor You
     participant C as Core (lifecycle)
@@ -91,13 +92,16 @@ result = await ctx.permissions.confirm("restart the app", step, caller=agent_id)
     participant R as Agent Hub (Reviewer)
     participant U as temp UI / Talker
     You-&gt;&gt;C: modules.on job_search
-    C-&gt;&gt;M: start()
-    M-&gt;&gt;P: request_set(list, subject job_search_agent)
+    C-&gt;&gt;M: init(ctx), then start()
+    M-&gt;&gt;P: ctx.permissions.request_set(list, subject job_search_agent)
     alt saved grant, same fingerprint
         P--&gt;&gt;M: the granted items
         M-&gt;&gt;M: build the agent from them
+    else turned on by an agent in Auto
+        P--&gt;&gt;M: the list without refused items, nothing saved
     else new or changed list
-        P--&gt;&gt;M: AccessPending (start ends, module off)
+        P--&gt;&gt;M: AccessPending (start ends, state failed)
+        P-&gt;&gt;P: take off refused writes, add rule warnings
         P-&gt;&gt;R: ReviewAccessList (command, router)
         R-&gt;&gt;R: a short task on the reviewer
         R-&gt;&gt;P: AddCardNotes (command, router), or not_available: not reviewed
@@ -105,7 +109,7 @@ result = await ctx.permissions.confirm("restart the app", step, caller=agent_id)
         U-&gt;&gt;You: card with tick boxes
         You-&gt;&gt;U: Allow (ticked items)
         U-&gt;&gt;P: AnswerPermissionRequest (command, router)
-        P-&gt;&gt;P: save the grant
+        P-&gt;&gt;P: save the grant (GrantStore.put)
         P-)U: PermissionChanged (event, bus)
         P-&gt;&gt;C: ActivateModule(job_search)
         C-&gt;&gt;M: start() → the saved grant matches
@@ -114,13 +118,13 @@ result = await ctx.permissions.confirm("restart the app", step, caller=agent_id)
 <h3 id="the-review">The review</h3>
 <p>The review is a listener's job (<a href="decisions.html#decided">D6</a>): the core asks, the Agent Hub runs it. <strong>Why:</strong> the core never starts a task, so it never names an agent kind.</p>
 <ul>
-<li><strong>The ask:</strong> before a list's card shows, the handler sends <code>ReviewAccessList(request_id, reviewer, who, reason, items, warnings, timeout)</code>. The reviewer's id is in <code>[core.permissions] reviewer</code> (<code>main_assistant</code>).</li>
+<li><strong>The ask:</strong> before a list's card shows, the handler sends <code>ReviewAccessList(request_id, reviewer, who, reason, items, warnings, timeout)</code>. The reviewer's id is in <code>[core.permissions] reviewer</code> (<code>main_assistant</code>). With no reviewer set, no review is asked and the card shows without the "not reviewed" mark.</li>
 <li><strong>The Agent Hub handles it</strong> (<code>agent_hub/review.py</code>, <code>Reviewer</code>): it starts the review as a short task on the reviewer, watches for its end, and cancels it on timeout. It answers with <code>AddCardNotes(request_id, notes, reviewed)</code>, <code>reviewed=False</code> when the review didn't finish. If the task can't start (the reviewer is busy), it answers <code>ReviewAccessList</code> with <code>not_available</code> at once.</li>
 <li><strong>The core handles <code>AddCardNotes</code></strong> (<code>PermissionsHandler.add_notes</code>): it keeps at most 8 notes, marked as the review's. A late answer, with no card waiting, is refused.</li>
 <li><strong>No Hub:</strong> the router answers <code>ReviewAccessList</code> with <code>not_available</code> at once, so the card shows "not reviewed" with no wait. <strong>Why a command pair, not an event:</strong> an event has no answer, so with no listener the card would wait the whole timeout. The handler waits at most the review's timeout plus 5 s.</li>
 </ul>
 <h3 id="grants-per-kind-of-agent">Grants per kind of agent</h3>
-<p>A grant is saved per module and <strong>subject</strong>: the kind of agent, not each copy. The job agent's subject is <code>job_search_agent</code>. For <code>task_agents</code> the subject is the kind: <code>helper_2</code> shares <code>helper</code>'s grant, and so does every helper launched from that kind. One section of <code>config/permissions.toml</code> per module and subject holds the fingerprint, the asked and granted keys, whether it was denied, and the date. It changes only through the handler's calls. The file is yours (it holds your paths), so it's gitignored, and it's never read as a module's settings. If it's missing at startup and an old <code>data/permissions.toml</code> exists, the handler copies that across once (<code>copy_old_grants</code> in <code>store.py</code>) and leaves it in place.</p>
+<p>A grant is saved per module and <strong>subject</strong>: the kind of agent, not each copy. The job agent's subject is <code>job_search_agent</code>. For <code>task_agents</code> the subject is the kind: <code>helper_2</code> shares <code>helper</code>'s grant, and so does every helper launched from that kind. One section of <code>config/permissions.toml</code> per module and subject holds the fingerprint, the asked and granted keys, whether it was denied, the date, and any added keys (<code>Grant</code> in <code>store.py</code>). It changes only through the handler's calls. The file is yours (it holds your paths), so it's gitignored, and it's never read as a module's settings. If it's missing at startup and an old <code>data/permissions.toml</code> exists, the handler copies that across once (<code>copy_old_grants</code> in <code>store.py</code>) and leaves it in place.</p>
 <h3 id="messages-between-agents">Messages between agents</h3>
 <p>When an agent messages another agent that isn't its own child task (<code>hub.send</code> with <code>agent_id</code>), the Agent Hub's message gate (<code>agent_hub/gate.py</code>, <code>MessageGate</code>) asks first, with one item, <code>message:&lt;receiver&gt;</code> (<code>AccessKind.MESSAGE</code>).</p>
 <ul>
@@ -216,10 +220,6 @@ result = await ctx.permissions.confirm("restart the app", step, caller=agent_id)
 <td>Only <code>with_dependents</code> (<code>ask_when</code>)</td>
 </tr>
 <tr>
-<td>An agent's <code>RELOAD:</code> / <code>ADD_MODULE:</code> line</td>
-<td>The agent's own card (<code>PermissionGate.ask(..., always=True)</code>, the <a href="#two-card-roads">second road</a>), held on its task, shown in Auto too</td>
-</tr>
-<tr>
 <td>The Talker's restart (its <code>RESTART</code> tag)</td>
 <td>A <code>confirm</code> card from its code (<code>ctx.permissions.confirm</code>); on Allow the Talker sends <code>ShutdownRequested(restart=True)</code></td>
 </tr>
@@ -231,6 +231,8 @@ result = await ctx.permissions.confirm("restart the app", step, caller=agent_id)
 <li><strong><code>ask="risky"</code></strong> is a lesser mark: it asks unless the caller is in Auto. No item uses it.</li>
 <li><strong>The answer:</strong> a menu call returns at once ("Asked the user on a card …"). <strong>Why:</strong> the router's timeout would cut a waiting call. On Allow the handler runs the step itself, and the outcome reaches the caller as a note. Deny runs nothing, and the agent gets a note.</li>
 <li><strong><code>ctx.permissions.confirm(what, step, caller=...)</code></strong> with <code>wait=True</code> returns the step's <code>Result</code>. With no handler (a bare test context) it logs and runs the step.</li>
+<li><strong>An agent's reload or add is the first row.</strong> It calls <code>modules.reload</code> or <code>modules.add</code> on the core's menu; there is no last-line tag and no other road. The call passes the gate, shows the confirm card (in Auto too), and on your Allow the core sends the command.</li>
+<li><strong>An agent can't reload its own module with <code>now</code>:</strong> the menu item refuses it ("your own module"), since that would end its session mid-turn. The check is in the item's own code, which for an agent runs after your Allow on the confirm card: the card still shows, and the agent gets the refusal as the outcome note. Without <code>now</code> the reload waits for its task to end.</li>
 <li><strong>Not covered:</strong> <code>scripts/restart_app.ps1</code> runs outside the app, so it has no card.</li>
 </ul>
 <h2 id="permission-names">Permission names</h2>
@@ -269,6 +271,7 @@ result = await ctx.permissions.confirm("restart the app", step, caller=agent_id)
 </tr>
 </tbody>
 </table>
+<p>In today's manifests only <code>agent.access</code> (<code>job_search</code>, <code>cv</code>, <code>task_agents</code>) and the optional <code>microphone</code> (<code>voice_in</code>) are declared; the other names are planned.</p>
 <h2 id="what-happens-when-one-is-missing">What happens when one is missing</h2>
 <table>
 <thead>
@@ -307,55 +310,131 @@ result = await ctx.permissions.confirm("restart the app", step, caller=agent_id)
 <h2 id="classes">Classes</h2>
 <pre><code class="language-mermaid">classDiagram
     class Manifest {
-        &lt;&lt;built&gt;&gt;
+        &lt;&lt;contracts&gt;&gt;
         +permissions: tuple~str~
         +optional_permissions: tuple~str~
     }
     class ModuleContext {
-        &lt;&lt;built&gt;&gt;
+        &lt;&lt;contracts&gt;&gt;
         +permissions: ModulePermissions
     }
     class ModulePermissions {
-        &lt;&lt;built&gt;&gt;
+        &lt;&lt;contracts&gt;&gt;
         +has(name) bool
         +request(name, reason) bool
         +request_set(items, reason, subject, wait) items
         +own_agent(agent_id, subject)
         +granted(item, agent_id) bool
         +ask(item, agent_id, reason) bool
-        +confirm(what, step, caller, reason, wait, risky) Result
+        +confirm(what, action, caller, reason, wait, risky) Result
+    }
+    class AccessItem {
+        &lt;&lt;contracts&gt;&gt;
+        +kind: AccessKind
+        +target: str
+        +key
+        +label
+        +trimmable
+        +from_key(key) AccessItem
+    }
+    class AccessNote {
+        &lt;&lt;contracts&gt;&gt;
+        +text
+        +items: keys
+        +source: rule, review or refused
     }
     class PermissionsPort {
-        &lt;&lt;built, core&gt;&gt;
-        bound to one module id
+        &lt;&lt;core&gt;&gt;
+        in port.py
+        +module_id
+        has() and request(): log and allow
     }
     class PermissionsHandler {
-        &lt;&lt;built, core&gt;&gt;
+        &lt;&lt;core&gt;&gt;
+        in handler.py
+        +store: GrantStore
+        +PUBLISHES
+        +from_config(config, send, publish, find, mode_of, config_dir, counters)
         +request_set(module_id, subject, items, reason, wait)
-        +confirm(module_id, caller, what, step, wait)
-        +answer(AnswerPermissionRequest)
-        +add_notes(AddCardNotes)
-        +grants() / grant() / request() / revoke()
-        +kind_of(agent_id) / granted() / ask()
+        +own_agent(module_id, agent_id, subject)
+        +kind_of(agent_id) str
+        +granted(module_id, agent_id, item) bool
+        +ask(module_id, agent_id, item, reason) bool
+        +confirm(module_id, caller, what, step, reason, wait, risky) Result
+        +answer(AnswerPermissionRequest) Result
+        +add_notes(AddCardNotes) Result
+        +grants() list
+        +grant(module_id, keys, subject, caller) Result
+        +request(caller, items, reason) Result
+        +revoke(module_id, subject, keys, caller) Result
+        +open_cards() int
+        +close()
+        -_in_auto(caller) bool
+        -_review(card, notes)
+        -_appliers: CardAction to handler
+    }
+    class Card {
+        in handler.py
+        +id
+        +module_id, subject, caller
+        +action: CardAction
+        +items, notes, reason
+        +step, result
+        +reply, outcome: futures
+    }
+    class CardAction {
+        &lt;&lt;enum&gt;&gt;
+        ACCESS
+        GRANT
+        REVOKE
+        MESSAGE
+        CONFIRM
     }
     class GrantStore {
-        &lt;&lt;built, core&gt;&gt;
-        config/permissions.toml
+        &lt;&lt;core&gt;&gt;
+        in store.py
+        +path: config/permissions.toml
+        +get(module_id, subject) Grant
+        +of(module_id) list
+        +all() list
+        +put(grant)
+        +remove(module_id, subject)
+    }
+    class Grant {
+        in store.py
+        +module_id, subject
+        +fingerprint
+        +asked, granted, added: keys
+        +denied, date
+        +with_granted(keys, denied) Grant
+        +with_added(keys) Grant
+    }
+    class rules {
+        &lt;&lt;core&gt;&gt;
+        in rules.py
+        PROTECTED
+        FIXED_RULES
+        +protected_paths(grants_file, config_dir)
+        +refusals(items, protected) dict
+        +rule_warnings(items) list~AccessNote~
     }
     class PermissionsMenu {
-        &lt;&lt;built, core&gt;&gt;
+        &lt;&lt;core&gt;&gt;
+        in menu.py
         permissions.grants / grant / request / revoke
     }
     class Callers {
-        &lt;&lt;built, core&gt;&gt;
-        mode(agent_id)
+        &lt;&lt;core&gt;&gt;
+        in callers.py
+        +mode(agent_id) PermissionMode
     }
     class LifecycleManager {
         &lt;&lt;planned&gt;&gt;
         checks required permissions before start
     }
     class IPermissionSource {
-        &lt;&lt;planned contract, multiple&gt;&gt;
+        &lt;&lt;planned contract&gt;&gt;
+        multiple
         +names() tuple~str~
         +available(name) bool
     }
@@ -363,11 +442,18 @@ result = await ctx.permissions.confirm("restart the app", step, caller=agent_id)
     PermissionsPort ..|&gt; ModulePermissions
     PermissionsPort --&gt; PermissionsHandler : forwards with module id
     PermissionsHandler *-- GrantStore
+    GrantStore o-- Grant
+    PermissionsHandler o-- Card : open cards
+    Card --&gt; CardAction
+    Card o-- AccessItem
+    Card o-- AccessNote
+    PermissionsHandler ..&gt; rules : refusals, rule_warnings
     PermissionsHandler --&gt; Callers : mode_of
     PermissionsMenu --&gt; PermissionsHandler
-    LifecycleManager --&gt; PermissionsHandler : required?
-    PermissionsHandler --&gt; IPermissionSource : what the app has
+    LifecycleManager --&gt; PermissionsHandler : required? (planned)
+    PermissionsHandler --&gt; IPermissionSource : what the app has (planned)
 </code></pre>
+<p><code>App</code> builds the handler with <code>PermissionsHandler.from_config</code> and registers <code>answer</code> for <code>AnswerPermissionRequest</code> and <code>add_notes</code> for <code>AddCardNotes</code>. The gate (<code>dispatch_tool</code>) reaches <code>confirm</code> through a function <code>App</code> hands it. An answered card is applied by its action's handler, looked up in a table (<code>_appliers</code>).</p>
 <p><strong>Messages</strong> (<a href="../api/messaging.html#access-and-permissions">API</a>)</p>
 <table>
 <thead>
@@ -431,6 +517,7 @@ result = await ctx.permissions.confirm("restart the app", step, caller=agent_id)
     P-&gt;&gt;S: True
     S-&gt;&gt;M: True
 </code></pre>
+<p>Today <code>PermissionsPort.request</code> never reaches the handler: it logs and returns True.</p>
 <h3 id="a-module-starts-planned">A module starts (planned)</h3>
 <pre><code class="language-mermaid">flowchart LR
     Start([&quot;Activate module&quot;]) --&gt; Req{&quot;Required&lt;br/&gt;permissions?&quot;}
@@ -440,7 +527,7 @@ result = await ctx.permissions.confirm("restart the app", step, caller=agent_id)
     Check -- no --&gt; Blocked[&quot;State: blocked&lt;br/&gt;reason shown&quot;]
     Run --&gt; Opt[&quot;Optional ones missing&lt;br/&gt;→ those features off&quot;]
 </code></pre>
-<p>Startup never asks you for a single name; a module that's blocked waits until you grant the permission (in the control panel, or by telling the Talker) and is activated again. Access lists differ: the card opens, and your Allow turns the module on.</p>
+<p>Startup never asks you for a single name; a module that's blocked waits until you grant the permission (in the control panel, or by telling the Talker) and is activated again. Access lists differ: the card opens, and your Allow turns the module on. There is no <code>blocked</code> state in the code today (<code>ModuleState</code> has none).</p>
 <h2 id="the-main-assistant">The Main Assistant</h2>
 <p>Its own access isn't on the handler: it keeps its config rules, and its tool requests come on the <a href="#two-card-roads">second card road</a>. It reviews access lists before their cards show. Planned:</p>
 <ul>
@@ -465,15 +552,15 @@ result = await ctx.permissions.confirm("restart the app", step, caller=agent_id)
 </tr>
 <tr>
 <td><strong>Auto</strong></td>
-<td>Full permissions (<code>bypassPermissions</code>), no cards, except <code>git push</code>, which is refused (<code>--disallowedTools</code>; checked against the real <code>claude</code> to hold under bypass). It's told to stop and ask (<code>NEED: Risky: …</code>) before very risky steps: deleting beyond the task, rewriting git history, changing secrets or settings, installing software, spending money, sending anything off the machine, anything hard to undo</td>
+<td>Full permissions (<code>bypassPermissions</code>), no cards, except <code>git push</code>, which is refused (held three ways, <a href="#permission-mode-built">below</a>; checked against the real <code>claude</code> to hold under bypass). It's told to stop and ask (<code>NEED: Risky: …</code>) before very risky steps: deleting beyond the task, rewriting git history, changing secrets or settings, installing software, spending money, sending anything off the machine, anything hard to undo</td>
 </tr>
 </tbody>
 </table>
 <ul>
 <li><strong>Only you switch to Auto</strong>, with the stand-in button in temp UI's Talker pane, after a confirm dialog. <strong>Manual comes from anyone:</strong> the Talker switches back with <code>hub.mode</code>, which the Hub sends on. The Main Assistant can't switch at all. No config starts a session in Auto. <strong>Why:</strong> Auto removes the cards, so only the person the cards protect may turn it on.</li>
-<li><strong>How it's held:</strong> the core handles <a href="../api/agents.html#setpermissionmode"><code>SetPermissionMode</code></a>. Auto only when the stamped sender is you or the core (<code>not_available</code> otherwise). Callers records the mode, then <a href="../api/agents.html#itaskagentset_permission_mode"><code>ITaskAgent.set_permission_mode</code></a> applies it and publishes <a href="../api/agents.html#permissionmodechanged"><code>PermissionModeChanged</code></a>. If the agent refuses, Callers goes back. An agent's own switch to Auto is refused unless Callers already says Auto, and a released id goes back to Manual. The Hub listens to <code>PermissionModeChanged</code> and closes the card that a switch to Auto answered (<code>answered</code>). How a switch takes effect: <a href="../agents/runtime.html#permission-mode">runtime</a>.</li>
+<li><strong>How it's held:</strong> the core handles <a href="../api/agents.html#setpermissionmode"><code>SetPermissionMode</code></a> (<code>App._set_mode</code>). Auto only when the stamped sender is you or the core (<code>not_available</code> otherwise). Callers records the mode, then <a href="../api/agents.html#itaskagentset_permission_mode"><code>ITaskAgent.set_permission_mode</code></a> applies it and publishes <a href="../api/agents.html#permissionmodechanged"><code>PermissionModeChanged</code></a>. If the agent refuses, Callers goes back. An agent's own switch to Auto is refused unless Callers already says Auto, and a released id goes back to Manual. The Hub listens to <code>PermissionModeChanged</code> and closes the card that a switch to Auto answered (<code>answered</code>). How a switch takes effect: <a href="../agents/runtime.html#permission-mode">runtime</a>.</li>
 <li><strong>Where the mode is read:</strong> in two places only.</li>
-<li><strong>On the agent's side, in <code>PermissionGate</code>:</strong> tool requests are allowed (bar <code>git push</code>), and a helper launch through <code>request_approval</code> runs at once. A <code>RELOAD:</code> or <code>ADD_MODULE:</code> line still shows its card.</li>
+<li><strong>On the agent's side, in <code>PermissionGate</code>:</strong> tool requests are allowed (bar <code>git push</code>), and an approval (a helper launch through <code>request_approval</code>) runs at once.</li>
 <li><strong>In the core, in the handler's <code>_in_auto(caller)</code>:</strong> it reads the mode from Callers, so it works with the Hub off. It decides:<ul>
 <li>a message to another agent is Allow once;</li>
 <li><code>permissions.grant / request / revoke</code> are carried out at once;</li>
@@ -482,7 +569,12 @@ result = await ctx.permissions.confirm("restart the app", step, caller=agent_id)
 </li>
 <li><strong>The card still shows</strong> for you, an unknown caller, or the main tab's plain <code>talker</code>.</li>
 <li><strong>What Auto never skips:</strong> the <code>confirm</code> cards, the risky-step stop and the <code>git push</code> block.</li>
-<li><strong>It's not a guarantee.</strong> The risky-step pause is the model's own judgment. The one hard limit is <code>git push</code>, and it only catches a direct <code>git push</code>, not <code>git -C x push</code> or a script that pushes.</li>
+<li><strong>It's not a guarantee.</strong> The risky-step pause is the model's own judgment. The one hard limit is <code>git push</code>.</li>
+<li><strong>The push limit is held three ways.</strong> The hook and the gate read one shared pattern (<code>GIT_PUSH</code> in <code>infra/git_push.py</code>); the launch rules don't:</li>
+<li><strong>The launch rules</strong> (<code>AUTO_BLOCKED</code> in <code>infra/agent_profile.py</code>, as <code>--disallowedTools</code>) are plain prefix rules: they refuse a command that starts with <code>git push</code>. They take only the shell tools' names (<code>SHELL_TOOLS</code>) from <code>git_push.py</code>.</li>
+<li><strong>A PreToolUse hook</strong> (<code>scripts/hooks/block_git_push.py</code>), passed in <code>--settings</code> by <code>agent_profile.push_hook</code> to every session started in Auto, refuses a push anywhere in a command: <code>git -C x push</code>, <code>git -c a=b push</code>, <code>git --git-dir x push</code>, a quoted <code>git.exe</code>, a push after <code>cd x;</code>. If the check itself can't run, the shell call is refused too.</li>
+<li><strong><code>is_git_push</code> in the agent's <code>PermissionGate</code></strong> refuses it for a session switched to Auto while it runs, which has neither the launch rules nor the hook.</li>
+<li><strong>What it doesn't catch:</strong> a push inside a script or behind an alias. It guards against a push by mistake; it is not a sandbox.</li>
 </ul>
 <h2 id="repo-zones">Repo zones</h2>
 <p>The index of which part of the repo is the core app and which is modules, and what an agent may write in each. The Main Assistant reads all of it.</p>
@@ -497,7 +589,7 @@ result = await ctx.permissions.confirm("restart the app", step, caller=agent_id)
 <tbody>
 <tr>
 <td><strong>Protected</strong></td>
-<td><code>src/assistant/core/permissions/</code>, the repo's <code>config/</code> (with the saved grants, <code>config/permissions.toml</code>) or the config folder <code>ASSISTANT_CONFIG_DIR</code> names (the app passes the folder in use to the handler; writes refused, reads allowed), the old <code>data/permissions.toml</code>, <code>.claude/settings.json</code>, <code>.claude/settings.local.json</code></td>
+<td><code>src/assistant/core/permissions/</code>, the repo's <code>config/</code> (with the saved grants, <code>config/permissions.toml</code>), the grants file in use if <code>grants_file</code> names another, the config folder <code>ASSISTANT_CONFIG_DIR</code> names (the app passes the folder in use to the handler; writes refused, reads allowed), the old <code>data/permissions.toml</code>, <code>.claude/settings.json</code>, <code>.claude/settings.local.json</code></td>
 <td>Never, even if you say yes; otherwise it could grant itself permissions</td>
 </tr>
 <tr>
@@ -518,20 +610,22 @@ result = await ctx.permissions.confirm("restart the app", step, caller=agent_id)
 </tbody>
 </table>
 <ul>
-<li><strong>Enforced for access lists:</strong> the handler refuses a write to the protected zone on any list. Otherwise not enforced: the Main Assistant edits any file in the repo, with the same access as Claude Code. In Auto nothing asks first, so its risky-step rule names <code>config/</code> and <code>.claude/settings*</code> as steps to ask about.</li>
-<li><strong>Core and Modules have the same rule</strong> while everything is still being built. The split is recorded so the rules can differ later, for example "always" grants allowed for a module but never for the core.</li>
-<li><strong>The handler holds the same list in code</strong> (<code>PROTECTED</code> in <code>core/permissions/rules.py</code>), in the protected zone. <strong>Why:</strong> an agent can't edit its own guardrails. This table mirrors it; if they disagree, the code wins and this table gets fixed.</li>
+<li><strong>Enforced for access lists:</strong> the handler refuses a write to the protected zone on any list (<code>refusals</code>): a folder inside the zone, or one that holds part of it, such as the repo's root. Otherwise not enforced: the Main Assistant edits any file in the repo, with the same access as Claude Code. In Auto nothing asks first, so its risky-step rule names <code>config/</code> and <code>.claude/settings*</code> as steps to ask about.</li>
+<li><strong>Core and Modules have the same rule</strong> for now. The split is recorded so the rules can differ later, for example "always" grants allowed for a module but never for the core.</li>
+<li><strong>The handler holds the same list in code</strong> (<code>PROTECTED</code> in <code>core/permissions/rules.py</code>, with <code>protected_paths</code> adding the grants file and the config folder in use), in the protected zone. <strong>Why:</strong> an agent can't edit its own guardrails. This table mirrors it; if they disagree, the code wins and this table gets fixed.</li>
 <li><strong>Enforced by <code>claude</code>:</strong> protected paths are never in an agent's rules, and its requests for them are denied without asking you. Other <code>src/</code> paths are never standing rules, so each write arrives as a request.</li>
 <li><strong>Branch edits in a git worktree (planned):</strong> a separate copy of the repo on its own branch (e.g. <code>../AI_Assistant-work</code>), so the running app on <code>main</code> is never touched. The app, not the agent, would do the git work: branch, commit, tests, and merge when you say so. Not built: no code makes a worktree. This is step 4 of <a href="../agents/self-improvement.html#steps">self-improvement</a>.</li>
 </ul>
 <h2 id="the-limit">The limit</h2>
 <p>Inside one process, this only holds if modules use it: a module could call the operating system directly. Real enforcement needs a separate process, as the <code>claude</code> agents have: their own session enforces their rules. For our own modules, using <code>ctx.permissions</code> is the rule, and code review keeps to it.</p>
+<p>Some rules hold only because an agent's prompt says so. They are listed, each with what would enforce it in code, on <a href="../agents/prompt-only-rules.html">Rules only a prompt enforces</a>.</p>
 <h2 id="good-to-know">Good to know</h2>
+<p>The ≠ marks are the ones in the picture of the <a href="core.html#inside-the-core">inside of the core</a>.</p>
 <ul>
 <li><strong>≠1 Risky core-menu items ask on a card even in Auto</strong> (<code>modules.add</code>, <code>remove</code>, <code>reload</code>, <code>off</code> with dependents).</li>
 <li><strong>≠2 The gate doesn't wait for your answer.</strong> It answers "asked on a card" at once; after your Allow the handler runs the step.</li>
 <li><strong>≠3 The review is a task the Hub starts</strong> on the reviewer; its notes come back with <code>AddCardNotes</code>.</li>
-<li><strong>≠4 The Talker may send card answers</strong> (<code>relays = ["talker"]</code>): it relays your spoken ALLOW / DENY. It can never set Auto.</li>
+<li><strong>≠4 The Talker may send card answers</strong> (<code>relays = ["talker"]</code>): it relays your spoken ALLOW / DENY, and only on your turn (<a href="#two-card-roads">two card roads</a>). It can never set Auto.</li>
 <li><strong>≠5 <code>modules.off</code> without dependents asks nothing</strong>, from any agent. The core menu sends <code>DeactivateModule</code> as the core, so the control-command check doesn't stop it (<a href="communication.html">communication</a>).</li>
 <li><strong>≠6 The gate starts an off <code>start_on_use</code> module before it checks the caller,</strong> so a caller that may not use an item can still switch its module on (<a href="core.html">core</a>).</li>
 </ul>
@@ -545,7 +639,6 @@ result = await ctx.permissions.confirm("restart the app", step, caller=agent_id)
 <ul>
 <li><strong>The next pieces:</strong> checking single names (<code>has</code>, <code>request</code>), permission sources, and required permissions at start (the <code>blocked</code> state).</li>
 <li><strong>The Main Assistant's own access</strong> moving to saved grants.</li>
-<li><strong>G17: do the Talker's card answers count as yours?</strong> It may send them (≠4); whether it should is your decision (<a href="decisions.html">decisions</a>).</li>
 </ul>
 <footer>Generated from <code>docs/architecture/permissions.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
 </main>

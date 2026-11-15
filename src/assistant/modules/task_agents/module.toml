@@ -3,7 +3,7 @@
 # new `[modules.task_agents.agents.<kind>]` adds a kind.
 
 # The modules task_agents can't run without, by id (Manifest.needs): none. Its helpers are ITaskAgents
-# the Agent Hub starts; it claims their names from the Hub (IAgentNames) when the Hub is on.
+# the Agent Hub starts; it claims their names in the core (IAgentNames, the core's Callers port).
 needs = []
 
 # The pip packages task_agents needs beyond the app's own (Manifest.packages): none.

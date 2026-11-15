@@ -8,13 +8,13 @@ Every module has the same **wrapper**, owned by the core, and inside it a **menu
 
 | Part | What it is |
 |------|------------|
-| **Manifest** | Its id and a one-line `description`. The contracts it `provides`, `requires`, uses if present (`optional`) or looks up at each call (`uses`). The modules it `needs` and the pip `packages` it uses (both from its `module.toml`). The commands it `handles` and `sends`, the events it `publishes` and `listens` to, the named events it `publishes_named` and `listens_named`, and its permissions ([`Manifest`](../api/modules.md#manifest)) |
+| **Manifest** | Its `id` and a one-line `description`. The contracts it `provides`, `requires`, uses if present (`optional`) or looks up at each call (`uses`). The modules it `needs` and the pip `packages` it uses (both from its `module.toml`). The commands it `handles` and `sends`, the events it `publishes` and `listens` to, the named events it `publishes_named` and `listens_named`, and its `permissions` and `optional_permissions` ([`Manifest`](../api/modules.md#manifest)) |
 | **Lifecycle** | [`ModuleProtocol`](../api/modules.md#moduleprotocol): `init`, `start`, `stop`, `busy`, `export_state`. The core starts, stops and reloads it |
-| **Context** | `ctx`, its only access to the app: commands, events, contracts, config, log, logs, permissions ([`ModuleContext`](../api/modules.md#modulecontext)) |
+| **Context** | `ctx`, its only access to the app: commands (`send`, `handle`, `cancel`), events (`publish`, `subscribe`, `publish_named`, `subscribe_named`, `unsubscribe`), contracts (`provide`, `withdraw`, `get_one`, `get_all`), `config`, `log`, `logs`, `permissions`, `store` (its small state across a restart), `handover` ([`ModuleContext`](../api/modules.md#modulecontext)) |
 | **Menu** | A [`Menu`](../api/modules.md#menu) part on the module: named items, each with a one-line description and its inputs (`ToolSpec`), readable without starting the module. While the module is on, the core links the menu to the running copy in its own menu table, and [the gate](core.md) routes `InvokeTool` to it |
 
 - **The wrapper is ours only.** Every module has the same one, so the core can start, stop, swap and list any module without knowing what it does.
-- **The manifest is checked as the module runs.** `handles` is strict: `ctx.handle` for an unlisted command raises, and the module fails to start. `sends` and `publishes` are strict: an unlisted send is refused and an unlisted publish is dropped, both logged as errors. Listening and named publishing are loose: an unlisted subscription, lookup or named event still works and is logged once ([who may send what](communication.md)).
+- **The manifest is checked as the module runs.** `handles` and `provides` are strict: `ctx.handle` or `ctx.provide` for an unlisted type raises, and the module fails to start. `sends` and `publishes` are strict: an unlisted send is refused and an unlisted publish is dropped, both logged as errors. Listening and named publishing are loose: an unlisted subscription, lookup or named event still works and is logged once ([who may send what](communication.md)).
 - **The menu is MCP-like:** a list of tools a model can read and call, each with a description and an argument schema. It isn't MCP itself. The agents reach every menu through [one MCP door](#how-the-agents-reach-the-menus-one-door) in front of the core, and modules never serve MCP.
 - **A menu can be empty.** `voice_in` and `voice_notes` offer contracts, commands and events, not tools.
 
@@ -25,7 +25,7 @@ A module is one folder, `src/assistant/modules/<id>/` (or in an [outside folder]
 | In the folder | What it holds |
 |---------------|---------------|
 | `__init__.py` and the code | Exports exactly one `ModuleProtocol` class |
-| `module.toml` | Its config defaults, its `needs` and its `packages`. Every module folder has one. Your `config/<id>.toml` overrides the defaults key by key ([configuration](core.md#configuration)) |
+| `module.toml` | Its config defaults, its `needs` and its `packages`, and optionally `contracts = N`, the contracts version it was written for ([dependencies](#dependencies)). Every module folder has one. Your `config/<id>.toml` overrides the defaults key by key ([configuration](core.md#configuration)) |
 | `app/` | Its companion app, if it has one (cv's CV Tool, html_viewer's viewer, voice_in's voice service). `app/` is no package: the core puts it on the import path, found by folder, so the app keeps its own import name and never imports the module |
 | `tests/` | Its tests. They import only `assistant.testkit`, never the central `tests/` |
 | `docs/` | Its pages and `docs.toml`, whose `group` says core or add-on ([module pages](module-library.md#module-pages)) |
@@ -38,11 +38,11 @@ A module is one folder, `src/assistant/modules/<id>/` (or in an [outside folder]
 
 ## The three rules
 
-[![The core line: the core (host, core modules, door and gate, seven ports), two add-ons that reach each other only through tools, events and contracts, and needs arrows that point from add-on to core or add-on, never back](img/core-line-rules.svg)](img/core-line-rules.svg)
+[![The core line: the core (host, core modules, door and gate, eight ports), two add-ons that reach each other only through tools, events and contracts, and needs arrows that point from add-on to core or add-on, never back](img/core-line-rules.svg)](img/core-line-rules.svg)
 
 Grey: the core and the core modules. Dashed: an add-on. The numbers are the rules:
 
-1. **The core is what the app can't start without, plus its ports:** the host, the core modules (`group = "core"` in their `docs/docs.toml`), the module door and its one gate, and the seven ports (lifecycle, commands, events, contracts, directory, permissions, callers). Every other module is an add-on.
+1. **The core is what the app can't start without, plus its ports:** the host, the core modules (`group = "core"` in their `docs/docs.toml`), the module door and its one gate, and the eight ports (lifecycle, commands, events, contracts, directory, permissions, callers, store). Every other module is an add-on.
 2. **Modules talk only through tools, events and contracts** (`assistant.contracts`), never by importing each other's code. Shared helpers are `assistant.infra` and `app_kit`. How each way passes through the core: [how modules talk](core.md).
 3. **Arrows point one way:** an add-on may need the core or another add-on, and the core never names an add-on.
 
@@ -85,10 +85,10 @@ The picture follows voice_notes, an add-on, from "I want to start recording voic
 | A1 | At launch, `loader.find_modules` takes every module folder. The `LifecycleManager` keeps every module class, on or off | Each folder must export one module class whose id is the folder's name |
 | A2 | The agent calls the door's tools: `list_modules`, `show_menu`, `use_item` | The caller is proved by the core; no module may name another; this works with the Hub off |
 | A3, A4 | Router → directory: `ListModules` finds voice_notes, off. `GetMenu("voice_notes")` shows an empty menu (its page has the Record button) | Read-only; the sender is stamped |
-| A5, A6 | `use_item("modules.on")` becomes `InvokeTool` → the gate → the core menu's `modules.on` | The caller is proved, and the item's `callers` are checked; a risky item asks the permissions handler (P13) and gets allow, deny or a card back (P14) |
+| A5, A6 | `use_item("modules.on")` becomes `InvokeTool` → the gate → the core menu's `modules.on` | The caller is proved, and the item's `callers` are checked; an item marked `ask` asks the permissions handler (P13) and gets the step's result or "asked on a card" back (P14) |
 | A7 | The core menu sends `ActivateModule` through the router to the `LifecycleManager` | Sent as `core` |
 | A8 | The `LifecycleManager` first turns on what voice_notes requires and needs: the provider of `IVoice`, and `voice_in` | voice_in is on from launch, so nothing more happens. Two providers of one contract are refused, and you pick one |
-| A9 | It starts voice_notes: `init`, `link_menu` (its tools, if any), then `start()`, where it subscribes | A module with an access list asks its card here (P7 to P12); voice_notes has none |
+| A9 | It starts voice_notes: `init` (where it subscribes), `link_menu` (its tools, if any), then `start()` | A module with an access list asks its card in `start()` (P7 to P12); voice_notes has none |
 | A10 | The core publishes `ModuleStateChanged` (starting, active) for the UIs | `publishes` is strict |
 | A11 | `GeneratedFiles` writes `generated/` on every state change | A copy for people and the docs; nothing reads it to decide |
 | A12 | On Record, voice_notes calls voice_in through the contract: `IVoice.listen(…)` | Contract calls aren't gated. voice_in's microphone ask only logs (a known gap, [permissions](permissions.md)) |
@@ -99,8 +99,8 @@ The picture follows voice_notes, an add-on, from "I want to start recording voic
 | P7, P12 | A module starting asks for its access list (`request_set`); the handler answers with the grant, a wait on the card, or a deny | Asked once, at start; none in Auto |
 | P8, P9 | The handler asks Callers for the caller's mode and gets Manual or Auto | Read in the core, so it works with the Hub off; only "you" can set Auto |
 | P10 | The handler publishes the card, `PermissionRequested`; it reaches you in temp_ui and the Talker | `publishes` is strict |
-| P11 | Your answer, `AnswerPermissionRequest`, goes through the router to the handler | The sender is stamped; only a "you" caller may answer (or the Talker as a relay: an open decision, [permissions](permissions.md)) |
-| P13, P14 | The gate asks the handler "may it?" for a risky item (`modules.add`, `modules.remove`, `modules.off` with dependents, and so on) and gets allow, deny or "card" | Asked once, from an agent or from code. In Auto it is allowed with no card, except risky core-menu items, which always card. The gate doesn't wait for your answer |
+| P11 | Your answer, `AnswerPermissionRequest`, goes through the router to the handler | The sender is stamped; only a "you" caller may answer (or the Talker as a relay, only on your turn, [permissions](permissions.md)) |
+| P13, P14 | The gate asks the handler "may it?" for an item marked `ask` (`modules.add`, `modules.remove`, `modules.reload`, `modules.off` with dependents) and gets the step's result or "card" | Asked once, from an agent or from code. These items are `ask="always"`: they card in Auto too. An `ask="risky"` item would run with no card for a caller in Auto; no item has that mark. The gate doesn't wait for your answer |
 
 ### The core's menu
 
@@ -110,9 +110,10 @@ The core has a menu of its own under the id `core`, so anything that can call a 
 |------|------|----------------|
 | `modules.list`, `modules.menu` | The directory and one module's menu | no |
 | `modules.docs` | A module's own docs pages: each page's title and path | no |
+| `modules.stats` | The core's counters since the app started ([core](core.md#generated-files)) | no |
 | `modules.on` | Turns a module on, with what it requires and needs | no; the module's own access card still shows (in Manual) |
 | `modules.off` | Turns a module off. Never refused: the modules that need it stay on, and the reply names them. `with_dependents` turns them off first | only with `with_dependents` true |
-| `modules.reload` | Swaps a module's code ([hot swap](#hot-swap)); `now` cuts in if it's busy | always |
+| `modules.reload` | Swaps a module's code ([hot swap](#hot-swap)); `now` cuts in if it's busy, and is refused for an agent's own module | always |
 | `modules.add` | Loads a module that wasn't there at launch, and turns it on | always |
 | `modules.remove` | Takes a module out of this run ([turning modules on and off](#turning-modules-on-and-off)) | always |
 | `permissions.grants`, `permissions.grant`, `permissions.request`, `permissions.revoke` | The saved access grants ([permissions](permissions.md)) | per [permissions](permissions.md) |
@@ -126,7 +127,7 @@ The agents are `claude` sessions, and MCP is how a `claude` session calls tools 
 
 - **How a call travels:** the door is a small **stdio relay** that `claude` starts itself (`python -m assistant.infra.mcp_door`, from the session's `--mcp-config`). It passes each call over local HTTP, with a token, to the `DoorServer` the core hosts (`core/door.py`, `[core.door]` in config). That server sends `ListModules`, `GetMenu` or `InvokeTool` through the router, with the caller the token proved. Agents and module code share one path: router, then gate. The core offers the door as the [`IModuleDoor`](../api/tools.md#imoduledoor) contract.
 - **The door is the core's** ([decision D1](decisions.md)). It opens before any module starts, so every agent's first session has it, and reloading a module (the Hub too) doesn't touch it.
-- **A module gets a config only for itself or its agents.** Its `ctx.get_one(IModuleDoor)` is a door bound to its id: `mcp_config(caller)` answers only when `caller` is the module or an agent id it claimed in the core's Callers port. Anyone else gets a warning in the log and `{}`.
+- **A module gets a config only for itself or its agents.** Its `ctx.get_one(IModuleDoor)` is a door bound to its id (`ModuleDoor`): `mcp_config(caller)` answers only when `caller` is the module or an agent id it claimed in the core's Callers port. Anyone else gets a warning in the log and `{}`.
 - **Menus aren't in the DI container.** The core keeps them in its own table (`MenuTable`), so no module can call a menu as a plain `IToolProvider` and name its own caller. A module's own `InvokeTool` always has the module as its caller.
 - Agents, other modules and UI buttons all reach a module the same way, through the core ([how modules talk](core.md)).
 
@@ -140,11 +141,11 @@ The agents are `claude` sessions, and MCP is how a `claude` session calls tools 
 
 ### Why not plain MCP?
 
-Plain MCP here means an MCP server per module, each offering its tools to the agents directly. We chose one door for control. It wasn't because MCP can't change its tools: our test on Claude Code 2.1.318 showed that a running session follows tools added or removed when the server sends `list_changed`.
+Plain MCP here means an MCP server per module, each offering its tools to the agents directly. We chose one door for control. It wasn't because MCP can't change its tools: tested on Claude Code 2.1.318, a running session follows tools added or removed when the server sends `list_changed`.
 
 - **Per-module servers would go around the core.** Each would face only the agent. It would skip the permission check, the module directory, the links between modules (`requires`, events), and hot swap in one process (handing over state, waiting while busy).
 - **Callers that aren't agents need the same checks.** The mic button, the viewer and other modules reach a module through commands, events and contracts. An MCP server would serve only the agents, so these callers would need a second path.
-- **The agent's context stays small.** The door has three fixed tools, so it doesn't grow with every module that's on. They never change on a swap, so no `list_changed` notice is needed. In the test, a tool added without a notice was never seen, and a removed one stayed listed until a call failed.
+- **The agent's context stays small.** The door has three fixed tools, so it doesn't grow with every module that's on. They never change on a swap, so no `list_changed` notice is needed. In the same test, a tool added without a notice was never seen, and a removed one stayed listed until a call failed.
 - **MCP is still used.** The door is an MCP server (`assistant.infra.mcp_door`). An outside tool that already speaks MCP gets a module that is an MCP client of it and offers the tool's list on its own menu. cv does this for Rezi: its `rezi.*` items call Rezi's MCP server (`cv/mcp.py`). A module never serves MCP itself.
 
 **What plain MCP would replace:** only the list, menu and call steps; the agent would see each tool directly. **What it wouldn't:** events, commands and contracts between modules; callers that aren't agents; hot swap inside the app; one permission check for every caller; the module directory; and the Agent Hub's coordination (task board, focus, held questions, message delivery).
@@ -164,9 +165,9 @@ Plain MCP here means an MCP server per module, each offering its tools to the ag
 
 The legend is the same as in the picture above. Arrows 1 to 13 and the ≠ marks are those of the [inside of the core](core.md). Red marks are the known gaps below.
 
-- **Found the same way.** At launch the loader appends each folder to `assistant.modules.__path__`, after the repo's, so a module there keeps the import name `assistant.modules.<id>`. `loader.find_modules` then takes every sub-folder with the same id check. The `LifecycleManager` keeps every class, on or off, and starts one with `init`, `link_menu` and `start` (A1, A9).
+- **Found the same way.** At launch the loader appends each folder to `assistant.modules.__path__`, after the repo's (`loader.add_module_folders`), so a module there keeps the import name `assistant.modules.<id>`. `loader.find_modules` then takes every sub-folder with the same id check. The `LifecycleManager` keeps every class, on or off, and starts one with `init`, `link_menu` and `start` (A1, A9).
 - **Reached the same way.** An add-on in an outside folder gets its tool calls through the same door and gate, and its cards through the same permissions handler. It uses the same Callers, router and bus, and its agent's folder grants go on the core's own access card. There is no separate path.
-- **Absolute paths only.** A path relative to the current folder is refused, because the core may run on a server where the current folder means nothing.
+- **Absolute paths only.** A path relative to the current folder is refused (`loader.configured_module_folders`), because the core may run on a server where the current folder means nothing.
 - **An id in two folders stops the startup** (`LoadError`): a module is never shadowed by another copy.
 - **The core group stays in the repo.** A module outside the repo must be an add-on.
 - **Folders are read at launch.** A module added later with `modules.add` must already sit in a folder named at launch.
@@ -198,8 +199,9 @@ The core-side detail (the lifecycle manager, the order at startup and shutdown) 
   - A needed id that doesn't exist is refused by name (at startup a `StartupError`, at runtime `not_available`). A cycle is refused.
   - A core module may need only core modules (rule 3). All the core modules' `needs` are empty, so each runs alone.
   - **Why both `needs` and `requires`:** `requires` is about code (which contract it calls), and `needs` is about running (which module must come up first). The code still talks to the other module only through contracts, its menu and named events.
+- **`contracts = N`** in `module.toml` is the `assistant.contracts.VERSION` the module was written for. A missing line means 1. A module asking for more than the app has is refused alone: at startup it is logged and left off while everything else starts, and at run time `modules.on` and `modules.add` refuse it ("update the app"). An older module on a newer app runs, because contract changes only add. The repo's own modules leave the line out; `scripts/move_add_on.py` writes it when it moves an add-on out of the repo ([core](core.md#lifecycle)).
 - **`optional`** contracts are used if some module provides them, and the module copes without them. **`uses`** contracts are looked up at each call with no start order (the slots above).
-- **`packages` lists its pip packages** in `module.toml` (cv: `pymupdf`, `pypdf`, `mcp`, `httpx2`; voice_in: the voice service's). The core reads them into `Manifest.packages`, but nothing installs them: install them by hand with pip from that list. `pyproject.toml` holds only the app's own packages and the `dev` extra. cv's `tests/test_packages.py` checks that every import is listed.
+- **`packages` lists its pip packages** in `module.toml` (cv: `pymupdf`, `pypdf`, `mcp`, `httpx2`; voice_in: the voice service's `fastapi`, `uvicorn`, `sherpa-onnx`, `faster-whisper`, `sounddevice`, `websockets`). The core reads them into `Manifest.packages` and never installs anything itself. `scripts/install_module_packages.py` installs every module's list into the Python that runs it (`--list` only prints them); you run it by hand, and CI runs it after `pip install -e ".[dev]"`. `pyproject.toml` holds only the app's own packages and the `dev` extra. cv's `tests/test_packages.py` checks that every import is listed.
 - **On-demand chaining** ([decisions](decisions.md)): a module may turn on the add-on it chains to at the moment it needs it, with [`ActivateModule`](../api/control.md#activatemodule). The core still asks that module's access card (in Manual), and the reply comes back as the other module's named events. Example: job_search's `job.tailor_cv` turns cv on at the CV step, sends `cv.task` for its agent (allowed by cv's `[hand_off] modules`), and hears `cv.job_finished`. If cv can't come on, job_search tells its agent, which asks you whether to use the base PDF untailored. Why not `needs`: job_search works without cv for everything else.
 - **Voice:** `voice_in` provides the voice contract [`IVoice`](../api/messaging.md#ivoice), and voice notes requires it. Turning voice notes on turns `voice_in` on first. `voice_in` can still be turned off: voice notes stays on and says "voice input is off" at Record. Any other module that provides `IVoice` can replace `voice_in`.
 
@@ -215,12 +217,12 @@ Modules are combined through what they declare, with no glue code between pairs.
 
 ## Hot swap
 
-A module's code is swapped while the app runs. `modules.reload` (`ReloadModule`) waits until the module isn't `busy()` (or cuts in with `now`), stops it, imports its package fresh, and starts a new instance with what the old one's `export_state` handed over. If the new code fails, the old code runs again. `modules.add` loads a module that wasn't there at launch.
+A module's code is swapped while the app runs. You or an agent ask for it with `modules.reload` on the core's menu, the one road, after your Allow on a card. `modules.reload` (`ReloadModule`) waits until the module isn't `busy()` (or cuts in with `now`), stops it, imports its package fresh, and starts a new instance with what the old one's `export_state` handed over. If the new code fails, the old code runs again. `modules.add` loads a module that wasn't there at launch.
 
 Changes to the shared code (`assistant.core`, `contracts`, `infra`, `testkit`, `app_kit`) or `__main__`, and a new contract, still need a restart, because every module holds the same classes from them. Details: [reloading a module's code](core.md#reloading-a-modules-code).
 
 ## Not built yet
 
-- **Installing a module's `packages`:** they're listed, not installed; install them by hand with pip.
+- **Installing a module's `packages` by the app:** nothing installs them when a module is added or turned on; `scripts/install_module_packages.py` is run by hand (and by CI).
 - **Parallel voice sessions:** the voice service takes one listener at a time.
 - **Generated data types:** the [module library](module-library.md)'s data types table is still hand-written.

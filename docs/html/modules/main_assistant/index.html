@@ -33,7 +33,7 @@
 </tr>
 <tr>
 <td>requires / optional</td>
-<td>none</td>
+<td>none; uses <code>IModuleDoor</code>, <code>IAgentNames</code> and <code>IPageOpener</code> (<code>AGENT_USES</code>)</td>
 </tr>
 <tr>
 <td>permissions</td>
@@ -50,11 +50,87 @@
 </tbody>
 </table>
 <h2 id="config">Config</h2>
-<p>Defaults in <code>module.toml</code> in this module's folder, with their comments; your <code>config/main_assistant.toml</code> (top-level keys, gitignored; <code>[modules.main_assistant]</code> in <code>config/local.toml</code> still works, last) only overrides them, key by key (a list such as <code>write_dirs</code> is replaced whole; <a href="../../api/core.html#app">how a module's config is built</a>). <code>config/default.toml</code> has no section for it. The keys: <code>workspace</code>, <code>tools</code>, <code>permission_mode</code>, <code>read_dirs</code>, <code>write_dirs</code>, <code>allowed_commands</code>, <code>fresh_sessions</code>, <code>max_handoffs</code>, <code>context_reminder</code>, <code>edit_note</code>, <code>permission_prompts</code>, <code>permission_timeout</code>, <code>transcript</code>, <code>model</code>.</p>
+<p>Defaults in <code>module.toml</code> in this module's folder, with their comments; your <code>config/main_assistant.toml</code> (top-level keys, gitignored; <code>[modules.main_assistant]</code> in <code>config/local.toml</code> still works, last) only overrides them, key by key (a list such as <code>write_dirs</code> is replaced whole; <a href="../../api/core.html#app">how a module's config is built</a>). <code>config/default.toml</code> has no section for it.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>workspace</code></td>
+<td><code>"."</code></td>
+<td>Its working folder (the repo): reads and writes allowed</td>
+</tr>
+<tr>
+<td><code>tools</code></td>
+<td><code>"default"</code></td>
+<td>Every built-in tool, shell included</td>
+</tr>
+<tr>
+<td><code>permission_mode</code></td>
+<td><code>"acceptEdits"</code></td>
+<td>Its Manual mode for <code>claude</code></td>
+</tr>
+<tr>
+<td><code>read_dirs</code> / <code>write_dirs</code></td>
+<td><code>["."]</code> / <code>[".", ".claude/skills", ".claude/agents"]</code></td>
+<td>Standing permissions besides the workspace</td>
+</tr>
+<tr>
+<td><code>allowed_commands</code></td>
+<td>pytest, <code>ruff check</code>, <code>scripts\build_docs.py</code>, <code>git status / diff / log / show</code>, <code>Get-ChildItem</code>, <code>Get-Content</code>, <code>Select-String</code></td>
+<td>Shell commands it runs without asking</td>
+</tr>
+<tr>
+<td><code>fresh_sessions</code></td>
+<td><code>true</code></td>
+<td>Each task starts in a new <code>claude</code> session</td>
+</tr>
+<tr>
+<td><code>max_handoffs</code></td>
+<td><code>3</code></td>
+<td>Fresh sessions a task may hand off to before it asks you</td>
+</tr>
+<tr>
+<td><code>context_reminder</code></td>
+<td><code>150000</code></td>
+<td>Tokens; past this it is reminded to hand off (0 = off)</td>
+</tr>
+<tr>
+<td><code>edit_note</code></td>
+<td><code>true</code></td>
+<td>The edit hook's once-per-file batching note</td>
+</tr>
+<tr>
+<td><code>permission_prompts</code> / <code>permission_timeout</code></td>
+<td><code>true</code> / <code>600.0</code></td>
+<td>Cards for anything else; an unanswered one is denied after the timeout</td>
+</tr>
+<tr>
+<td><code>transcript</code></td>
+<td><code>"main_assistant.jsonl"</code></td>
+<td>In the session's log folder</td>
+</tr>
+<tr>
+<td><code>model</code></td>
+<td>unset</td>
+<td>Your <code>claude</code> default</td>
+</tr>
+<tr>
+<td><code>door</code></td>
+<td><code>true</code> (in code)</td>
+<td><code>false</code> turns the module door off for it</td>
+</tr>
+</tbody>
+</table>
 <h2 id="code-and-tests">Code and tests</h2>
 <ul>
-<li><code>src/assistant/modules/main_assistant/module.py</code>, <code>module.toml</code> (defaults, <code>needs</code>, <code>packages</code>); the agent itself is <code>src/assistant/infra/session_agent.py</code>, its setup <code>infra/agent_profile.py</code></li>
-<li>In this folder's <code>tests/</code>: <code>test_main_assistant.py</code> (its defaults under <code>module.toml</code>, the same as the old section)</li>
+<li><code>src/assistant/modules/main_assistant/module.py</code> (<code>MainAssistantModule</code>, <code>WORKER_PROMPT</code>, <code>COORDINATOR_BLOCK</code>, <code>worker_prompt</code>, <code>build_command</code>), <code>module.toml</code> (defaults, <code>needs</code>, <code>packages</code>); the agent itself is <code>src/assistant/infra/session_agent.py</code>, its setup <code>infra/agent_profile.py</code>, <code>infra/profile_agent.py</code> and <code>infra/agent_kit.py</code></li>
+<li>In this folder's <code>tests/</code>: <code>test_main_assistant.py</code> (its defaults under <code>module.toml</code>)</li>
 <li>Centrally, since each runs it with the Hub or tests shared parts: <code>tests/test_agents.py</code>, <code>test_permission_mode.py</code>, <code>test_edit_note.py</code>, <code>test_multi_agent.py</code>, <code>test_mcp_door.py</code></li>
 <li><code>docs/</code>: this overview, <a href="architecture.html">Architecture</a>, <a href="tools.html">Tools</a> (generated from its menu), and <code>docs.toml</code> (its docs tab and group)</li>
 </ul>

@@ -13,15 +13,15 @@
 <main>
 <h1 id="html-viewer">HTML viewer</h1>
 <blockquote>
-<p><strong>Status: built (2026-10-27), its own app.</strong> Tabs, double-click to edit, save, undo; write-back to Markdown, highlights, and snip. It's a standalone app (<code>app/html_viewer/</code> in the module's folder) that the main app launches through the thin <code>html_viewer</code> module. What was built and where it differs from the plan: <a href="#as-built-v1">As built</a>. Highlight-to-ask is not built.
-<strong>Asked:</strong> "A html viewer. Whenever you want me to view a html file for these edits, I want you to give me a link in the talker chat I can click on. The module itself is a html viewer that can take any html and I can view it." Then: any HTML, especially flowcharts and diagrams like our docs; tabs, with a running tally of what's open that the Talker knows; later, the assistant scrolls to and highlights what it wants to talk about; later (or early if easy), you snip a region as an image or highlight part of a page and hand it to the assistant.</p>
+<p><strong>Status: built, its own app.</strong> Tabs, double-click to edit, save, undo; write-back to Markdown, highlights, and snip. It's a standalone app (<code>app/html_viewer/</code> in the module's folder) that the main app launches through the thin <code>html_viewer</code> module. The code as it is: <a href="#as-built-v1">As built</a>. Highlight-to-ask is not built.</p>
 </blockquote>
-<p><strong>Why:</strong> the assistant makes and edits HTML (the docs, diagrams, change notes), but today you have to find the file and open it yourself, and the assistant doesn't know what you're looking at.</p>
+<p><strong>Asked:</strong> "A html viewer. Whenever you want me to view a html file for these edits, I want you to give me a link in the talker chat I can click on. The module itself is a html viewer that can take any html and I can view it." Then: any HTML, especially flowcharts and diagrams like our docs; tabs, with a running tally of what's open that the Talker knows; the assistant scrolls to and highlights what it wants to talk about; you snip a region as an image or highlight part of a page and hand it to the assistant.</p>
+<p><strong>Why:</strong> the assistant makes and edits HTML (the docs, diagrams, change notes). Without a viewer you have to find the file and open it yourself, and the assistant doesn't know what you're looking at.</p>
 <p><strong>What it touches:</strong></p>
 <ul>
-<li>The viewer app <code>src/assistant/modules/html_viewer/app/html_viewer/</code> (<code>viewer.py</code>, <code>document.py</code>, <code>markdown_source.py</code>, <code>highlight.py</code>, <code>snip.py</code>, <code>page.html</code>, with its window from the shared <code>app_kit.window</code>), which doesn't import the assistant. It was <code>src/html_viewer/</code> until 2026-11-13.</li>
+<li>The viewer app <code>src/assistant/modules/html_viewer/app/html_viewer/</code> (<code>viewer.py</code>, <code>document.py</code>, <code>markdown_source.py</code>, <code>highlight.py</code>, <code>snip.py</code>, <code>page.html</code>, with its window from the shared <code>app_kit.window</code>), which doesn't import the assistant.</li>
 <li>The thin module <code>src/assistant/modules/html_viewer/module.py</code>, with its defaults in its <code>module.toml</code>.</li>
-<li>Events: the module's named events <code>html_viewer.tabs_changed</code> and <code>html_viewer.clip</code> (<a href="architecture.html#events">events</a>), and the temp UI's <code>temp_ui.clip_dropped</code>. Until 2026-11-13 they were the typed <code>ViewerTabsChanged</code>, <code>ViewerClip</code> and <code>ViewerClipDropped</code> in the core's contracts.</li>
+<li>Events: the module's named events <code>html_viewer.tabs_changed</code> and <code>html_viewer.clip</code> (<a href="architecture.html#events">events</a>), and the temp UI's <code>temp_ui.clip_dropped</code>.</li>
 <li><code>talker</code> (the <code>&lt;&lt;SHOW: ...&gt;&gt;</code> tag, the open-tabs tally, snips with your next message) and <code>main_assistant</code> (its prompt).</li>
 <li><code>temp_ui</code> (the "Open in viewer" button; snip thumbnails above the input).</li>
 <li>Docs: <a href="../../agents/runtime.html">runtime</a>, the <a href="../../api/index.html">API</a>, the <a href="../../architecture/index.html#parts">overview</a>, <a href="../../architecture/decisions.html">decisions</a>.</li>
@@ -36,71 +36,73 @@
 </thead>
 <tbody>
 <tr>
-<td><strong>First version</strong></td>
-<td>Open any HTML file in a tab of one viewer window. The Talker offers an "Open in viewer" button in the chat; you click it and the file opens in a new tab (or the viewer window opens first). Tabs can be closed and switched. The viewer keeps the list of open tabs, and the Talker sees it. Diagrams work as in <code>docs/html</code> (Mermaid, the click-to-zoom view)</td>
+<td><strong>Built: the base viewer</strong></td>
+<td>Open any HTML file in a tab of one viewer window. The Talker's message shows an "Open in viewer" button in the chat; you click it and the file opens in a new tab (or the viewer window opens first). Tabs can be closed and switched. The viewer keeps the list of open tabs, and the Talker sees it. Diagrams work as in <code>docs/html</code> (Mermaid, the click-to-zoom view)</td>
 </tr>
 <tr>
-<td><strong>After the architecture is settled</strong></td>
+<td><strong>Built: editing</strong></td>
+<td>Double-click to edit a text block, undo (Ctrl+Z and a button), save</td>
+</tr>
+<tr>
+<td><strong>Built: write-back, highlight, snip</strong></td>
+<td><strong>Write-back to Markdown for built pages:</strong> saving a text edit in a page built from Markdown writes it into the source Markdown too, matched by text. Converting a whole HTML page back to Markdown is rejected because it rewrites the whole file and loses detail. <strong>Highlight:</strong> the assistant opens a page and highlights a quoted part; you clear it by clicking it. <strong>Snip:</strong> a button, then drag a box; Edge screenshots it, and the image goes to the Talker with your next message. See <a href="#as-built-v1">As built</a></td>
+</tr>
+<tr>
+<td><strong>Not built, planned after the architecture is settled</strong></td>
 <td><strong>Highlight to ask:</strong> select text in a page, click "Ask about this", and the Talker gets the text, the file, and the nearest heading</td>
 </tr>
 <tr>
-<td><strong>Built 2026-10-27</strong></td>
-<td><strong>Write-back to Markdown for built pages:</strong> saving a text edit in a page built from Markdown writes it into the source Markdown too, matched by text. Converting a whole HTML page back to Markdown is rejected because it rewrites the whole file and loses detail. <strong>Highlight</strong> (was "point at a section"): the assistant opens a page and highlights a quoted part; you clear it by clicking it. <strong>Snip:</strong> a button, then drag a box; Edge screenshots it, and the image goes to the Talker with your next message. See <a href="#as-built-v1">As built</a></td>
-</tr>
-<tr>
 <td><strong>Later</strong></td>
-<td>Highlights inside diagrams (Mermaid nodes); a label on a highlight</td>
+<td>Highlights inside diagrams (Mermaid nodes); a label on a highlight; redo; opening Markdown files</td>
 </tr>
 </tbody>
 </table>
 <h2 id="architecture-state-commands-view">Architecture: state, commands, view</h2>
-<blockquote>
-<p>Added after you asked for double-click editing, saving, and undo (Ctrl+Z and a button on top). Version 1 is built on it; see <a href="#as-built-v1">As built (v1)</a>.</p>
-</blockquote>
-<p>The same split document editors and game editors like Unity's use: <strong>data, commands, and view stay separate.</strong></p>
+<p>The same split document editors and game editors like Unity's use: <strong>data, commands, and view stay separate.</strong> This section is the design; the classes that carry it today are under <a href="#as-built-v1">As built (v1)</a>.</p>
 <ul>
-<li><strong>Document state is the center.</strong> It's the real data of an open file, like game state or a scene graph: the page's content, plus what's selected. The view only draws the state; it never owns it.</li>
-<li><strong>Commands are the only way to change the state.</strong> A command is a small object that says what to do and how to reverse it, like a recorded input. "Replace this paragraph's text" is one command.</li>
-<li><strong>Tools turn your clicks and selection into commands or read-only actions.</strong> One base <code>Tool</code> (a toolbar button, activate and deactivate, what it does on click or selection), with two kinds under it:</li>
-<li><strong>Viewer tools</strong> only read: highlight-to-ask, point, snip. They send events to the Talker and never change the state.</li>
+<li><strong>Document state is the center.</strong> It's the real data of an open file, like game state or a scene graph: the page's content, plus what's highlighted. The view only draws the state; it never owns it. In the code: <code>HtmlDocument</code> and <code>Tab</code>, in the viewer app's Python process.</li>
+<li><strong>Commands are the only way to change the state.</strong> A command is a small object that says what to do and how to reverse it, like a recorded input. "Replace this paragraph's text" is one command. In the code: <code>EditText</code>, the only command so far.</li>
+<li><strong>Tools turn your clicks and selection into commands or read-only actions.</strong> Two kinds:</li>
+<li><strong>Viewer tools</strong> only read: snip is built (it sends an event to the Talker and never changes the state); highlight-to-ask is planned.</li>
 <li><strong>Edit tools</strong> change the document: double-click to edit is the first. They only ever produce commands.</li>
-<li><strong>Undo history is a stack of commands</strong>, one per tab. Ctrl+Z and the Undo button both pop it, so they can't disagree. Any edit tool added later gets undo for free.</li>
-<li><strong>Selection and anchors are part of the state.</strong> An anchor is a stable reference to a spot: the selected text plus its location (nearest heading, position). Highlight, point, snip, and edits all use it.</li>
-<li><strong>Saving is serialization</strong>, like a save game. A <strong>document handler</strong> per file type loads the file into state and writes the state back: HTML first, Markdown later. Each handler declares what it supports (<code>render</code>, <code>anchor</code>, <code>edit</code>, <code>save</code>), and a tool hides when the open file's handler can't do it.</li>
-<li><strong>Undo history lives in memory only</strong>, for as long as the tab is open. Saving doesn't clear it, so undo still works after a save. Redo, later, is cheap: it uses the same stack.</li>
-<li><strong>No permanent backups.</strong> As a safety net, each open tab keeps one temporary copy of the file as it was when opened, deleted when the tab closes.</li>
+<li>In the code the tools are functions in <code>page.html</code> (<code>startEdit</code>, <code>startSnip</code>, <code>undo</code>, <code>save</code>); there is no base <code>Tool</code> class yet. One comes when a second edit tool does.</li>
+<li><strong>Undo history is a stack of commands</strong>, one per tab (<code>Tab.undo</code>). Ctrl+Z and the Undo button both pop it, so they can't disagree. Any edit tool added later gets undo for free.</li>
+<li><strong>Anchors are part of the state.</strong> An anchor is a stable reference to a spot. For edits it's the element's id (<code>data-hv-id</code>); for a highlight it's the quoted text plus an optional heading.</li>
+<li><strong>Saving is serialization</strong>, like a save game. A <strong>document handler</strong> per file type loads the file into state and writes the state back: HTML is built (<code>HtmlHandler</code>), Markdown is later. Each handler declares what it supports (<code>render</code>, <code>anchor</code>, <code>edit</code>, <code>save</code>); the tab's <code>supports</code> list goes to the page with the tab.</li>
+<li><strong>Undo history lives in memory only</strong>, for as long as the tab is open. Saving doesn't clear it, so undo still works after a save. A reload from disk does clear it. Redo, later, is cheap: it uses the same stack.</li>
+<li><strong>No permanent backups.</strong> As a safety net, each open tab keeps one temporary copy of the file as it was when opened (or last reloaded), deleted when the tab closes.</li>
 </ul>
 <pre><code class="language-mermaid">flowchart LR
-    User([&quot;&lt;b&gt;You&lt;/b&gt;&lt;br/&gt;click · select · double-click&quot;])
-    subgraph Tools[&quot;Tools (one base Tool)&quot;]
-        VT[&quot;&lt;b&gt;Viewer tools&lt;/b&gt;&lt;br/&gt;highlight-to-ask · point · snip&quot;]
+    User([&quot;&lt;b&gt;You&lt;/b&gt;&lt;br/&gt;click · drag · double-click&quot;])
+    subgraph Tools[&quot;Tools (functions in page.html)&quot;]
+        VT[&quot;&lt;b&gt;Viewer tools&lt;/b&gt;&lt;br/&gt;snip (built)&lt;br/&gt;highlight-to-ask (planned)&quot;]
         ET[&quot;&lt;b&gt;Edit tools&lt;/b&gt;&lt;br/&gt;double-click to edit&quot;]
     end
-    Cmd[&quot;&lt;b&gt;Commands&lt;/b&gt;&lt;br/&gt;what to do + how to reverse it&quot;]
-    State[&quot;&lt;b&gt;Document state&lt;/b&gt;&lt;br/&gt;content · selection · anchors&quot;]
-    View[&quot;&lt;b&gt;View&lt;/b&gt;&lt;br/&gt;draws the state&quot;]
-    Undo[&quot;&lt;b&gt;Undo history&lt;/b&gt;&lt;br/&gt;stack of commands&lt;br/&gt;Ctrl+Z · Undo button pop it&quot;]
-    Handler[&quot;&lt;b&gt;Document handler&lt;/b&gt;&lt;br/&gt;per file type&lt;br/&gt;render · anchor · edit · save&quot;]
+    Cmd[&quot;&lt;b&gt;Commands&lt;/b&gt;&lt;br/&gt;EditText: what to do + how to reverse it&quot;]
+    State[&quot;&lt;b&gt;Document state&lt;/b&gt;&lt;br/&gt;HtmlDocument in a Tab&lt;br/&gt;content · highlights&quot;]
+    View[&quot;&lt;b&gt;View&lt;/b&gt;&lt;br/&gt;page.html draws the state&quot;]
+    Undo[&quot;&lt;b&gt;Undo history&lt;/b&gt;&lt;br/&gt;Tab.undo, a stack of commands&lt;br/&gt;Ctrl+Z · Undo button pop it&quot;]
+    Handler[&quot;&lt;b&gt;Document handler&lt;/b&gt;&lt;br/&gt;HtmlHandler&lt;br/&gt;render · anchor · edit · save&quot;]
     Disk[&quot;&lt;b&gt;File on disk&lt;/b&gt;&lt;br/&gt;+ temp copy of the original while the tab is open&quot;]
     Talker[&quot;&lt;b&gt;Talker&lt;/b&gt;&quot;]
 
     User --&gt; VT
     User --&gt; ET
-    ET --&gt; Cmd
+    ET -- &quot;POST /api/edit&quot; --&gt; Cmd
     Cmd --&gt; State
     Cmd --&gt; Undo
     State --&gt; View
     View --&gt; User
     State --&gt; Handler
     Handler --&gt; Disk
-    VT -- events --&gt; Talker
+    VT -- &quot;snip event, through the html_viewer module&quot; --&gt; Talker
 </code></pre>
 <p><strong>Generated pages.</strong> Pages in <code>docs/html</code> and <code>docs/html-next-steps</code> are generated from the Markdown, and a rebuild overwrites them. The viewer lets you edit and save them, and saving writes your text edits back into the page's Markdown source, so a rebuild keeps them. Edits it can't place in the Markdown get a warning first that the next rebuild will overwrite them (see <a href="#as-built-v1">As built</a>).</p>
 <h2 id="how-it-fits-the-design">How it fits the design</h2>
 <ul>
-<li><strong>Its own app, with a thin module in the main app</strong> (decided 2026-10-27; see <a href="../../architecture/decisions.html#decided">decisions</a>). The viewer is a standalone app (<code>app/html_viewer/</code> in its module's folder, <code>python -m html_viewer</code>) that doesn't import the assistant. The hooks go both ways: the main app calls its local HTTP API (open, highlight, tabs), and reads its event stream (tabs and highlights, snips). A thin <code>html_viewer</code> module in the main app starts it on the first show request, turns its events into app events, and stops it when the app shuts down. If you started the viewer yourself, the app connects to it and leaves it running.</li>
+<li><strong>Its own app, with a thin module in the main app</strong> (see <a href="../../architecture/decisions.html#decided">decisions</a>). The viewer is a standalone app (<code>app/html_viewer/</code> in its module's folder, <code>python -m html_viewer</code>) that doesn't import the assistant. The hooks go both ways: the main app calls its local HTTP API (open, highlight, tabs), and reads its event stream (tabs and highlights, snips). A thin <code>html_viewer</code> module in the main app starts it on the first show request, turns its events into app events, and stops it when the app shuts down. If you started the viewer yourself, the app connects to it and leaves it running.</li>
 <li><strong>An ordinary tool module, not an agent</strong> (<a href="../../architecture/agents.html">agents</a>: "browser, file, or 3D services can stay ordinary tool modules"). It's also one of the "very different modules" <a href="../../architecture/decisions.html#deliberately-deferred">decisions</a> waits for before adding machinery. When the <a href="../../architecture/decisions.html#open-decisions">UI handler</a> is designed, the viewer becomes one of its UIs. Until then it stands alone, so throwing away <code>temp_ui</code> doesn't touch it.</li>
-<li><strong>Has a <a href="../../api/modules.html#menu"><code>Menu</code></a>, called with <a href="../../api/tools.html#invoketool"><code>InvokeTool</code></a>,</strong> instead of new commands. Tools: <code>viewer.open(path)</code> opens the file in a tab (starting the viewer if needed); <code>viewer.highlight(path, text, heading?)</code> opens it and highlights a quoted part; <code>viewer.tabs()</code> lists what's open and its highlights. When agents can call app tools directly, they're already there.</li>
+<li><strong>Has a <a href="../../api/modules.html#menu"><code>Menu</code></a>, called with <a href="../../api/tools.html#invoketool"><code>InvokeTool</code></a> or through the agents' door,</strong> instead of new commands. Tools: <code>viewer.open(path, front?)</code> opens the file in a tab (starting the viewer if needed); <code>viewer.highlight(path, text, heading?, front?)</code> opens it and highlights a quoted part; <code>viewer.tabs()</code> lists what's open and its highlights.</li>
 <li><strong>Its own named events, only for what's new:</strong> <code>html_viewer.tabs_changed</code> (<code>tabs</code>, <code>active</code>, <code>highlights</code>) when a tab or a highlight changes, and <code>html_viewer.clip</code> (<code>id</code>, <code>image_path</code>, <code>file</code>, <code>heading</code>) for a snip; the temp UI's <code>temp_ui.clip_dropped</code> (<code>id</code>) when you drop one before sending. Listeners hear them by name (<a href="architecture.html#events">events</a>).</li>
 </ul>
 <pre><code class="language-mermaid">sequenceDiagram
@@ -111,22 +113,47 @@
     participant P as viewer app
     T-&gt;&gt;U: ResponseReady: &quot;... docs/html/agents/runtime.html ...&quot;
     Note over U: an HTML path: an Open in viewer button
-    You-&gt;&gt;U: click Open in viewer
-    U-&gt;&gt;V: IPageOpener.open(path, front) (open_page; none on: StartProvider first)
-    V-&gt;&gt;P: start it, if it isn't running
+    You-&gt;&gt;U: click Open in viewer (POST /open-in-viewer)
+    U-&gt;&gt;V: IPageOpener.open(path, front=True) (open_page, none on: StartProvider first)
+    V-&gt;&gt;P: CompanionApp.ensure_running: start it, if it isn't running
     V-&gt;&gt;P: POST /api/open {path, front: true}
     P--&gt;&gt;You: the file in a tab, the window in front (opened if none is showing)
-    P--&gt;&gt;V: event stream: tabs
+    P--&gt;&gt;V: event stream /api/events: tabs
     V-&gt;&gt;T: html_viewer.tabs_changed
     T-&gt;&gt;T: &quot;[Viewer] open: ...&quot; added before your next message
 </code></pre>
 <ul>
-<li><strong>The Main Assistant</strong> writes <code>&lt;&lt;SHOW: path&gt;&gt;</code> on its own line, or <code>&lt;&lt;SHOW: path | "quoted text" | heading&gt;&gt;</code> to highlight; its <code>SessionTaskAgent</code> reads the tag and opens the page through the page-opener slot (<a href="../../api/modules.html#ipageopener"><code>IPageOpener</code></a>, which this module provides), never naming this module or its tools (it can also call them through the door). The Talker uses the same tag, and the Open in viewer button the same slot.</li>
+<li><strong>The Main Assistant</strong> writes <code>&lt;&lt;SHOW: path&gt;&gt;</code> on its own line, or <code>&lt;&lt;SHOW: path | "quoted text" | heading&gt;&gt;</code> to highlight; its <code>SessionTaskAgent</code> reads the tag and opens the page with <code>show_page</code>, through the page-opener slot (<a href="../../api/modules.html#ipageopener"><code>IPageOpener</code></a>, which this module provides), never naming this module or its tools (it can also call them through the door). The Talker uses the same tag, and the Open in viewer button the same slot (<code>open_page</code>).</li>
 <li><strong>Off at launch, on when used:</strong> <code>html_viewer</code> isn't in <code>enabled</code>; it has <code>start_on_use = true</code>, so the first page opened (SHOW, Open in viewer, any <code>viewer.*</code> call) turns it on through the core (<a href="../../api/core.html#dispatch_tool">start on use</a>; for the SHOW tags and the button, by contract: <a href="../../api/control.html#startprovider"><code>StartProvider</code></a>), even if you turned it off. Both prompts say HTML files never open in the default browser.</li>
 <li><strong>To the front:</strong> your click on Open in viewer sends <code>front: true</code>. The viewer finds its Edge window (<code>raise_window</code> in <a href="../../api/app_kit.html#window"><code>app_kit.window</code></a>, Windows only, ctypes), restores it if minimized, and brings it to the front, borrowing the input of the window in front (<code>AttachThreadInput</code>) because Windows keeps a background process from doing that. If the window is gone, it opens a new one at once. Pages an agent opens with SHOW don't take focus.</li>
 <li><strong>Full paths:</strong> the Talker always writes an HTML file's full absolute path. The button can't find a bare file name: it would look for it in the app's folder.</li>
-<li><strong>The viewer app:</strong> a stdlib HTTP server on <code>127.0.0.1:8766</code> in its own process. It opens in an Edge app-mode window on its own profile. Each tab is an <code>&lt;iframe&gt;</code> served from the viewer's own address (same origin), so the edit tool and highlights can reach into the page.</li>
+<li><strong>The viewer app:</strong> a standard-library HTTP server (<code>ThreadingHTTPServer</code>) on <code>127.0.0.1:8766</code> in its own process. It opens in an Edge app-mode window on its own profile. Each tab is an <code>&lt;iframe&gt;</code> served from the viewer's own address (same origin), so the edit tool and highlights can reach into the page.</li>
 </ul>
+<h2 id="opened-from-the-chat">Opened from the chat</h2>
+<p>HTML files opened through the chat open in the viewer, never in your default browser.</p>
+<table>
+<thead>
+<tr>
+<th>Who</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>You, in the chat</td>
+<td>Click <strong>Open in viewer</strong> under an HTML path in a Talker message; the viewer comes to the front</td>
+</tr>
+<tr>
+<td>The Talker</td>
+<td>Writes the full absolute path, so the button shows and works. When you ask it to open a file now, <code>&lt;&lt;SHOW: path&gt;&gt;</code> opens it, and <code>&lt;&lt;SHOW: path | "quoted text" | heading&gt;&gt;</code> highlights a part. The tag is stripped from the reply, so the Talker's <code>split_tags</code> adds its path back if the reply doesn't have it, and the button still shows</td>
+</tr>
+<tr>
+<td>The Main Assistant</td>
+<td>Writes the same <code>&lt;&lt;SHOW: ...&gt;&gt;</code> forms on their own line (<a href="#how-it-fits-the-design">How it fits the design</a>)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>What the Talker hears back.</strong> It doesn't take a turn for a tab change or a snip: it hears <code>[Viewer] open: &lt;paths&gt;; highlighted: ...</code> before your next message, and gets waiting snips as images with that message, each with a <code>[Viewer] snip from &lt;file&gt;, near "&lt;heading&gt;"</code> line, so "what is this?" is enough.</p>
 <h2 id="reuse-viewer-and-webview-options">Reuse: viewer and webview options</h2>
 <table>
 <thead>
@@ -140,7 +167,7 @@
 <tr>
 <td><strong>Edge app window + our page</strong> (what <code>temp_ui</code> does)</td>
 <td>No new dependency; renders anything Edge does; tabs are a little custom HTML</td>
-<td><strong>Recommended</strong> for the first version</td>
+<td><strong>Used</strong></td>
 </tr>
 <tr>
 <td><strong>pywebview</strong> (BSD; WebView2 on Windows)</td>
@@ -177,36 +204,75 @@
 <p>No existing viewer combines tabs, an open-tabs list the app can read, and the hand-to-assistant features, so the shell is ours and the pieces inside are borrowed.</p>
 <h2 id="file-access-and-permissions">File access and permissions</h2>
 <ul>
-<li><strong>Any file, anywhere</strong> (decided 2026-10-27): the viewer may read and save any file, with no per-folder restriction. Saving is your own action in the viewer, so it doesn't go through the <a href="../../architecture/permissions.html">permissions handler</a>.</li>
-<li><strong>Real paths in URLs:</strong> a file is served at <code>/fs/&lt;its full path&gt;</code>, so a page's relative links, CSS, images, and scripts work as they do from disk. (The plan had short tokens per file; with "any file, anywhere" decided they protected nothing, and they broke links between pages.)</li>
-<li>Listens on <code>127.0.0.1</code> only (a non-local host is refused at start), and refuses other hosts and other origins with <a href="../../api/app_kit.html#local_guard"><code>app_kit.local_guard</code></a>: it answers only requests addressed to it (the <code>Host</code> header), so a web page can't reach it by DNS tricks, and refuses a browser request from another site's page (its <code>Origin</code>); its own pages still work. Every POST must be JSON, which a web page can't send to it without the browser asking first.</li>
+<li><strong>Any file, anywhere:</strong> the viewer may read and save any file, with no per-folder restriction. Saving is your own action in the viewer, so it doesn't go through the <a href="../../architecture/permissions.html">permissions handler</a>.</li>
+<li><strong>Real paths in URLs:</strong> a file is served at <code>/fs/&lt;its full path&gt;</code>, so a page's relative links, CSS, images, and scripts work as they do from disk. Short tokens per file were considered and dropped: with "any file, anywhere" decided they protected nothing, and they broke links between pages.</li>
+<li>Listens on <code>127.0.0.1</code> only (a non-local host is refused at start, <code>require_loopback</code>), and refuses other hosts and other origins with <a href="../../api/app_kit.html#local_guard"><code>app_kit.local_guard</code></a>: it answers only requests addressed to it (the <code>Host</code> header), so a web page can't reach it by DNS tricks, and refuses a browser request from another site's page (its <code>Origin</code>) with 403; its own pages still work. Every POST must be JSON (415 otherwise), which a web page can't send to it without the browser asking first.</li>
 <li>Pages run their own scripts (the docs load Mermaid from a CDN), and same-origin tabs can reach the viewer's address. That's acceptable for your own files. Recommend keeping it that way and not opening web pages from the internet in it.</li>
-<li><strong>Snip's DevTools port:</strong> the viewer's Edge window listens for DevTools on <code>127.0.0.1</code> (a port Edge picks). Any program on this PC could control that window through it, as with any local debugging port. It only ever shows the viewer.</li>
+<li><strong>Snip's DevTools port (a known exposure):</strong> the viewer's Edge window is started with <code>--remote-debugging-address=127.0.0.1 --remote-debugging-port=0</code> (<code>open_app_window(..., devtools=True)</code>), so it listens for DevTools on <code>127.0.0.1</code>, on a port Edge picks and writes to <code>DevToolsActivePort</code> in the viewer's profile folder. Any program on this PC could control that window through it, as with any local debugging port. It only ever shows the viewer. With <code>window = "browser"</code> or <code>"none"</code> no such port is opened, and snip says it needs the app window.</li>
 </ul>
 <h2 id="decided">Decided</h2>
 <ol>
-<li><strong>Its own app:</strong> a standalone app and window with a local HTTP API and event stream as two-way hooks, launched by a thin <code>html_viewer</code> module in the main app (see <a href="#how-it-fits-the-design">How it fits the design</a>). First its own process inside the app's package; made fully independent 2026-10-27.</li>
+<li><strong>Its own app:</strong> a standalone app and window with a local HTTP API and event stream as two-way hooks, launched by a thin <code>html_viewer</code> module in the main app (see <a href="#how-it-fits-the-design">How it fits the design</a>).</li>
 <li><strong>Files:</strong> read and save any file anywhere; no per-folder restriction.</li>
 <li><strong>In the chat:</strong> an interactive "Open in viewer" button, not a plain link.</li>
-<li><strong>Clicking a file that's already open:</strong> switches to its tab, and reloads it if edits were made.</li>
+<li><strong>Clicking a file that's already open:</strong> switches to its tab, and reloads it if the file changed on disk.</li>
 <li><strong>Highlight to ask:</strong> wanted, but only after the architecture is settled; not in the base viewer. (Different from <strong>highlight</strong>, the assistant pointing at a part, which is built.)</li>
-<li><strong>Generated pages:</strong> editable; saving into <code>docs/html</code> or <code>docs/html-next-steps</code> writes text edits back to the Markdown source, matched by text, and warns about edits it can't place (2026-10-27; first a warning only). The viewer doesn't rebuild the docs.</li>
+<li><strong>Generated pages:</strong> editable; saving into <code>docs/html</code> or <code>docs/html-next-steps</code> writes text edits back to the Markdown source, matched by text, and warns about edits it can't place. The viewer doesn't rebuild the docs.</li>
 <li><strong>Undo:</strong> in memory only, one stack per tab; no permanent backups; one temporary copy of the original per open tab, deleted when the tab closes. Redo comes later.</li>
-<li><strong>Window code:</strong> first shared in <code>assistant.infra</code>, then copied into the viewer when it became its own app (<code>html_viewer/window.py</code>, which also opens Edge's DevTools port for snip). <strong>Replaced 2026-11-02 (<a href="../../architecture/principles.html">build it once</a>):</strong> one shared copy in <a href="../../api/app_kit.html#window"><code>app_kit.window</code></a>, used by the viewer and <code>temp_ui</code>. The thin <code>html_viewer</code> module launches the viewer with <a href="../../api/app_kit.html#companionapp"><code>CompanionApp</code></a> and reads SHOW tags with <a href="../../api/infra.html#agent_tags"><code>agent_tags</code></a>. All three are built (2026-11-02).</li>
-<li><strong>HTML opened through the chat goes to the viewer</strong>, never the default browser. The Talker writes the file's path and the chat shows an Open in viewer button; the Main Assistant writes <code>&lt;&lt;SHOW: path&gt;&gt;</code>, and its <code>SessionTaskAgent</code> opens it through <code>IPageOpener</code> (since 2026-11-13; before, it sent <code>viewer.open</code>), which turns the module on and starts the viewer if needed.</li>
-<li><strong>Focus</strong> (2026-10-28): only your click on Open in viewer brings the viewer to the front. Pages an agent opens on its own stay in the background. Agents write full absolute paths, never bare names.</li>
-<li><strong>Highlights</strong> (2026-10-27): the assistant quotes the page's words (plus an optional heading); several can be on a page and stay until you clear them; no labels; page text only, not inside diagrams.</li>
-<li><strong>Snip</strong> (2026-10-27): Edge's own screenshot of the box (DevTools), so diagrams come out exactly; up to 3 snips wait for your next message; thumbnails above the chat input, each with an × to drop it.</li>
+<li><strong>Window code:</strong> one shared copy in <a href="../../api/app_kit.html#window"><code>app_kit.window</code></a>, used by the viewer, <code>temp_ui</code> and <code>voice_notes</code> (<a href="../../architecture/principles.html">build it once</a>); it also opens Edge's DevTools port for snip. The thin <code>html_viewer</code> module launches the viewer with <a href="../../api/app_kit.html#companionapp"><code>CompanionApp</code></a>. SHOW tags are read by their writers' side (the Talker, and the worker's <code>SessionTaskAgent</code>) with <a href="../../api/infra.html#agent_tags"><code>agent_tags</code></a> and <a href="../../api/infra.html#show_page"><code>show_page</code></a>, not by this module.</li>
+<li><strong>HTML opened through the chat goes to the viewer</strong>, never the default browser. The Talker writes the file's path and the chat shows an Open in viewer button; the Main Assistant writes <code>&lt;&lt;SHOW: path&gt;&gt;</code>, and its <code>SessionTaskAgent</code> opens it through <code>IPageOpener</code>, which turns the module on and starts the viewer if needed.</li>
+<li><strong>Focus:</strong> only your click on Open in viewer brings the viewer to the front. Pages an agent opens on its own stay in the background. Agents write full absolute paths, never bare names.</li>
+<li><strong>Highlights:</strong> the assistant quotes the page's words (plus an optional heading); several can be on a page and stay until you clear them; no labels; page text only, not inside diagrams.</li>
+<li><strong>Snip:</strong> Edge's own screenshot of the box (DevTools), so diagrams come out exactly; up to 3 snips wait for your next message; thumbnails above the chat input, each with an × to drop it.</li>
 </ol>
 <h2 id="as-built-v1">As built (v1)</h2>
-<p>Code: the app <code>src/assistant/modules/html_viewer/app/html_viewer/</code> (<code>viewer.py</code> server and API, <code>document.py</code>, <code>markdown_source.py</code>, <code>highlight.py</code>, <code>snip.py</code>, <code>page.html</code>; its window comes from <code>src/app_kit/window.py</code>); the thin module <code>src/assistant/modules/html_viewer/module.py</code>, built on <code>app_kit.CompanionApp</code>. Config: the module's <code>module.toml</code> (<code>host</code>, <code>port</code> 8766, <code>window</code>, <code>generated</code>, <code>start_timeout</code>, <code>start_on_use</code>), overridden by <code>[modules.html_viewer]</code>. Run the viewer alone with <code>python -m html_viewer [files...]</code> and its <code>app/</code> folder on <code>PYTHONPATH</code> (<a href="index.html#running-the-viewer-app-by-hand">by hand</a>); the <code>html-viewer</code> script is gone. It doesn't import the assistant; the module's own <code>tests/test_html_viewer.py</code> tests both.</p>
+<p>Code: the app <code>src/assistant/modules/html_viewer/app/html_viewer/</code>; its window comes from <code>src/app_kit/window.py</code>; the thin module <code>src/assistant/modules/html_viewer/module.py</code>, built on <code>app_kit.CompanionApp</code>. Config: the module's <code>module.toml</code> (<code>host</code>, <code>port</code> 8766, <code>window</code>, <code>generated</code>, <code>start_timeout</code>, <code>start_on_use</code>), overridden by <code>[modules.html_viewer]</code>. Run the viewer alone with <code>python -m html_viewer [files...]</code> and its <code>app/</code> folder on <code>PYTHONPATH</code> (<a href="index.html#running-the-viewer-app-by-hand">by hand</a>); there is no <code>html-viewer</code> script. It doesn't import the assistant; the module's own <code>tests/test_html_viewer.py</code> tests both.</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>__main__.py</code></td>
+<td>runs <code>viewer.main()</code></td>
+</tr>
+<tr>
+<td><code>viewer.py</code></td>
+<td><code>ViewerServer</code> (state, HTTP API, events, the window), <code>Tab</code>, <code>ViewerError</code>, the request handler (<code>_handler</code>), <code>fs_url</code> / <code>fs_path</code>, <code>load_viewer_config</code>, <code>viewer_settings</code>, <code>main</code></td>
+</tr>
+<tr>
+<td><code>document.py</code></td>
+<td><code>HtmlDocument</code> (state), <code>EditText</code> (command), <code>HtmlHandler</code> (document handler), <code>handler_for</code>, <code>add_ids</code>, the <code>_Scanner</code> that finds each element</td>
+</tr>
+<tr>
+<td><code>markdown_source.py</code></td>
+<td><code>find_source</code>, <code>MarkdownSource.write_back</code>, <code>blocks</code>, <code>plain</code>: writing edits back to the Markdown source</td>
+</tr>
+<tr>
+<td><code>highlight.py</code></td>
+<td><code>count(source, quote, heading)</code>, <code>pattern</code>: finding a highlight's text</td>
+</tr>
+<tr>
+<td><code>snip.py</code></td>
+<td><code>capture(profile, page_url, box)</code>, <code>SnipError</code>: the screenshot through Edge's DevTools port</td>
+</tr>
+<tr>
+<td><code>page.html</code></td>
+<td>the view: the tab bar, toolbar, iframes, the edit tool, marks, the snip overlay</td>
+</tr>
+</tbody>
+</table>
 <p><strong>Where state lives:</strong> the document state, the undo stacks, and the highlights are in the viewer app (Python), one per tab. The page in the window is only the view: it draws the tabs and each tab's state, and sends your actions as commands. So undo and saving don't depend on the page, and they're tested without a browser.</p>
 <pre><code class="language-mermaid">classDiagram
     direction LR
     class HtmlViewerModule {
-        &lt;&lt;thin module, in the main app&gt;&gt;
-        +show(path) Result
-        +highlight(path, text, heading) Result
+        &lt;&lt;thin module&gt;&gt;
+        in the main app
+        +show(path, front) Result
+        +highlight(path, text, heading, front) Result
         +tabs() Result
         starts / stops the viewer
         relays tabs → html_viewer.tabs_changed
@@ -214,56 +280,304 @@
     }
     class ViewerServer {
         &lt;&lt;viewer app&gt;&gt;
-        +open(path)
+        in viewer.py
+        +start() / stop()
+        +open(path, front)
+        +focus(tab) / close(tab) / reload(tab)
         +edit(tab, id, html)
         +undo(tab)
         +save(tab, confirm)
-        +highlight(path, text, heading)
+        +highlight(path, text, heading, front)
         +clear(tab, id)
         +snip(tab, box, heading)
-        +focus(tab) / close(tab)
-        HTTP API, events, the window
+        +tabs()
+        +subscribe(page) / unsubscribe(q)
+        +quit: Event
+        -_tabs, _active, _subscribers
+        -_write_back(tab, confirm)
+        -_emit(item) / _emit_tabs()
+        -_open_window(force)
     }
     class Tab {
-        path, temp copy, dirty
+        in viewer.py
+        id, path, mtime
+        copy: temp copy of the original
+        doc, saved: HtmlDocument
         undo: list~EditText~
+        dirty, touched
         highlights, focus
+        +changes() old and new per edited element
+        +info(active) dict
+        +mark_saved()
+        +recheck_highlights()
     }
     class HtmlDocument {
         &lt;&lt;document state&gt;&gt;
+        in document.py
         source: text with element ids
+        +text: the file's text, ids stripped
         +content(id)
         +replace_content(id, html)
-        +text
     }
     class EditText {
         &lt;&lt;command&gt;&gt;
+        in document.py
         element_id, old, new
         +do(doc)
         +undo(doc)
     }
     class HtmlHandler {
         &lt;&lt;document handler&gt;&gt;
+        in document.py
+        suffixes: .html, .htm
         supports: render, anchor, edit, save
         +load(path) HtmlDocument
         +save(doc, path)
     }
-    HtmlViewerModule ..&gt; ViewerServer : HTTP API
+    class MarkdownSource {
+        in markdown_source.py
+        text
+        +write_back(old_html, new_html) bool
+    }
+    class highlight {
+        in highlight.py
+        +count(source, quote, heading) int
+    }
+    class snip {
+        in snip.py
+        +capture(profile, page_url, box) bytes
+    }
+    HtmlViewerModule ..&gt; ViewerServer : HTTP API · /api/events
     ViewerServer --&gt; Tab : one per open file
     Tab --&gt; HtmlDocument
     Tab --&gt; EditText : undo stack
     Tab --&gt; HtmlHandler
     EditText ..&gt; HtmlDocument : changes
+    ViewerServer ..&gt; MarkdownSource : save in a generated folder
+    ViewerServer ..&gt; highlight : highlight · recheck
+    ViewerServer ..&gt; snip : snip
+</code></pre>
+<p><strong>The tab's state</strong> (<code>Tab</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>8 hex characters, made when the tab opens</td>
+</tr>
+<tr>
+<td><code>path</code></td>
+<td>the file's full path</td>
+</tr>
+<tr>
+<td><code>handler</code>, <code>doc</code></td>
+<td>the document handler and the document state</td>
+</tr>
+<tr>
+<td><code>mtime</code></td>
+<td>the file's modification time when last loaded or saved; a different one means it changed elsewhere</td>
+</tr>
+<tr>
+<td><code>copy</code></td>
+<td>the temporary copy of the file as opened, in the viewer's temp folder; deleted when the tab closes</td>
+</tr>
+<tr>
+<td><code>undo</code></td>
+<td>the stack of <code>EditText</code> commands</td>
+</tr>
+<tr>
+<td><code>dirty</code></td>
+<td>unsaved edits</td>
+</tr>
+<tr>
+<td><code>touched</code>, <code>saved</code></td>
+<td>the elements edited or undone since the last save, and the state as last loaded or saved: what write-back compares</td>
+</tr>
+<tr>
+<td><code>highlights</code></td>
+<td><code>{"id", "text", "heading"}</code> each; drawn, never saved</td>
+</tr>
+<tr>
+<td><code>focus</code></td>
+<td>the highlight to scroll to, <code>{"id", "n"}</code>; <code>n</code> counts requests</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The commands</strong> (the HTTP API; every POST needs <code>Content-Type: application/json</code> and answers <code>{"ok": true, ...}</code>, or <code>{"ok": false, "error"}</code> with 400):</p>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Body</th>
+<th>Does</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /api/ping</code></td>
+<td></td>
+<td>says it's running</td>
+<td><code>{"app": "html_viewer"}</code></td>
+</tr>
+<tr>
+<td><code>GET /api/tabs</code></td>
+<td></td>
+<td>the open tabs</td>
+<td><code>{"tabs": [...], "active"}</code>; per tab <code>id</code>, <code>path</code>, <code>name</code>, <code>src</code>, <code>active</code>, <code>dirty</code>, <code>supports</code>, <code>highlights</code>, <code>focus</code></td>
+</tr>
+<tr>
+<td><code>GET /api/events</code></td>
+<td></td>
+<td>the event stream (below); <code>?client=page</code> marks the viewer's own page</td>
+<td>Server-Sent Events</td>
+</tr>
+<tr>
+<td><code>GET /</code></td>
+<td></td>
+<td>the page (<code>page.html</code>)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>GET /fs/&lt;path&gt;</code></td>
+<td></td>
+<td>a file; with <code>?tab=&lt;id&gt;</code>, that tab's document state (the view)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>POST /api/open</code></td>
+<td><code>{"path"}</code> or <code>{"fs"}</code> (a <code>/fs/...</code> URL path), <code>"front"</code></td>
+<td><code>ViewerServer.open</code>: a new tab, or a switch to its tab (reloaded if the file changed and it has no unsaved edits); opens the window if none is showing</td>
+<td><code>tab</code>, <code>path</code>, <code>reloaded</code></td>
+</tr>
+<tr>
+<td><code>POST /api/focus</code>, <code>/api/close</code>, <code>/api/reload</code></td>
+<td><code>{"tab"}</code></td>
+<td>switch to, close, or reload a tab from disk (dropping its edits and undo)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>POST /api/edit</code></td>
+<td><code>{"tab", "id", "html"}</code></td>
+<td>an <code>EditText</code> command: replaces one element's content, pushes it on the undo stack</td>
+<td><code>id</code>, <code>html</code>, <code>dirty</code></td>
+</tr>
+<tr>
+<td><code>POST /api/undo</code></td>
+<td><code>{"tab"}</code></td>
+<td>pops and reverses the last command</td>
+<td><code>id</code>, <code>html</code>, <code>dirty</code>, or <code>empty</code></td>
+</tr>
+<tr>
+<td><code>POST /api/save</code></td>
+<td><code>{"tab", "confirm"}</code></td>
+<td>writes the file; in a <code>generated</code> folder the Markdown source first</td>
+<td><code>saved</code>; <code>warning</code> (not saved, ask again with <code>confirm</code>); <code>markdown</code>, <code>note</code></td>
+</tr>
+<tr>
+<td><code>POST /api/highlight</code></td>
+<td><code>{"path", "text", "heading", "front"}</code></td>
+<td>opens the file and adds the highlight to the tab's state</td>
+<td><code>tab</code>, <code>path</code>, <code>reloaded</code>, <code>found</code>, <code>matches</code>, <code>highlight</code></td>
+</tr>
+<tr>
+<td><code>POST /api/clear</code></td>
+<td><code>{"tab", "id"}</code> or <code>{"tab", "all": true}</code></td>
+<td>removes one highlight, or all of the tab's</td>
+<td></td>
+</tr>
+<tr>
+<td><code>POST /api/snip</code></td>
+<td><code>{"tab", "x", "y", "width", "height", "heading"}</code></td>
+<td>a PNG of that box of the window (CSS pixels), saved in the viewer's temp folder</td>
+<td><code>id</code>, <code>path</code>, <code>file</code>, <code>heading</code></td>
+</tr>
+<tr>
+<td><code>POST /api/quit</code></td>
+<td></td>
+<td>sets <code>ViewerServer.quit</code>; <code>main</code> then stops the server</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p><strong>The events</strong> (<code>/api/events</code>, one JSON object per <code>data:</code> line; a keep-alive comment every 15 s):</p>
+<table>
+<thead>
+<tr>
+<th><code>kind</code></th>
+<th>Sent when</th>
+<th>Data</th>
+<th>Read by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tabs</code></td>
+<td>on connect, and after every change of the tabs, the active tab, a tab's <code>dirty</code> flag or its highlights</td>
+<td><code>tabs</code> (as <code>/api/tabs</code>), <code>active</code></td>
+<td>the page (redraws), the module (<code>html_viewer.tabs_changed</code>)</td>
+</tr>
+<tr>
+<td><code>reload</code></td>
+<td>a tab was loaded again from disk</td>
+<td><code>tab</code></td>
+<td>the page (reloads that iframe)</td>
+</tr>
+<tr>
+<td><code>changed</code></td>
+<td>an open file changed on disk while its tab has unsaved edits</td>
+<td><code>tab</code></td>
+<td>the page (offers "Reload (drop my edits)")</td>
+</tr>
+<tr>
+<td><code>snip</code></td>
+<td>a snip was taken</td>
+<td><code>id</code>, <code>path</code>, <code>file</code>, <code>heading</code></td>
+<td>the module (<code>html_viewer.clip</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>Each subscriber has a queue of 1000 items; a full queue drops new items for that subscriber.</p>
+<pre><code class="language-mermaid">sequenceDiagram
+    actor You
+    participant Pg as page.html
+    participant S as ViewerServer
+    participant D as HtmlDocument
+    participant F as file on disk
+    You-&gt;&gt;Pg: double-click a paragraph, type, Enter
+    Pg-&gt;&gt;S: POST /api/edit {tab, id, html}
+    S-&gt;&gt;D: EditText.do (replace_content)
+    S-&gt;&gt;S: push on Tab.undo, dirty, recheck highlights
+    S--&gt;&gt;Pg: event tabs (dirty)
+    You-&gt;&gt;Pg: Ctrl+Z
+    Pg-&gt;&gt;S: POST /api/undo {tab}
+    S-&gt;&gt;D: EditText.undo
+    You-&gt;&gt;Pg: Save
+    Pg-&gt;&gt;S: POST /api/save {tab, confirm: false}
+    alt in a generated folder
+        S-&gt;&gt;S: _write_back: find_source, MarkdownSource.write_back per change
+        S--&gt;&gt;Pg: warning, if an edit can't be placed (then save again with confirm)
+        S-&gt;&gt;F: the Markdown source
+    end
+    S-&gt;&gt;F: HtmlHandler.save (ids stripped)
+    S--&gt;&gt;Pg: event tabs (not dirty)
 </code></pre>
 <ul>
-<li><strong>Anchors:</strong> loading a file gives every element an id (<code>data-hv-id</code>) in the state. The view shows that state, so a double-click in the page names the element by its id, and an edit replaces only that element's content in the file's text. Saving strips the ids; everything you didn't edit is written back byte for byte (line endings, entities, scripts).</li>
+<li><strong>Anchors:</strong> loading a file gives every element an id (<code>data-hv-id</code>, <code>add_ids</code>) in the state. The view shows that state, so a double-click in the page names the element by its id, and an edit replaces only that element's content in the file's text. Saving strips the ids; everything you didn't edit is written back byte for byte (line endings, entities, scripts).</li>
 <li><strong>What double-click edits:</strong> text blocks: paragraphs, headings, list items, table cells, and similar. Code blocks, Mermaid diagrams, SVG, and form fields aren't editable. Enter or clicking away keeps the edit; Esc drops it. An element closed implicitly in the file (a <code>&lt;li&gt;</code> without <code>&lt;/li&gt;</code>) can't be edited.</li>
 <li><strong>Opening a file that's already open</strong> switches to its tab, and reloads it if the file changed on disk. If the tab has unsaved edits, it doesn't reload; the page offers "Reload (drop my edits)" instead.</li>
-<li><strong>Links</strong> in a page to another local HTML file open in a new viewer tab; links to the web open in a new window.</li>
-<li><strong>The window:</strong> opens when a file is opened and no viewer page is showing. Closing it doesn't close the tabs: they're still there, with their unsaved edits and undo, when it opens again. The Talker's tally still lists them while the window is closed.</li>
-<li><strong>Write-back to Markdown</strong> (<code>markdown_source.py</code>): saving a page in a <code>generated</code> folder first finds its source from the page's <code>&lt;!-- Generated from docs/... --&gt;</code> line. For each element edited or undone since the last save, it looks for the one Markdown block (heading, paragraph, list item, table cell; code fences skipped) whose rendered text equals the element's old text, and replaces only the changed words in it, growing the match with unchanged text until it's unique. A change at the very start or end of a block goes at the block's edge. Then it writes the Markdown, then the HTML. No match, two matches (repeated table cells are common), or a change across bold or a link: that edit isn't written to the Markdown, and Save warns first, listing it. No source found: the old overwrite warning. The viewer doesn't rebuild the docs.</li>
-<li><strong>Highlights</strong> (<code>highlight.py</code>, and <code>findQuote</code> in <code>page.html</code>, with the same rules): page text only (no scripts, styles, SVG, Mermaid); the quote's words in order, any whitespace between, case ignored; a heading narrows it to that heading's section and is ignored if no heading matches. The viewer app checks the quote is there (<code>found</code>, <code>matches</code>) and keeps the highlight in the tab's state; the page draws it as a blue <code>&lt;mark&gt;</code> with white text (<code>#2f5fa8</code>, readable on dark and light pages) over the first match and scrolls to the newest one (<code>focus</code> in the tab's state, so a window opened later still scrolls). The marks are never in the document: the edit tool removes them before an edit, and they're drawn again after. After an edit, undo, or reload, a highlight whose text is gone is dropped. Click a mark: <strong>Clear</strong> or <strong>Clear all</strong>. Double-click still edits.</li>
-<li><strong>Snip</strong> (<code>snip.py</code>): <strong>Snip</strong> on the toolbar (or Ctrl+Shift+S) dims the tab; drag a box, Esc cancels. The page hides the overlay, then the viewer app asks Edge, through the window's DevTools port, for a screenshot of exactly that box. The PNG goes to the viewer's temp folder and out as a <code>snip</code> event, with the nearest content heading above the box (sidebars and sticky bars skipped). The thin module copies it to the launch's log folder (<code>snips/</code>) and publishes <code>html_viewer.clip</code>. The Talker keeps up to 3 and sends them as images with your next message, each with a <code>[Viewer] snip from &lt;file&gt;, near "&lt;heading&gt;"</code> line. The temp UI shows them as thumbnails above the input, with an × (<code>temp_ui.clip_dropped</code>). Needs <code>window = "app"</code>; otherwise snip says why.</li>
+<li><strong>Only HTML files</strong> (<code>.html</code>, <code>.htm</code>) open; anything else is refused with "The viewer opens HTML files only".</li>
+<li><strong>Links</strong> in a page to another local HTML file open in a new viewer tab (<code>POST /api/open</code> with <code>fs</code>); links to the web open in a new window.</li>
+<li><strong>The window:</strong> opens when a file is opened and no viewer page is showing (<code>window = "app"</code>: an Edge app window, 1200 by 900, on its own profile; <code>"browser"</code>: a tab; <code>"none"</code>: nothing). It doesn't open a second one within 15 s of the last, unless you asked for the front and the window is gone. Closing it doesn't close the tabs: they're still there, with their unsaved edits and undo, when it opens again. The Talker's tally still lists them while the window is closed. When the viewer stops, it closes the window it opened.</li>
+<li><strong>Write-back to Markdown</strong> (<code>markdown_source.py</code>): saving a page in a <code>generated</code> folder first finds its source from the page's <code>&lt;!-- Generated from docs/... --&gt;</code> line (<code>find_source</code>). For each element edited or undone since the last save (<code>Tab.changes</code>), it looks for the one Markdown block (heading, paragraph, list item, table cell; code fences skipped) whose rendered text equals the element's old text, and replaces only the changed words in it, growing the match with unchanged text until it's unique. A change at the very start or end of a block goes at the block's edge. Then it writes the Markdown, then the HTML. No match, two matches (repeated table cells are common), or a change across bold or a link: that edit isn't written to the Markdown, and Save warns first, listing it. No source found: a warning that the next docs rebuild will overwrite the edit. The viewer doesn't rebuild the docs.</li>
+<li><strong>Highlights</strong> (<code>highlight.py</code>, and <code>findQuote</code> in <code>page.html</code>, with the same rules): page text only (no scripts, styles, SVG, Mermaid); the quote's words in order, any whitespace between, case ignored; a heading narrows it to that heading's section and is ignored if no heading matches. The viewer app checks the quote is there (<code>found</code>, <code>matches</code>) and keeps the highlight in the tab's state; the page draws it as a blue <code>&lt;mark&gt;</code> with white text (<code>#2f5fa8</code>, readable on dark and light pages) over the first match and scrolls to the newest one (<code>focus</code> in the tab's state, so a window opened later still scrolls). The marks are never in the document: the edit tool removes them before an edit, and they're drawn again after. After an edit, undo, or reload, a highlight whose text is gone is dropped (<code>recheck_highlights</code>). Click a mark: <strong>Clear</strong> or <strong>Clear all</strong>. Double-click still edits.</li>
+<li><strong>Snip</strong> (<code>snip.py</code>): <strong>Snip</strong> on the toolbar (or Ctrl+Shift+S) dims the tab; drag a box, Esc cancels. The page hides the overlay, then the viewer app asks Edge, through the window's DevTools port, for a screenshot of exactly that box (<code>Page.captureScreenshot</code> with a clip). The PNG goes to the viewer's temp folder and out as a <code>snip</code> event, with the nearest content heading above the box (sidebars and sticky bars skipped). The thin module copies it to the launch's log folder (<code>snips/</code>) and publishes <code>html_viewer.clip</code>. The Talker keeps up to 3 and sends them as images with your next message, each with a <code>[Viewer] snip from &lt;file&gt;, near "&lt;heading&gt;"</code> line. The temp UI shows them as thumbnails above the input, with an × (<code>temp_ui.clip_dropped</code>). Needs <code>window = "app"</code>; otherwise snip says why. A box under 2 pixels is refused.</li>
+<li><strong>Its own config:</strong> <code>load_viewer_config</code> reads an optional <code>html_viewer.toml</code> beside the app (and its <code>.local.toml</code>) over the built-in defaults (<code>host</code> 127.0.0.1, <code>port</code> 8766, <code>window</code> app, <code>profile</code> empty, <code>generated</code> empty); the flags <code>--config</code>, <code>--host</code>, <code>--port</code>, <code>--window</code>, <code>--profile</code>, <code>--generated</code> go over that. When the module launches the viewer, it passes its own settings as flags.</li>
 <li><strong>Not built:</strong> highlight-to-ask, highlights inside diagrams, redo, opening Markdown files.</li>
 </ul>
 <footer>Generated from <code>src/assistant/modules/html_viewer/docs/viewer-app.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>

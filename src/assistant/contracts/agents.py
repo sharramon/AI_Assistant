@@ -286,7 +286,7 @@ class DeliverMessage(Command):
     The text reaches the agent as `[Message from <sender>] <text>`: into its open task if it
     has one (which also answers a question it waits on), else as a new task. An agent in a turn
     gets it when the turn ends; one that isn't running gets it when it starts (kept across a
-    Hub reload, lost on an app restart). Messages to one agent keep their order.
+    Hub reload and, saved by the Hub, an app restart). Messages to one agent keep their order.
 
     Result value: how it went, `"message <task id>"`, `"task <task id>"` or `"pending"`
     (delivered later). `failed` if the agent refused the task for good."""
@@ -308,7 +308,8 @@ class GetTaskStatus(Command):
 class SendToTask(Command):
     """A question, extra instruction, or answer for a task. `resume=False` pauses it. Into a task
     holding its agent's question, the text is the answer: the agent gets "Answer to your question
-    ..." and the task is active again (`not_available` while the agent is in another turn)."""
+    ..." and the task is active again. While the agent is in a turn or not running, the Hub keeps the answer
+    and gives it when the agent is free: `ok` with the value `"pending"`."""
 
     task_id: str
     text: str

@@ -16,7 +16,7 @@ Task status without disturbing the agent: one task, or the open and recent ones
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
-| `task_id` | string | no |  |
+| `task_id` | string | no | The task to show; leave out for the open and recent ones |
 
 ## `hub.start`
 
@@ -24,9 +24,9 @@ Start a task on a free agent (or the one named); your open task becomes its pare
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
-| `text` | string | yes |  |
-| `agent_id` | string | no |  |
-| `context` | string | no |  |
+| `text` | string | yes | What to do, in full: the agent sees only this and context |
+| `agent_id` | string | no | The agent to start it on; leave out for a free one |
+| `context` | string | no | Background it needs: files, decisions so far |
 
 ## `hub.send`
 
@@ -34,10 +34,10 @@ Pass words to a task or an agent. task_id: your own child task (the Talker: any)
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
-| `text` | string | yes |  |
-| `task_id` | string | no |  |
-| `agent_id` | string | no |  |
-| `pause` | boolean | no |  |
+| `text` | string | yes | The words to pass on |
+| `task_id` | string | no | Your own child task to send them into |
+| `agent_id` | string | no | The agent to message |
+| `pause` | boolean | no | true: the task stops after it answers and waits for your next send |
 
 ## `hub.cancel`
 
@@ -45,7 +45,7 @@ Stop a task, like Esc (the Talker: any task; others: their child tasks)
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
-| `task_id` | string | yes |  |
+| `task_id` | string | yes | The task to stop |
 
 ## `hub.answer`
 
@@ -53,8 +53,8 @@ Allow or deny a task's open permission request, once (the Talker, after the user
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
-| `task_id` | string | yes |  |
-| `allow` | boolean | yes |  |
+| `task_id` | string | yes | The task whose permission request is open |
+| `allow` | boolean | yes | true allows it once, false denies it |
 
 ## `hub.mode`
 
@@ -62,8 +62,8 @@ Switch an agent to Manual (only the user switches to Auto, with the app's button
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
-| `agent_id` | string | yes |  |
-| `mode` | string | yes |  |
+| `agent_id` | string | yes | The agent to switch |
+| `mode` | string | yes | Only manual is accepted here |
 
 ## `hub.focus`
 
@@ -71,7 +71,7 @@ Move the focus to an agent, after the user said so (empty: back to the main one)
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
-| `agent_id` | string | yes |  |
+| `agent_id` | string | yes | The agent whose tab the user moves to; empty for the main one |
 
 ## `hub.suggest_focus`
 
@@ -79,8 +79,8 @@ Suggest the user talks to an agent directly (the coordinator only); the Talker a
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
-| `agent_id` | string | yes |  |
-| `reason` | string | no |  |
+| `agent_id` | string | yes | The agent the user should talk to |
+| `reason` | string | no | One line on why; the Talker tells the user |
 
 
 <!-- tools:end -->

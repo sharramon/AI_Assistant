@@ -14,16 +14,16 @@
 <h1 id="infrastructure">Infrastructure</h1>
 <p>Shared services for the main app's modules. All items: <code>from assistant.infra import ...</code>. Back to the <a href="index.html">API index</a>. Entries marked <strong>Reusable</strong> are listed in the <a href="reusable.html">reusable parts index</a>. What the independent apps share too is in <a href="app_kit.html">App kit</a>.</p>
 <h2 id="load_config"><code>load_config</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>__main__</code>, tests</p>
+<p><strong>Reusable</strong> · Used by: <code>__main__</code>, the root <code>conftest.py</code>, <code>scripts/build_docs.py</code>, <code>scripts/install_module_packages.py</code>, tests</p>
 <p><code>load_config(config_dir: str | Path | None = None) -&gt; dict[str, Any]</code></p>
 <p>Load the app's config from <code>config/</code>, each layer deep-merged over the one before (tables key by key; other values, lists included, replaced), with <a href="app_kit.html#load_layered"><code>app_kit.load_layered</code></a> and <a href="app_kit.html#merge"><code>merge</code></a>:</p>
 <ol>
 <li><code>default.toml</code>: the core's settings.</li>
 <li><code>modules.toml</code>, then <code>modules.local.toml</code>, into <code>[modules]</code>: which modules are on (<code>enabled</code>). Missing is fine.</li>
 <li>For every module id with a file (<code>module_config_ids</code>): <code>&lt;id&gt;.toml</code>, then <code>&lt;id&gt;.local.toml</code>, into <code>[modules.&lt;id&gt;]</code>; top-level keys are the module's settings. Either may be missing.</li>
-<li><code>local.toml</code>, if it exists, over everything (as before).</li>
+<li><code>local.toml</code>, if it exists, over everything.</li>
 </ol>
-<p>A module's own <code>module.toml</code> defaults go under all of these; the core merges them in (<code>App._config_of</code>). <code>NOT_MODULE_FILES</code> (<code>default</code>, <code>local</code>, <code>modules</code>, <code>permissions</code>, <code>voice_service</code>) are never read as a module's file. Also exported from <code>assistant.infra.config</code>: <code>module_config_ids(directory) -&gt; list[str]</code>; <code>config_folder(config_dir=None) -&gt; Path</code> (the directory <code>load_config</code> reads: <code>config_dir</code>, else <code>ASSISTANT_CONFIG_DIR</code>, else <code>config</code>); <code>module_config_files(directory, module_id) -&gt; list[Path]</code> (its <code>&lt;id&gt;.toml</code> and <code>&lt;id&gt;.local.toml</code>, existing or not; <code>[]</code> for an id in <code>NOT_MODULE_FILES</code>), used by the core's <a href="control.html#removemodule"><code>RemoveModule</code></a> purge.</p>
+<p>A module's own <code>module.toml</code> defaults go under all of these; the core merges them in (<code>App._config_of</code>). <code>NOT_MODULE_FILES</code> (<code>default</code>, <code>local</code>, <code>modules</code>, <code>permissions</code>, <code>voice_service</code>) are never read as a module's file. Also exported from <code>assistant.infra.config</code>: <code>module_config_ids(directory) -&gt; list[str]</code>; <code>config_folder(config_dir=None) -&gt; Path</code> (the directory <code>load_config</code> reads: <code>config_dir</code>, else <code>ASSISTANT_CONFIG_DIR</code>, else <code>config</code>); <code>module_config_files(directory, module_id) -&gt; list[Path]</code> (its <code>&lt;id&gt;.toml</code> and <code>&lt;id&gt;.local.toml</code>, existing or not; <code>[]</code> for an id in <code>NOT_MODULE_FILES</code> or one that isn't an identifier), used by the core's <a href="control.html#removemodule"><code>RemoveModule</code></a> purge.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>
@@ -82,7 +82,7 @@
 <p>With no <code>file</code>, <code>stderr</code>, or <code>extra</code>, logs are discarded. In the app, <code>[logging]</code> also has <code>dir</code> (default <code>"logs"</code>), and <code>file</code> is a file name: <code>__main__</code> takes both for the <a href="#logsession"><code>LogSession</code></a> and removes <code>file</code>, so the app log goes through <code>LogSession.handler</code> instead.</p>
 <p><strong>Defined in:</strong> <code>src/assistant/infra/log.py</code></p>
 <h2 id="logsession"><code>LogSession</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>__main__</code> (the app log and every transcript)</p>
+<p><strong>Reusable</strong> · Used by: <code>__main__</code> (the app log and every transcript), the core (<code>core/logs.py</code>, behind <code>ctx.logs</code>)</p>
 <p><code>LogSession(root: str | Path = "logs", now: datetime | None = None, app_log: str = "assistant.log")</code></p>
 <p>The log handler: owns <em>where</em> one app launch's logs go. Nothing reaches disk until the first message's theme: then it creates <code>root/&lt;start time&gt;_&lt;theme&gt;/</code> (e.g. <code>logs/2026-10-26_03-06-52_can-you-split-the-logs/</code>; <code>-2</code>, <code>-3</code>… added after the time if the name is taken) and writes what its sinks held. A launch without a theme leaves no folder. Design: <a href="../architecture/core.html#logging">Logging</a>.</p>
 <table>
@@ -131,7 +131,7 @@ session.finish()   # logs/2026-10-26_03-06-52_can-you-split-the-logs
 </code></pre>
 <p><strong>Defined in:</strong> <code>src/assistant/infra/log.py</code></p>
 <h2 id="logsink"><code>LogSink</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>ClaudeSession</code> transcripts (Talker, Main Assistant)</p>
+<p><strong>Reusable</strong> · Used by: <code>ClaudeSession</code> transcripts (the Talker's, and every <code>ProfileAgent</code>'s, through <code>ctx.logs.sink</code>)</p>
 <p>One log file of a <a href="#logsession"><code>LogSession</code></a>, from <code>LogSession.sink(name)</code>. Holds what's written in memory until the session folder exists, then writes it to the file, and everything after it directly. Thread-safe.</p>
 <table>
 <thead>
@@ -160,16 +160,125 @@ session.finish()   # logs/2026-10-26_03-06-52_can-you-split-the-logs
 ClaudeSession(command, transcript=transcript)
 </code></pre>
 <p><strong>Defined in:</strong> <code>src/assistant/infra/log.py</code></p>
+<h2 id="write_line"><code>write_line</code></h2>
+<p><strong>Reusable</strong> · Used by: the core's <a href="core.html#trace"><code>Trace</code></a> (<code>trace.jsonl</code>), <code>task_records</code> (<code>tasks.jsonl</code>)</p>
+<p><code>write_line(sink: LogSink | str | Path, line: str) -&gt; None</code> · <code>from assistant.infra.log import write_line</code></p>
+<p>Append <code>line</code> to one of a launch's log files; the newline is added. <code>sink</code> is what <a href="modules.html#modulecontextlogs"><code>ctx.logs.sink(name)</code></a> gave: a <a href="#logsink"><code>LogSink</code></a>, which holds the line until the launch's folder exists, or a plain path when the app runs without a <code>LogSession</code> (its folder is made if missing).</p>
+<p><strong>Parameters</strong></p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Type</th>
+<th>Required</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sink</code></td>
+<td><code>LogSink | str | Path</code></td>
+<td>yes</td>
+<td>The log file, from <code>ctx.logs.sink(name)</code></td>
+</tr>
+<tr>
+<td><code>line</code></td>
+<td><code>str</code></td>
+<td>yes</td>
+<td>One line, without its newline</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Raises:</strong> <code>OSError</code> if the file can't be written.</p>
+<p><strong>Example</strong></p>
+<pre><code>write_line(ctx.logs.sink("tasks.jsonl"), json.dumps(record))
+</code></pre>
+<p><strong>Defined in:</strong> <code>src/assistant/infra/log.py</code> · <strong>Tests:</strong> <code>tests/test_trace.py</code></p>
 <h2 id="theme_slug"><code>theme_slug</code></h2>
 <p><strong>Reusable</strong> · Used by: <code>LogSession</code>, <code>talker</code></p>
 <p><code>theme_slug(text: str, max_words: int = 5) -&gt; str</code></p>
 <p>A folder-safe theme: lowercase ASCII letters and digits, words joined by hyphens, at most <code>max_words</code> words. <code>"Session log folders?!"</code> → <code>"session-log-folders"</code>. Returns <code>""</code> if nothing usable is left.</p>
 <p><strong>Defined in:</strong> <code>src/assistant/infra/log.py</code></p>
+<h2 id="write_atomic"><code>write_atomic</code></h2>
+<p><strong>Reusable</strong> · Used by: the core's <code>GeneratedFiles</code> (<code>core/generated.py</code>) and <code>GrantStore</code> (<code>core/permissions/store.py</code>); <a href="#versioned"><code>versioned</code></a> (<code>save</code>, so the core's <code>StateStore</code>); <code>cv</code> (<code>TokenStore</code> in <code>mcp.py</code>)</p>
+<p><code>write_atomic(path: str | Path, text: str) -&gt; None</code> · <code>from assistant.infra import write_atomic</code></p>
+<p>Write a file whole: <code>text</code> goes, as UTF-8, into <code>&lt;name&gt;.tmp</code> beside <code>path</code>, which then replaces <code>path</code>, so a reader or a crash never sees half a file. Makes the folder if it's missing. The one helper for every part that saves a file.</p>
+<p><strong>Parameters</strong></p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Type</th>
+<th>Required</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>path</code></td>
+<td><code>str | Path</code></td>
+<td>yes</td>
+<td>The file to write</td>
+</tr>
+<tr>
+<td><code>text</code></td>
+<td><code>str</code></td>
+<td>yes</td>
+<td>Its whole new content</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Raises:</strong> <code>OSError</code> when the write fails (the old file is left as it was).</p>
+<p><strong>Defined in:</strong> <code>src/assistant/infra/files.py</code> · <strong>Tests:</strong> <code>tests/test_store.py</code></p>
+<h2 id="versioned"><code>versioned</code></h2>
+<p><strong>Reusable</strong> · Used by: the core's <code>StateStore</code> (<code>core/store.py</code>); <code>GrantStore</code> (<code>core/permissions/store.py</code>) uses only <code>VERSION_KEY</code></p>
+<p><code>from assistant.infra import versioned</code></p>
+<p>A saved JSON file that says which shape it has: a top-level <code>version</code> key, and one way up from an older shape.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>save(path, version, data) -&gt; None</code></td>
+<td>Write <code>data</code> (a dict) to <code>path</code> with <code>"version": version</code> first, whole (<a href="#write_atomic"><code>write_atomic</code></a>). A <code>version</code> key inside <code>data</code> is ignored: the version is the caller's</td>
+</tr>
+<tr>
+<td><code>load(path, version, migrate=None) -&gt; dict | None</code></td>
+<td>The data saved in <code>path</code>, migrated up to <code>version</code> (its <code>version</code> key then says so); <code>None</code> when there is no file</td>
+</tr>
+<tr>
+<td><code>loads(text, version, migrate=None) -&gt; dict</code>, <code>dumps(version, data) -&gt; str</code></td>
+<td>The same on text, for a caller that keeps the text elsewhere</td>
+</tr>
+<tr>
+<td><code>Migrate</code></td>
+<td>The type of <code>migrate</code>: a table from an old version to a function that takes the old data and returns the next version's. An older file goes up one step at a time; a version with no entry keeps its shape</td>
+</tr>
+<tr>
+<td><code>NewerVersion</code></td>
+<td>A <code>ValueError</code>: the file was written by a newer version than this code reads. <code>.found</code> (the file's) and <code>.version</code> (the one asked for). The caller decides what to do; no shape is guessed at</td>
+</tr>
+<tr>
+<td><code>VERSION_KEY</code></td>
+<td><code>"version"</code>: the top-level key every versioned file carries</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Raises:</strong> <code>load</code> and <code>loads</code>: <code>ValueError</code> for text that isn't a JSON object with a whole-number <code>version</code> key, <code>NewerVersion</code> for a version above <code>version</code>; <code>load</code> also <code>OSError</code> when the file can't be read. <code>save</code> and <code>dumps</code>: <code>TypeError</code> or <code>ValueError</code> unless <code>data</code> holds plain JSON values only, before anything is written; <code>save</code> also <code>OSError</code> when the write fails (the old file is left as it was).</p>
+<p><strong>Example</strong></p>
+<pre><code>versioned.save(path, 2, {"seen": ["a"]})
+data = versioned.load(path, 2, {1: lambda old: {**old, "seen": []}})   # None with no file
+</code></pre>
+<p><strong>Defined in:</strong> <code>src/assistant/infra/versioned.py</code> · <strong>Tests:</strong> <code>tests/test_versioned.py</code></p>
 <h2 id="claudesession"><code>ClaudeSession</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>talker</code>, <code>main_assistant</code> (a callable command, for the permission mode; <code>env</code> for the edit hook), <code>SessionTaskAgent</code> (<code>set_permission_mode</code>)</p>
+<p><strong>Reusable</strong> · Used by: <code>talker</code>, <a href="#profileagent"><code>ProfileAgent</code></a> (every task agent: a callable command, for the permission mode; <code>env</code> for the edit hook), <code>SessionTaskAgent</code> (<code>set_permission_mode</code>)</p>
 <p><code>ClaudeSession(command: Sequence[str] | Callable[[], Sequence[str]], cwd: str | Path | None = None, log: Logger | None = None, on_event: Callable[[dict], None] | None = None, transcript: str | Path | LogSink | None = None, env: Mapping[str, str] | None = None)</code></p>
-<p><code>env</code> adds variables to the process's environment, on top of the app's. The Main Assistant uses it so the edit hook can tell its worker apart from your own Claude Code sessions (<a href="../agents/runtime.html#fresh-sessions-and-handoffs">batching note</a>).</p>
-<p>One long-lived <code>claude -p</code> stream-json process. Knows nothing about tasks or agents: it writes messages and interrupts as JSON lines on stdin and hands every JSON line from stdout to <code>on_event</code>, in order. Build <code>command</code> with <a href="#claude_command"><code>claude_command</code></a>. <strong><code>command</code> may be a callable</strong> returning the command line: it's called on every <code>start</code>, so each new process gets the settings of that moment (the Main Assistant's permission mode). With <code>transcript</code>, every line in and out (and stderr) is appended to that file as <code>{"t", "dir": "in" | "out" | "stderr", "msg"}</code> JSON lines, for debugging. <code>transcript</code> may be a file path or a <a href="#logsink"><code>LogSink</code></a>. Modules pass their <code>transcript</code> setting, which <code>__main__</code> has replaced with the session's sink.</p>
+<p><code>env</code> adds variables to the process's environment, on top of the app's. <code>ProfileAgent</code> uses it so the edit hook can tell its agent apart from your own Claude Code sessions (<a href="../agents/runtime.html#fresh-sessions-and-handoffs">batching note</a>).</p>
+<p>One long-lived <code>claude -p</code> stream-json process. Knows nothing about tasks or agents: it writes messages and interrupts as JSON lines on stdin and hands every JSON line from stdout to <code>on_event</code>, in order. Build <code>command</code> with <a href="#claude_command"><code>claude_command</code></a>. <strong><code>command</code> may be a callable</strong> returning the command line: it's called on every <code>start</code>, so each new process gets the settings of that moment (the agent's permission mode). With <code>transcript</code>, every line in and out (and stderr) is appended to that file as <code>{"t", "dir": "in" | "out" | "stderr", "msg"}</code> JSON lines, for debugging. <code>transcript</code> may be a file path or a <a href="#logsink"><code>LogSink</code></a> (modules pass <code>ctx.logs.sink(name)</code>).</p>
 <table>
 <thead>
 <tr>
@@ -211,6 +320,10 @@ ClaudeSession(command, transcript=transcript)
 <td>From <code>send</code> until the turn's <code>result</code></td>
 </tr>
 <tr>
+<td><code>meter</code></td>
+<td>Its <a href="#usagemeter"><code>UsageMeter</code></a>, which sees each line before <code>on_event</code> does; the three members below read it</td>
+</tr>
+<tr>
 <td><code>context_tokens: int</code></td>
 <td>The latest call's input size, cached or not (from each assistant line's <code>usage</code>): what every further call resends. 0 after <code>start</code></td>
 </tr>
@@ -239,28 +352,28 @@ await session.send("Hello")
 </code></pre>
 <p><strong>Defined in:</strong> <code>src/assistant/infra/claude_session.py</code></p>
 <h2 id="claude_command"><code>claude_command</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>talker</code>, <code>main_assistant</code> (<code>disallowed</code> for Auto's <code>git push</code> block)</p>
+<p><strong>Reusable</strong> · Used by: <code>talker</code>, <a href="#agentprofile"><code>AgentProfile.command</code></a> (every task agent; <code>disallowed</code> and <code>settings</code> for Auto's <code>git push</code> block)</p>
 <p><code>claude_command(*, model: str | None = None, tools: str = "", permission_mode: str | None = None, allowed: Sequence[str] = (), disallowed: Sequence[str] = (), permission_prompts: bool = False, system_prompt: str | None = None, program: Sequence[str] = ("claude",), mcp_config: dict | None = None, chrome: bool = False, settings: dict | None = None) -&gt; list[str]</code></p>
-<p>The command line for a stream-json <code>claude -p</code> session. <code>chrome</code> adds <code>--chrome</code>, the Claude in Chrome tools on your logged-in browser (the job agent; whether it loads under <code>--strict-mcp-config</code> is to be checked in the real app). Always adds <code>--strict-mcp-config</code> (otherwise your claude.ai MCP connectors load). <code>tools=""</code> means no tools; <code>allowed</code> are permission rules passed as <code>--allowedTools</code> (build path rules with <a href="#path_rule"><code>path_rule</code></a>); <code>disallowed</code> rules (e.g. <code>PowerShell(git push *)</code>) go in as <code>--disallowedTools</code>, one argument each, and are refused outright, even under <code>bypassPermissions</code> (checked against the real <code>claude</code>, 2026-11-02); <code>permission_prompts</code> adds <code>--permission-prompt-tool stdio</code>, so anything the rules don't allow arrives as a <code>can_use_tool</code> control request instead of being refused; <code>system_prompt</code> goes in as <code>--append-system-prompt</code>. <code>settings</code> (Claude Code settings for this session only) goes in as <code>--settings &lt;json&gt;</code>: a module's own agent passes <code>{"claudeMdExcludes": [...]}</code> to skip the repo's CLAUDE.md (<a href="#agentprofile"><code>AgentProfile</code></a>, module layout step 1, 2026-11-13; tried in a live session with claude 2.1.325, forward-slash and backslash paths both work). <code>program</code> is replaceable so tests can run a fake.</p>
+<p>The command line for a stream-json <code>claude -p</code> session. <code>chrome</code> adds <code>--chrome</code>, the Claude in Chrome tools on your logged-in browser (the job agent; whether it loads under <code>--strict-mcp-config</code> is to be checked in the real app). Always adds <code>--strict-mcp-config</code> (otherwise your claude.ai MCP connectors load); <code>mcp_config</code> (the module door's) goes in as <code>--mcp-config</code> and is then the only MCP server the session sees. <code>tools=""</code> means no tools; <code>allowed</code> are permission rules passed as <code>--allowedTools</code> (build path rules with <a href="#path_rule"><code>path_rule</code></a>); <code>disallowed</code> rules (e.g. <code>PowerShell(git push *)</code>) go in as <code>--disallowedTools</code>, one argument each, and are refused outright, even under <code>bypassPermissions</code> (checked against the real <code>claude</code>, 2026-11-02); <code>permission_prompts</code> adds <code>--permission-prompt-tool stdio</code>, so anything the rules don't allow arrives as a <code>can_use_tool</code> control request instead of being refused; <code>system_prompt</code> goes in as <code>--append-system-prompt</code>. <code>settings</code> (Claude Code settings for this session only) goes in as <code>--settings &lt;json&gt;</code>: a session started in Auto gets its <code>hooks</code> from <a href="#git_push"><code>push_hook</code></a>, and a module's own agent passes <code>{"claudeMdExcludes": [...]}</code> to skip the repo's CLAUDE.md (<a href="#agentprofile"><code>AgentProfile</code></a>; checked in a live session with claude 2.1.325, 2026-11-13: forward-slash and backslash paths both work). <code>program</code> is replaceable so tests can run a fake.</p>
 <p><strong>Defined in:</strong> <code>src/assistant/infra/claude_session.py</code></p>
 <h2 id="path_rule"><code>path_rule</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>main_assistant</code> (one user so far; any agent that gets folder rules)</p>
+<p><strong>Reusable</strong> · Used by: <a href="#agentprofile"><code>AgentProfile.command</code></a> (one user: every task agent's folder rules come from it)</p>
 <p><code>path_rule(tool: str, folder: str | Path) -&gt; str</code></p>
 <p>A permission rule for everything under <code>folder</code>: <code>path_rule("Edit", "docs")</code> → <code>Edit(//c/Projects/AI_Assistant/docs/**)</code>. <code>claude</code> matches absolute paths in POSIX form with a leading <code>//</code>, so Windows <code>C:\x</code> becomes <code>//c/x</code>. <code>Read</code> rules cover Read, Glob, and Grep; <code>Edit</code> rules cover Edit and Write. Checked against a real session: reads and writes inside the rule's folder work without a prompt; writes elsewhere are refused.</p>
 <p><strong>Defined in:</strong> <code>src/assistant/infra/claude_session.py</code> (<code>from assistant.infra.claude_session import path_rule</code>)</p>
 <h2 id="sessiontaskagent"><code>SessionTaskAgent</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>main_assistant</code>, <code>task_agents</code>, <code>job_search</code> (through <a href="#profileagent"><code>ProfileAgent</code></a>)</p>
-<p><code>SessionTaskAgent(session: ClaudeSession, ctx: ModuleContext, agent_id: str, description: str, capabilities: tuple[str, ...] = (), cancel_timeout: float = 5.0, permission_timeout: float = 600.0, fresh_sessions: bool = True, max_handoffs: int = 3, manual_claude_mode: str = "acceptEdits", context_reminder: int = 0, edit_note: bool = False, task_file: str | Path | None = None, write_folders: Iterable[str] = (), compact_handoffs: Callable[[], bool] = lambda: False, close_tabs: Callable[[], bool] = lambda: False)</code></p>
-<p><strong>Working with other agents</strong> (built 2026-11-05). <code>write_folders</code> goes into <code>info()</code> for the Hub's folder-clash check (pass <a href="#agentprofile"><code>AgentProfile.write_folders()</code></a>). Each <code>STATUS: &lt;line&gt;</code> in the agent's text (<a href="#agent_tags"><code>status_lines</code></a>) is reported as a <code>milestone</code>. <a href="agents.html#itaskagentnote"><code>note(text)</code></a> adds the line to a <a href="#milestonefeed"><code>MilestoneFeed</code></a>, whose block goes at the end of the next message the agent writes to its session: a new task, a message (either kind), and every message it sends itself (handoffs, continues, reminders). Never an interrupt, never a turn of its own.</p>
-<p>An <a href="agents.html#itaskagent"><code>ITaskAgent</code></a> backed by one <code>ClaudeSession</code>: the shared part every task agent is built from. Turns <code>assign</code>, <code>message</code>, and <code>cancel</code> into session messages, and the session's events into <a href="agents.html#reporttask"><code>ReportTask</code></a>, <a href="agents.html#agentactivity"><code>AgentActivity</code></a>, <a href="agents.html#agentstatechanged"><code>AgentStateChanged</code></a>, and <a href="agents.html#sessionusage"><code>SessionUsage</code></a>. Sets itself as the session's <code>on_event</code>. Every method returns once its message or interrupt is written. A turn whose last line is <code>NEED: &lt;question&gt;</code> is reported as <code>need</code>. If a cancel's interrupt doesn't end the turn within <code>cancel_timeout</code>, the session is closed and the next task starts a fresh one. A <code>can_use_tool</code> request is reported as <code>permission</code> and held until <a href="agents.html#itaskagentanswer_permission"><code>answer_permission</code></a>; after <code>permission_timeout</code> seconds it's denied. Behavior: <a href="../agents/runtime.html#the-main-assistant-on-its-own">The Main Assistant on its own</a>.</p>
-<p><strong>Fresh sessions and handoffs.</strong> With <code>fresh_sessions</code>, each task starts in a new <code>claude</code> process, so its context holds only that task. A turn (or a reply) whose last line is <code>HANDOFF: &lt;note path&gt;</code> continues the same task in a fresh session told to read that note; it's reported as <code>progress</code> "Handed off to a fresh session (n): <note>". After <code>max_handoffs</code> in one task it asks you instead (<code>need</code>), a question like any other: its key is the note, and your answer starts a fresh session pointed at the note, as the first of a fresh allowance, so it asks again only after <code>max_handoffs</code> more. A finished task ends with a plain report, not <code>HANDOFF:</code> (which would continue it).</p>
-<p><strong>Handoffs in place, for Chrome agents</strong> (built 2026-11-10). Chrome ties an agent's tab group to its <code>claude</code> session id, so a fresh session can't reach the old tabs. When <code>compact_handoffs()</code> is true (<a href="#profileagent"><code>ProfileAgent</code></a> passes <code>lambda: profile.chrome</code>) and the session is live in the current mode, a <code>HANDOFF:</code> keeps the session: it sends <code>/compact</code> (asking the summary to keep the note's path and each tab's id), reports <code>progress</code> "Handed off in place, context compacted (n): <note>", and on the compact's result sends "Task, continued after your context was compacted …" with the note. Messages that come during the compact are held and added to that message. A failed compact falls back to a fresh session. It counts against <code>max_handoffs</code> like any handoff. A new task still starts fresh.</p>
-<p><strong>Closing Chrome tabs at a task's end</strong> (built 2026-11-10). When <code>close_tabs()</code> is true (<code>ProfileAgent</code> passes <code>lambda: profile.chrome</code>), the task used a Claude in Chrome tool (<code>mcp__claude-in-chrome__*</code>), and the turn with its final reply called no <code>tabs_close_mcp</code>, the agent holds the <code>done</code> report and sends one more turn (<code>CLOSE_TABS</code>): close the tabs you no longer need, keep any the user should act on, reply in one line. On that turn's result it reports <code>done</code> with the real final text, even if the turn failed. A message during that turn waits for it, then goes in like any message (<code>INTERRUPTED</code>), and the task carries on. A question, a handoff, a cancel or a failure closes nothing. <code>AgentProfile.command</code> allows <code>tabs_context_mcp</code> and <code>tabs_close_mcp</code> with no card for an agent with Chrome, and every agent's prompt has the rule: close a tab once its page is done, and the rest before the final reply.</p>
-<p><strong>Questions are messages</strong> (built 2026-11-10). Outside, the agent is <code>active</code> or <code>idle</code> (<a href="agents.html#agentstate"><code>AgentState</code></a>, <code>info().state</code>). A turn ending <code>NEED: &lt;question&gt;</code> reports <code>need</code> with the question's key (<a href="agents.html#reporttask"><code>ReportTask.key</code></a>), drops the task and is idle as soon as the Hub has the report: it takes new work, whatever it asked. The answer comes back as the same task (<code>Task.question_key</code> set): into the live session if that still has the question (nothing ran since), else a fresh session whose first message adds "[App] This is a fresh session …" and the module's notes for the key. A <code>message</code> to a task it has just asked in gets <code>not_available</code> until the report is with the Hub.</p>
+<p><strong>Reusable</strong> · Used by: <code>main_assistant</code>, <code>task_agents</code>, <code>job_search</code>, <code>cv</code> (through <a href="#profileagent"><code>ProfileAgent</code></a>)</p>
+<p><code>SessionTaskAgent(session: ClaudeSession, ctx: ModuleContext, agent_id: str, description: str, capabilities: tuple[str, ...] = (), cancel_timeout: float = 5.0, permission_timeout: float = 600.0, fresh_sessions: bool = True, max_handoffs: int = 3, manual_claude_mode: str = "acceptEdits", context_reminder: int = 0, edit_note: bool = False, task_file: str | Path | None = None, write_folders: tuple[str, ...] = (), compact_handoffs: Callable[[], bool] = lambda: False, close_tabs: Callable[[], bool] = lambda: False, named_only: bool = False)</code></p>
+<p><strong>Working with other agents.</strong> <code>write_folders</code> goes into <code>info()</code> for the Hub's folder-clash check (pass <a href="#agentprofile"><code>AgentProfile.write_folders()</code></a>), and <code>named_only</code> for its free picks (true: skipped). Each <code>STATUS: &lt;line&gt;</code> in the agent's text (<a href="#agent_tags"><code>status_lines</code></a>) is reported as a <code>milestone</code>. <a href="agents.html#itaskagentnote"><code>note(text)</code></a> adds the line to a <a href="#milestonefeed"><code>MilestoneFeed</code></a>, whose block goes at the end of the next message the agent writes to its session: a new task, a message (either kind), and every message it sends itself (handoffs, continues, reminders). Never an interrupt, never a turn of its own.</p>
+<p>An <a href="agents.html#itaskagent"><code>ITaskAgent</code></a> backed by one <code>ClaudeSession</code>: the shared part every task agent is built from. Turns <code>assign</code>, <code>message</code>, and <code>cancel</code> into session messages, and the session's events into <a href="agents.html#reporttask"><code>ReportTask</code></a>, <a href="agents.html#agentactivity"><code>AgentActivity</code></a>, <a href="agents.html#agentstatechanged"><code>AgentStateChanged</code></a>, and <a href="agents.html#sessionusage"><code>SessionUsage</code></a>. Sets itself as the session's <code>on_event</code>. Every method returns once its message or interrupt is written. A turn whose last line is <code>NEED: &lt;question&gt;</code> is reported as <code>need</code>. A turn that ends with no tag is reported as <code>turn_end</code>: the Hub answers done, or wait, and then the agent drops the task as it does for a question. If a cancel's interrupt doesn't end the turn within <code>cancel_timeout</code>, the session is closed and the next task starts a fresh one. A <code>can_use_tool</code> request is reported as <code>permission</code> and held until <a href="agents.html#itaskagentanswer_permission"><code>answer_permission</code></a>; after <code>permission_timeout</code> seconds it's denied. Behavior: <a href="../agents/runtime.html#the-main-assistant-on-its-own">The Main Assistant on its own</a>.</p>
+<p><strong>Fresh sessions and handoffs.</strong> With <code>fresh_sessions</code>, each task starts in a new <code>claude</code> process, so its context holds only that task. A turn (or a reply) whose last line is <code>HANDOFF: &lt;note path&gt;</code> continues the same task in a fresh session told to read that note; it's reported as <code>progress</code> "Handed off to a fresh session (n): <note>". After <code>max_handoffs</code> in one task it asks you instead (<code>need</code>), a question like any other: its key is the note, and your answer starts a fresh session pointed at the note, with a fresh allowance, so it asks again only after <code>max_handoffs</code> more. A finished task ends with a plain report, not <code>HANDOFF:</code> (which would continue it).</p>
+<p><strong>Handoffs in place, for Chrome agents.</strong> Chrome ties an agent's tab group to its <code>claude</code> session id, so a fresh session can't reach the old tabs. When <code>compact_handoffs()</code> is true (<a href="#profileagent"><code>ProfileAgent</code></a> passes <code>lambda: profile.chrome</code>) and the session is live in the current mode, a <code>HANDOFF:</code> keeps the session: it sends <code>/compact</code> (asking the summary to keep the note's path and each tab's id), reports <code>progress</code> "Handed off in place, context compacted (n): <note>", and on the compact's result sends "Task, continued after your context was compacted …" with the note. Messages that come during the compact are held and added to that message. A failed compact falls back to a fresh session. It counts against <code>max_handoffs</code> like any handoff. A new task still starts fresh.</p>
+<p><strong>Closing Chrome tabs at a task's end.</strong> When <code>close_tabs()</code> is true (<code>ProfileAgent</code> passes <code>lambda: profile.chrome</code>), the task used a Claude in Chrome tool (<code>mcp__claude-in-chrome__*</code>), and the turn with its final reply called no <code>tabs_close_mcp</code>, the agent holds the <code>done</code> report and sends one more turn (<code>CLOSE_TABS</code>): close the tabs you no longer need, keep any the user should act on, reply in one line. On that turn's result it reports <code>done</code> with the real final text, even if the turn failed. A message during that turn waits for it, then goes in like any message (<code>INTERRUPTED</code>), and the task carries on. A question, a handoff, a cancel or a failure closes nothing. <code>AgentProfile.command</code> allows <code>tabs_context_mcp</code> and <code>tabs_close_mcp</code> with no card for an agent with Chrome, and every agent's prompt has the rule: close a tab once its page is done, and the rest before the final reply.</p>
+<p><strong>Questions are messages.</strong> Outside, the agent is <code>active</code> or <code>idle</code> (<a href="agents.html#agentstate"><code>AgentState</code></a>, <code>info().state</code>). A turn ending <code>NEED: &lt;question&gt;</code> reports <code>need</code> with the question's key (<a href="agents.html#reporttask"><code>ReportTask.key</code></a>), drops the task and is idle as soon as the Hub has the report: it takes new work, whatever it asked. The answer comes back as the same task (<code>Task.question_key</code> set): into the live session if that still has the question (nothing ran since), else a fresh session whose first message adds "[App] This is a fresh session …" and the module's notes for the key. A <code>message</code> to a task it has just asked in gets <code>not_available</code> until the report is with the Hub.</p>
 <p><strong>Context reminder.</strong> With <code>context_reminder</code> (tokens; 0, the default, is off), the first time the session's context passes it during a task, checked with <a href="#contextwatch"><code>ContextWatch</code></a> wherever usage is published, the task gets a <code>[Context check]</code> message the same way <a href="agents.html#itaskagent"><code>message</code></a> sends any (interrupt, then carry on): find a safe point, write what's done and next into the change note, and end with <code>HANDOFF:</code>. Once per crossing: a fresh session starts small and re-arms it. While the task waits on you (a permission request) the reminder is held and sent once it works again, so an open request isn't dropped. Logged (<code>context 152k past 150k: reminded task … to find a reset point</code>) and published as <code>AgentActivity</code> (<code>context reminder sent (152k)</code>).</p>
 <p><strong>Edit note.</strong> With <code>edit_note</code>, the second edit to a file in a task (<code>Edit</code>, <code>Write</code>, <code>MultiEdit</code> or <code>NotebookEdit</code>, paths compared lowercase with <code>/</code>, counted across handoffs) is logged (<code>batching note for task … : &lt;path&gt; edited twice</code>) and published as <code>AgentActivity</code> (<code>batching note: a.md</code>), once per file. It only reports and never sends the agent anything: the note the agent reads comes from the edit hook, with the tool call. With <code>task_file</code>, the current task's id is written there at each <code>assign</code>, so the hook can count by task across sessions.</p>
-<p><strong>SHOW tags.</strong> Every <code>&lt;&lt;SHOW: path&gt;&gt;</code> or <code>&lt;&lt;SHOW: path | "quote" | heading&gt;&gt;</code> in the agent's text (read with <a href="#agent_tags"><code>agent_tags</code></a>) is opened through the page-opener slot (<a href="modules.html#ipageopener"><code>IPageOpener</code></a>) by <a href="#show_page"><code>show_page</code></a>, in the background; the core turns the module that provides it on first if it's off (<a href="control.html#startprovider"><code>StartProvider</code></a>). A failure is logged and published as <code>AgentActivity</code> (<code>couldn't show &lt;path&gt;: &lt;error&gt;</code>). Built 2026-11-05; it was the <code>html_viewer</code> module's job before.</p>
-<p><strong>Permission mode.</strong> It holds the <a href="agents.html#permissionmode"><code>PermissionMode</code></a> in memory, Manual at every launch. The owning module builds each session's command for <code>permission_mode</code> (pass the session a callable). A session started in another mode is always replaced at the next task, even if unused. Every switch applies at once. Mid-task, a switch to Manual sends <code>ClaudeSession.set_permission_mode(manual_claude_mode)</code> when the running process is in Auto. A switch to Auto mid-task leaves the process in its Manual mode (the <code>git push</code> block is a launch flag) and the agent answers each <code>can_use_tool</code> itself: allowed, logged as <code>allowed in Auto: …</code>, or, for a PowerShell or Bash command containing <code>git push</code>, refused (<code>refused in Auto: …</code>). An open tool request is answered the same way at the switch. The session gets the new mode's rules (<code>AUTO_ACCESS</code> / <code>MANUAL_ACCESS</code>) at the end of its next message; to Auto mid-turn it's interrupted for them (the usual message path), then carries on. Every switch is logged, published as <code>AgentActivity</code>, and published as <a href="agents.html#permissionmodechanged"><code>PermissionModeChanged</code></a>.</p>
+<p><strong>SHOW tags.</strong> Every <code>&lt;&lt;SHOW: path&gt;&gt;</code> or <code>&lt;&lt;SHOW: path | "quote" | heading&gt;&gt;</code> in the agent's text (read with <a href="#agent_tags"><code>agent_tags</code></a>) is opened through the page-opener slot (<a href="modules.html#ipageopener"><code>IPageOpener</code></a>) by <a href="#show_page"><code>show_page</code></a>, in the background; the core turns the module that provides it on first if it's off (<a href="control.html#startprovider"><code>StartProvider</code></a>). A failure is logged and published as <code>AgentActivity</code> (<code>couldn't show &lt;path&gt;: &lt;error&gt;</code>).</p>
+<p><strong>Permission mode.</strong> It holds the <a href="agents.html#permissionmode"><code>PermissionMode</code></a> in memory, Manual at every launch. The owning module builds each session's command for <code>permission_mode</code> (pass the session a callable). A session started in another mode is always replaced at the next task, even if unused. Every switch applies at once. Mid-task, a switch to Manual sends <code>ClaudeSession.set_permission_mode(manual_claude_mode)</code> when the running process is in Auto. A switch to Auto mid-task leaves the process in its Manual mode (the <code>git push</code> launch rules and hook are set when a process starts) and the agent answers each <code>can_use_tool</code> itself: allowed, logged as <code>allowed in Auto: …</code>, or, for a PowerShell or Bash command that runs <code>git push</code> anywhere in it (<a href="#git_push"><code>git_push</code></a>), refused (<code>refused in Auto: …</code>). An open tool request is answered the same way at the switch. The session gets the new mode's rules (<code>AUTO_ACCESS</code> / <code>MANUAL_ACCESS</code>) at the end of its next message; to Auto mid-turn it's interrupted for them (the usual message path), then carries on. Every switch is logged, published as <code>AgentActivity</code>, and published as <a href="agents.html#permissionmodechanged"><code>PermissionModeChanged</code></a>.</p>
 <table>
 <thead>
 <tr>
@@ -279,15 +392,19 @@ await session.send("Hello")
 </tr>
 <tr>
 <td><code>has_task: bool</code></td>
-<td>(property) It holds a task, in a turn or stopped on one: a reload or a restart would cut it. Used by <code>ProfileAgent.busy</code> and <code>main_assistant</code></td>
+<td>(property) It holds a task, in a turn or stopped on one: a reload or a restart would cut it. Used by <code>ProfileAgent.busy</code> and <code>ProfileAgent.set_access</code></td>
+</tr>
+<tr>
+<td><code>write_folders</code></td>
+<td>(property, settable) The folders it may write, as <code>info()</code> gives them; <code>ProfileAgent.set_access</code> sets them after a grant</td>
 </tr>
 <tr>
 <td><code>set_context(key, notes)</code></td>
-<td><strong>♻ Reusable.</strong> The owning module's hook for questions. <code>key(task_id) -&gt; str</code>: a question's context key (<code>""</code> for none: the task's last handoff note is used). <code>notes(key) -&gt; str</code>: what a fresh session needs to pick the work up again when the answer comes (<code>""</code> for nothing). Defaults: no key, and <code>default_context</code>. Used by: <code>cv</code> (<code>JobStartAgent.question_key</code>, <code>job_notes</code>) · built 2026-11-10</td>
+<td><strong>♻ Reusable.</strong> The owning module's hook for questions. <code>key(task_id) -&gt; str</code>: a question's context key (<code>""</code> for none: the task's last handoff note is used). <code>notes(key) -&gt; str</code>: what a fresh session needs to pick the work up again when the answer comes (<code>""</code> for nothing). Defaults: no key, and <code>default_context</code>. Used by: <code>cv</code> (<code>JobStartAgent.question_key</code>, <code>job_notes</code>)</td>
 </tr>
 <tr>
 <td><code>async set_permission_mode(mode) -&gt; Result</code></td>
-<td>Set it; applies at once (<code>now</code>; <code>next_task</code> only if a live switch to Manual fails). <code>ok</code>; the value is <code>True</code> when it answered an open permission request (published as <code>PermissionModeChanged.answered</code>, so the Hub closes that card). <strong>Auto only through the core</strong> (G12, 2026-11-13): <code>not_available</code> unless the core's Callers port (<code>IAgentNames.mode</code>) already holds Auto for this agent; with no <code>IAgentNames</code> (a bare test context) it doesn't check</td>
+<td>Set it; applies at once (<code>now</code>; <code>next_task</code> only if a live switch to Manual fails). <code>ok</code>; the value is <code>True</code> when it answered an open permission request (published as <code>PermissionModeChanged.answered</code>, so the Hub closes that card). <strong>Auto only through the core:</strong> <code>not_available</code> unless the core's Callers port (<code>IAgentNames.mode</code>) already holds Auto for this agent; with no <code>IAgentNames</code> (a bare test context) it doesn't check</td>
 </tr>
 <tr>
 <td><code>async reset() -&gt; Result</code></td>
@@ -295,7 +412,7 @@ await session.send("Hello")
 </tr>
 <tr>
 <td><code>async restart_session() -&gt; bool</code></td>
-<td>Close the session and start a new one at once, so it re-reads its command (a changed grant). Only when idle: <code>False</code> if a task has it. Holds the session lock that every session start takes, so a task assigned meanwhile waits for the new session instead of racing it. Used by <code>ProfileAgent.set_access</code> (built 2026-11-05)</td>
+<td>Close the session and start a new one at once, so it re-reads its command (a changed grant). Only when idle: <code>False</code> if a task has it. Holds the session lock that every session start takes, so a task assigned meanwhile waits for the new session instead of racing it. Used by <code>ProfileAgent.set_access</code></td>
 </tr>
 <tr>
 <td><code>async request_approval(action, run) -&gt; Result</code></td>
@@ -307,8 +424,8 @@ await session.send("Hello")
 </tr>
 </tbody>
 </table>
-<p><strong>Approvals</strong> (built 2026-11-05). One path asks you to allow an app action on the task: <code>request_approval</code> (a helper launch from <code>task_agents</code>) and a turn whose last line is <code>RELOAD: &lt;module id&gt; [now]</code> or <code>ADD_MODULE: &lt;package&gt;</code>. It puts a <code>permission</code> report on the task, so you get the same card and answer with <a href="agents.html#answerpermission"><code>AnswerPermission</code></a>. <strong>A <code>RELOAD:</code> / <code>ADD_MODULE:</code> line asks in Auto too</strong> (2026-11-13: <code>PermissionGate.ask(..., always=True)</code>; Auto never skips a reload or an add of code), then sends <code>ReloadModule</code> / <code>AddModule</code> (in <a href="#agentkit"><code>AGENT_SENDS</code></a>; the <a href="modules.html#modulecontextsend">control-command check</a> lets a task agent's module send them). A helper launch still runs at once in Auto. On Allow, <code>run()</code> runs and its outcome becomes the task's next message: <code>[App] &lt;action&gt;: &lt;outcome&gt; Continue the task...</code>. While the approval is open, a turn that ends doesn't finish the task; if you answer mid-turn, the outcome is sent when the turn ends. A tool's permission request that comes while an approval is open is refused (one question to you at a time).</p>
-<p><strong>Its parts</strong> (split 2026-11-08, principle 18). <code>SessionTaskAgent</code> keeps the task state machine and wires these together: a <a href="#permissiongate"><code>PermissionGate</code></a> (the one open question: tool requests, approvals, the timer, the Auto policy and the <code>git push</code> block), a <a href="#handoffkeeper"><code>HandoffKeeper</code></a> (handoff count, reminders, reset requests), and a <a href="#lastlinetags"><code>LastLineTags</code></a> table for the turn's last line (<code>NEED</code>, <code>RELOAD</code>, <code>ADD_MODULE</code>, <code>HANDOFF</code>). Its usage comes from the session's <a href="#usagemeter"><code>UsageMeter</code></a>.</p>
+<p><strong>Approvals.</strong> One path asks you to allow an app action on the task: <code>request_approval</code> (a helper launch from <code>task_agents</code>). It puts a <code>permission</code> report on the task, so you get the same card and answer with <a href="agents.html#answerpermission"><code>AnswerPermission</code></a>. In Auto (the agent's own mode) there is no card: it runs at once. A reload or an add of code is not an approval: the agent calls <code>modules.reload</code> / <code>modules.add</code> through the door, and the core's <a href="tools.html#the-ask-first-gate">ask-first gate</a> asks you on a confirm card, in Auto too. On Allow, <code>run()</code> runs and its outcome becomes the task's next message: <code>[App] &lt;action&gt;: &lt;outcome&gt; Continue the task...</code>. While the approval is open, a turn that ends doesn't finish the task; if you answer mid-turn, the outcome is sent when the turn ends. A tool's permission request that comes while an approval is open is refused (one question to you at a time).</p>
+<p><strong>Its parts</strong> (principle 18). <code>SessionTaskAgent</code> keeps the task state machine and wires these together: a <a href="#permissiongate"><code>PermissionGate</code></a> (the one open question: tool requests, approvals, the timer, the Auto policy and the <code>git push</code> block), a <a href="#handoffkeeper"><code>HandoffKeeper</code></a> (handoff count, reminders, reset requests), and a <a href="#lastlinetags"><code>LastLineTags</code></a> table for the turn's last line (<code>NEED</code>, <code>HANDOFF</code>). The last lines report and end a turn; none controls the app. Its usage comes from the session's <a href="#usagemeter"><code>UsageMeter</code></a>.</p>
 <table>
 <thead>
 <tr>
@@ -319,16 +436,16 @@ await session.send("Hello")
 <tbody>
 <tr>
 <td><code>default_context(key) -&gt; str</code></td>
-<td><strong>♻ Reusable.</strong> The notes for a question's key when its module has none of its own: "Your last handoff note for this work is <key>; read it first." (<code>""</code> for an empty key). <code>set_context</code>'s default notes; <code>cv</code>'s <code>job_notes</code> falls back to it for a key that isn't a job folder. <code>from assistant.infra.session_agent import default_context</code> · built 2026-11-10</td>
+<td><strong>♻ Reusable.</strong> The notes for a question's key when its module has none of its own: "Your last handoff note for this work is <key>; read it first." (<code>""</code> for an empty key). <code>set_context</code>'s default notes; <code>cv</code>'s <code>job_notes</code> falls back to it for a key that isn't a job folder. <code>from assistant.infra.session_agent import default_context</code></td>
 </tr>
 </tbody>
 </table>
 <p><strong>Example:</strong> see <a href="agents.html#itaskagent"><code>ITaskAgent</code></a>.</p>
 <p><strong>Defined in:</strong> <code>src/assistant/infra/session_agent.py</code> · parts in <code>permission_gate.py</code>, <code>handoff_keeper.py</code>, <code>agent_tags.py</code></p>
 <h2 id="agentprofile"><code>AgentProfile</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>main_assistant</code> (its command line, prompt and <code>write_folders</code>), <code>task_agents</code>, <code>job_search</code> (through <code>ProfileAgent</code>) · built 2026-11-05</p>
+<p><strong>Reusable</strong> · Used by: <code>main_assistant</code> (its command line, prompt and <code>write_folders</code>), <code>task_agents</code>, <code>job_search</code>, <code>cv</code> (through <code>ProfileAgent</code>)</p>
 <p><code>AgentProfile(agent_id, workspace, read_dirs=(), write_dirs=(), allowed_commands=(), tools="Read,Write,Edit,Glob,Grep", model=None, claude_mode="acceptEdits", permission_prompts=True, program=("claude",), role_block=HELPER_BLOCK, chrome=False, python=None, requests=False, repo_claude_md=True, module_folder=None)</code> (frozen dataclass) · <code>from assistant.infra import AgentProfile, prompt_block, repo_claude_md_files</code></p>
-<p>What makes one <code>claude</code> task agent: everything but its own prompt comes from config, so the folder, access and command code lives here once (it moved out of <code>main_assistant</code>).</p>
+<p>What makes one <code>claude</code> task agent: everything but its own prompt comes from config, so the folder, access and command code lives here once.</p>
 <table>
 <thead>
 <tr>
@@ -346,11 +463,11 @@ await session.send("Hello")
 <td>Its workspace and <code>write_dirs</code>, resolved, for <a href="agents.html#agentinfo"><code>AgentInfo.write_folders</code></a></td>
 </tr>
 <tr>
-<td><code>command(prompt, mode, door=None) -&gt; list[str]</code></td>
-<td>The session's command line for a <a href="agents.html#permissionmode"><code>PermissionMode</code></a>: <code>prompt</code>, then the shared block, the access section and, with a door config, the door's note. Auto adds <code>bypassPermissions</code>, the <code>git push</code> block (<code>AUTO_BLOCKED</code>) and the risky-step rule; with the door, its two read-only tools are allowed. With <code>repo_claude_md = false</code> (a module's own agent: cv's, the job agent) it adds <code>--settings</code> with <code>claudeMdExcludes</code> (<code>repo_claude_md_files()</code>) and ends the prompt with the developer rules (<code>developer_rules</code>)</td>
+<td><code>command(prompt, mode, door=None, snips=None) -&gt; list[str]</code></td>
+<td>The session's command line for a <a href="agents.html#permissionmode"><code>PermissionMode</code></a>: <code>prompt</code>, then the shared block, the access section and, with a door config, the door's note. <code>snips</code> (the launch's snips folder) adds a <code>Read</code> rule and an access line. Auto adds <code>bypassPermissions</code>, the <code>git push</code> block (the launch rules <code>AUTO_BLOCKED</code>, and the PreToolUse hook <a href="#git_push"><code>push_hook</code></a> in <code>--settings</code>, which sees a push anywhere in a command) and the risky-step rule; with the door, its two read-only tools are allowed. With <code>repo_claude_md = false</code> (a module's own agent: cv's, the job agent) it adds <code>--settings</code> with <code>claudeMdExcludes</code> (<code>repo_claude_md_files()</code>) and ends the prompt with the developer rules (<code>developer_rules</code>)</td>
 </tr>
 <tr>
-<td><code>access(mode) -&gt; str</code></td>
+<td><code>access(mode, snips=None) -&gt; str</code></td>
 <td>The access section of the prompt</td>
 </tr>
 </tbody>
@@ -365,19 +482,23 @@ await session.send("Hello")
 <tbody>
 <tr>
 <td><code>prompt_block(role_block=HELPER_BLOCK) -&gt; str</code></td>
-<td><strong>The shared prompt block.</strong> It starts with <code>BASICS_BLOCK</code> (what every agent is told: its access is listed at the end, a line before each step, a summary at the end), then the role's half. A helper's half (<code>HELPER_BLOCK</code>): <code>STATUS: &lt;one line&gt;</code> for big milestones, for the coordinator; <code>NEED:</code> (or a tool that asks) for questions for you, which may wait until you turn to it, so each must stand on its own; never mix the two. The coordinator's half (<code>COORDINATOR_BLOCK</code>) names the Hub's and <code>task_agents</code>' menus, so it lives in <code>main_assistant</code> and is passed in as <code>role_block</code> (principle 21: shared code names no module)</td>
+<td><strong>The shared prompt block.</strong> It starts with <code>BASICS_BLOCK</code> (what every agent is told: its access is listed at the end, a line before each step, the Chrome tab rules, ask before turning a module on, a summary at the end), then the role's half. A helper's half (<code>HELPER_BLOCK</code>): <code>STATUS: &lt;one line&gt;</code> for big milestones, for the coordinator; <code>NEED:</code> (or a tool that asks) for questions for you, which may wait until you turn to it, so each must stand on its own; never mix the two. The coordinator's half (<code>COORDINATOR_BLOCK</code>) names the Hub's and <code>task_agents</code>' menus, so it lives in <code>main_assistant</code> and is passed in as <code>role_block</code> (principle 21: shared code names no module)</td>
 </tr>
 <tr>
 <td><code>repo_claude_md_files(repo=REPO_FOLDER) -&gt; list[str]</code>, <code>developer_rules(module_folder) -&gt; str</code>, <code>DEVELOPER_RULES</code></td>
-<td><strong>♻ Reusable.</strong> The repo's own <code>CLAUDE.md</code>, <code>CLAUDE.local.md</code> and <code>.claude/CLAUDE.md</code> (absolute, forward slashes) for <code>claudeMdExcludes</code>; a workspace's own CLAUDE.md (the job project's) isn't among them, so it still loads. The short developer rules a module's own agent gets in their place: <code>src/assistant/infra/developer_rules.md</code>, with its module's folder, its <code>docs/README.md</code>, the reusable parts index and the repo's Python filled in. Used by: <code>AgentProfile.command</code> · built 2026-11-13 (module layout step 1)</td>
+<td><strong>♻ Reusable.</strong> The repo's own <code>CLAUDE.md</code>, <code>CLAUDE.local.md</code> and <code>.claude/CLAUDE.md</code> (absolute, forward slashes) for <code>claudeMdExcludes</code>; a workspace's own CLAUDE.md (the job project's) isn't among them, so it still loads. The short developer rules a module's own agent gets in their place: <code>src/assistant/infra/developer_rules.md</code>, with its module's folder, its <code>docs/README.md</code>, the reusable parts index and the repo's Python filled in. Used by: <code>AgentProfile.command</code></td>
 </tr>
 <tr>
 <td><code>command_rules(command)</code>, <code>hook_env(agent_id, task_file, edit_note)</code></td>
 <td>Permission rules for a shell command with any arguments; the edit hook's environment</td>
 </tr>
 <tr>
-<td><code>DOOR_PROMPT</code>, <code>MANUAL_ACCESS</code>, <code>AUTO_ACCESS</code>, <code>AUTO_BLOCKED</code>, <code>AUTO_CLAUDE_MODE</code></td>
-<td>The prompt's door note and access texts; Auto's hard block and claude mode</td>
+<td><code>DOOR_PROMPT</code>, <code>REQUEST_PROMPT</code>, <code>MANUAL_ACCESS</code>, <code>AUTO_ACCESS</code>, <code>AUTO_BLOCKED</code>, <code>AUTO_CLAUDE_MODE</code>, <code>CHROME_TAB_TOOLS</code></td>
+<td>The prompt's door note (with the one road for loading code: <code>modules.reload</code> or <code>modules.add</code>, as the agent's last step), its note on asking for more access (<code>permissions.request</code>), and its access texts; Auto's launch rules against <code>git push</code> (both shells, a command that starts with it) and its claude mode; the two Chrome tab tools allowed with no card</td>
+</tr>
+<tr>
+<td><code>push_hook() -&gt; dict</code>, <code>PUSH_HOOK</code></td>
+<td>The Claude Code <code>hooks</code> setting for a session started in Auto, and the hook script's path: see <a href="#git_push"><code>git_push</code></a></td>
 </tr>
 <tr>
 <td><code>manual_claude_mode(value) -&gt; str</code>, <code>MANUAL_CLAUDE_MODES</code></td>
@@ -392,7 +513,7 @@ agent = SessionTaskAgent(session, ctx, ..., write_folders=profile.write_folders(
 </code></pre>
 <p><strong>Defined in:</strong> <code>src/assistant/infra/agent_profile.py</code> · <strong>Tests:</strong> <code>tests/test_multi_agent.py</code>, <code>tests/test_agents.py</code>, <code>tests/test_mcp_door.py</code>, <code>tests/test_module_layout.py</code></p>
 <h2 id="profileagent"><code>ProfileAgent</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>main_assistant</code>, <code>task_agents</code> (the autostarted and the launched helpers), <code>job_search</code> (the job agent, bundled with its menu) · built 2026-11-05</p>
+<p><strong>Reusable</strong> · Used by: <code>main_assistant</code>, <code>task_agents</code> (the autostarted and the launched helpers), <code>job_search</code> (the job agent, bundled with its menu), <code>cv</code> (cv_agent, through <code>AgentKit.open</code>)</p>
 <p><code>ProfileAgent(ctx, agent_id, config, prompt, role_block=HELPER_BLOCK, start_session=False, subject=None, session_factory=ClaudeSession)</code> · <code>from assistant.infra import ProfileAgent</code></p>
 <p><code>session_factory</code> builds its session (with <code>ClaudeSession</code>'s arguments): pass a fake to test or swap it without patching (principle 22). A module that owns ProfileAgents declares what they use from <a href="#agentkit"><code>AGENT_USES</code> and the rest</a>.</p>
 <p>One big agent put together from its config section, the same way for every agent: an <a href="#agentprofile"><code>AgentProfile</code></a>, a <a href="#claudesession"><code>ClaudeSession</code></a> whose command is read at each session start (the mode of that moment, and the module door under the agent's own name), and a <a href="#sessiontaskagent"><code>SessionTaskAgent</code></a> with the profile's <code>write_folders</code> and the section's <code>named_only</code> (true: a free pick skips it, <a href="agents.html#agentinfo"><code>AgentInfo.named_only</code></a>; not true or false: <code>ValueError</code>). The owning module provides <code>agent</code> as <code>ITaskAgent</code>. It claims its id from the core's Callers port (<a href="agents.html#iagentnames"><code>IAgentNames</code></a>) on <code>start</code> and releases it on <code>stop</code>, so every agent built this way gets the duplicate check with no code of its own; the claim is also what lets its module get the door config under the agent's id (<a href="tools.html#imoduledoor"><code>IModuleDoor</code></a>).</p>
@@ -430,14 +551,14 @@ agent = SessionTaskAgent(session, ctx, ..., write_folders=profile.write_folders(
 </tr>
 <tr>
 <td><code>start()</code>, <code>stop()</code></td>
-<td><code>start</code> claims the agent's id with <code>IAgentNames.claim(agent_id, ctx.module_id)</code> when the core's <code>IAgentNames</code> is there (a refusal raises <code>RuntimeError</code> with the reason, so at launch its module fails to start and the log says why), then makes the workspace (and, with <code>start_session</code>, starts <code>claude</code>). The core opens the door before any module starts, so the first session has it (the old wait-and-restart for a door that wasn't up yet is gone, 2026-11-13). <code>stop</code> closes the agent and session, then releases the id</td>
+<td><code>start</code> claims the agent's id with <code>IAgentNames.claim(agent_id, ctx.module_id)</code> when the core's <code>IAgentNames</code> is there (a refusal raises <code>RuntimeError</code> with the reason, so at launch its module fails to start and the log says why), then makes the workspace (and, with <code>start_session</code>, starts <code>claude</code>). The core opens the door before any module starts, so the first session has it. <code>stop</code> closes the agent and session, then releases the id</td>
 </tr>
 </tbody>
 </table>
-<p>Config keys besides <code>AgentProfile.from_config</code>'s: <code>description</code>, <code>capabilities</code>, <code>permission_timeout</code>, <code>fresh_sessions</code>, <code>max_handoffs</code>, <code>context_reminder</code>, <code>edit_note</code>, <code>transcript</code>, <code>door</code>.</p>
+<p>Config keys besides <code>AgentProfile.from_config</code>'s: <code>description</code>, <code>capabilities</code>, <code>permission_timeout</code> (default 600), <code>fresh_sessions</code> (true), <code>max_handoffs</code> (3), <code>context_reminder</code> (150000), <code>edit_note</code> (true), <code>transcript</code>, <code>door</code> (true), <code>named_only</code> (false).</p>
 <p><strong>Defined in:</strong> <code>src/assistant/infra/profile_agent.py</code> · <strong>Tests:</strong> <code>task_agents/tests/test_task_agents.py</code>, <code>tests/test_agents.py</code>, <code>tests/test_agent_names.py</code></p>
 <h2 id="agent_access"><code>agent_access</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>job_search</code> (the job agent, subject <code>job_search_agent</code>), <code>cv</code> (<code>cv_agent</code>, through <code>AgentKit.open</code>), <code>task_agents</code> (each autostart kind on start, a launched helper's kind with <code>wait=True</code>; <code>own_folder=False</code>); <code>module_folder_of</code>: <code>agent_hub</code> (the folder check); <code>in_module_folder</code>, <code>data_folder</code>, <code>copy_data_once</code>: <code>cv</code>, <code>job_search</code> · built 2026-11-05; the own module folder 2026-11-13; <code>in_module_folder</code> 2026-11-13 (item 18); the data folder 2026-11-13 (module layout step 1)</p>
+<p><strong>Reusable</strong> · Used by: <code>job_search</code> (the job agent, subject <code>job_search_agent</code>) and <code>cv</code> (<code>cv_agent</code>), both through <code>AgentKit.open</code>; <code>task_agents</code> (each autostart kind on start, a launched helper's kind with <code>wait=True</code>; <code>own_folder=False</code>); <code>module_folder_of</code>: <code>agent_hub</code> (the folder check); <code>in_module_folder</code>, <code>data_folder</code>, <code>copy_data_once</code>: <code>cv</code>, <code>job_search</code></p>
 <p><code>from assistant.infra import access_items, granted_config, request_access, watch_grant, module_roots, module_folder, module_folder_of, in_module_folder, data_folder, copy_data_once, MODULES_FOLDER, REPO_FOLDER</code></p>
 <p>A task agent's access list, from its config section, asked for in one request. A module that uses it declares <code>agent.access</code> in its manifest. Design: <a href="../architecture/permissions.html#access-lists-built">access lists</a>. Every module can edit itself: a module's own agent's list has a write on its own module folder by default.</p>
 <table>
@@ -462,7 +583,7 @@ agent = SessionTaskAgent(session, ctx, ..., write_folders=profile.write_folders(
 </tr>
 <tr>
 <td><code>module_roots() -&gt; list[Path]</code></td>
-<td>Every folder holding module folders: <code>MODULES_FOLDER</code> (the repo's <code>src/assistant/modules</code>) first, then the outside ones <code>[core] module_folders</code> names. Read from the <code>assistant.modules</code> package's path, which the core's loader extends at startup (<a href="core.html#loader"><code>add_module_folders</code></a>), so the two never disagree. Used by <code>module_folder</code>, <code>module_folder_of</code>, <code>main_assistant</code> (its prompt names the folders), the docs build, the folder tests. Built 2026-11-13 (module layout step 2)</td>
+<td>Every folder holding module folders: <code>MODULES_FOLDER</code> (the repo's <code>src/assistant/modules</code>) first, then the outside ones <code>[core] module_folders</code> names. Read from the <code>assistant.modules</code> package's path, which the core's loader extends at startup (<a href="core.html#loader"><code>add_module_folders</code></a>), so the two never disagree. Used by <code>module_folder</code>, <code>module_folder_of</code>, <code>main_assistant</code> (its prompt names the folders), the docs build, <code>scripts/install_module_packages.py</code>, the folder tests</td>
 </tr>
 <tr>
 <td><code>module_folder(module_id) -&gt; Path | None</code></td>
@@ -478,7 +599,7 @@ agent = SessionTaskAgent(session, ctx, ..., write_folders=profile.write_folders(
 </tr>
 <tr>
 <td><code>data_folder(module_id, config) -&gt; Path | None</code></td>
-<td><strong>Your data leaves the repo</strong> (module layout step 1). The module's <code>data_folder</code> key (yours, in <code>config/&lt;id&gt;.toml</code>), <code>~</code> expanded and resolved, or None when unset or empty: then its agent works in its module's own <code>workspace/</code>, as before. Set, it's the agent's workspace, so everything kept under the workspace follows it. <code>ValueError</code> if it isn't a string, isn't absolute, or is inside the repo (<code>REPO_FOLDER</code>). Used by <code>cv</code> (<code>settings</code>) and <code>job_search</code> (<code>job_config</code>)</td>
+<td><strong>Your data leaves the repo.</strong> The module's <code>data_folder</code> key (yours, in <code>config/&lt;id&gt;.toml</code>; <code>DATA_FOLDER_KEY</code>), <code>~</code> expanded and resolved, or None when unset or empty: then its agent works in its module's own <code>workspace/</code>. Set, it's the agent's workspace, so everything kept under the workspace follows it. <code>ValueError</code> if it isn't a string, isn't absolute, or is inside the repo (<code>REPO_FOLDER</code>). Used by <code>cv</code> (<code>settings</code>) and <code>job_search</code> (<code>job_config</code>)</td>
 </tr>
 <tr>
 <td><code>copy_data_once(source, target) -&gt; bool</code></td>
@@ -486,7 +607,7 @@ agent = SessionTaskAgent(session, ctx, ..., write_folders=profile.write_folders(
 </tr>
 <tr>
 <td><code>watch_grant(ctx, on_grant, subject=None)</code></td>
-<td>Call <code>async on_grant(subject, granted)</code> whenever one of this module's grants is saved with items (<code>PermissionChanged</code>); <code>subject=None</code>: every subject (a kind each in <code>task_agents</code>). A denied or removed grant is skipped (a revoke turns the module off). Subscribe in <code>init</code>; list <code>PermissionChanged</code> in <code>listens</code></td>
+<td>Call <code>async on_grant(subject, granted)</code> whenever one of this module's grants is saved with items (<code>PermissionChanged</code>); <code>subject=None</code>: every subject (a kind each in <code>task_agents</code>). A denied or removed grant is skipped (a revoke turns the module off). Subscribe in <code>init</code>; list <code>PermissionChanged</code> in <code>listens</code>. Used by <code>task_agents</code> and <code>AgentKit.follow_grant</code></td>
 </tr>
 </tbody>
 </table>
@@ -499,7 +620,7 @@ agent = ProfileAgent(ctx, "job_search_agent", config, PROMPT, subject="job_searc
 </code></pre>
 <p><strong>Defined in:</strong> <code>src/assistant/infra/agent_access.py</code> · <strong>Tests:</strong> <code>tests/test_permissions_handler.py</code>, <code>tests/test_access_cards.py</code></p>
 <h2 id="agent_names"><code>agent_names</code></h2>
-<p><strong>Reusable</strong> · Used by: the core's <a href="core.html#callers"><code>Callers</code></a> (its <a href="agents.html#iagentnames"><code>IAgentNames</code></a>), <code>task_agents</code> (the autostarted ids, and the launch check when no core names run) · built 2026-11-05</p>
+<p><strong>Reusable</strong> · Used by: the core's <a href="core.html#callers"><code>Callers</code></a> (its <a href="agents.html#iagentnames"><code>IAgentNames</code></a>), <code>task_agents</code> (the autostarted ids, and the launch check when no core names run)</p>
 <p><code>from assistant.infra import check_agent_id, free_agent_id</code></p>
 <p>The rules for agent ids, in one place. The core's Callers port applies them when an agent claims its id; anything naming an agent can check a name early with the same rules. The shared rules reserve no id (principle 21): the caller passes the ones it reserves. The core reserves <code>core</code>, <code>hub</code>, <code>talker</code> (<code>RESERVED_AGENT_IDS</code> in <code>core/callers.py</code>; the coordinator needs no entry, since every module's id is refused anyway); <code>task_agents</code> passes the callers its menu trusts. Design: <a href="../architecture/agents.html#agent-names">agent names</a>.</p>
 <table>
@@ -528,21 +649,21 @@ free_agent_id("helper", {"helper", "helper_2"})        # "helper_3"
 </code></pre>
 <p><strong>Defined in:</strong> <code>src/assistant/infra/agent_names.py</code> · <strong>Tests:</strong> <code>tests/test_agent_names.py</code></p>
 <h2 id="milestonefeed"><code>MilestoneFeed</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>SessionTaskAgent</code> (<code>note</code>) · built 2026-11-05</p>
+<p><strong>Reusable</strong> · Used by: <code>SessionTaskAgent</code> (<code>note</code>)</p>
 <p><code>MilestoneFeed()</code> · <code>from assistant.infra import MilestoneFeed</code></p>
 <p>Lines waiting for an agent's next message to its session. <code>add(line)</code> keeps it (the last 50; older ones only count). <code>take(max_lines=5) -&gt; str</code> empties the feed into one block under <code>HEADER</code> ("[Updates from the other agents (background: …)]"), one <code>- line</code> each, newest last, the oldest merged as <code>(+N earlier)</code>; <code>""</code> when nothing waits. So lines never pile up in a prompt and never interrupt.</p>
 <p><strong>Defined in:</strong> <code>src/assistant/infra/milestone_feed.py</code> · <strong>Tests:</strong> <code>tests/test_multi_agent.py</code></p>
 <h2 id="session_usage"><code>session_usage</code></h2>
 <p><strong>Reusable</strong> · Used by: <code>SessionTaskAgent</code>, <code>talker</code></p>
 <p><code>session_usage(agent_id: str, session: ClaudeSession) -&gt; SessionUsage</code></p>
-<p><code>session</code>'s usage so far (<a href="#claudesession"><code>ClaudeSession</code></a> <code>context_tokens</code>, <code>used</code>, <code>id</code> as <code>session</code>) as a <a href="agents.html#sessionusage"><code>SessionUsage</code></a> event; context 0 when the session isn't running. Used by <code>SessionTaskAgent</code> and the Talker.</p>
+<p><code>session</code>'s usage so far (<a href="#claudesession"><code>ClaudeSession</code></a> <code>context_tokens</code>, <code>used</code>, <code>id</code> as <code>session</code>) as a <a href="agents.html#sessionusage"><code>SessionUsage</code></a> event; context 0 when the session isn't running.</p>
 <p><strong>Example</strong></p>
 <pre><code>ctx.publish(session_usage("talker", self._session))
 </code></pre>
-<p><code>subagent_usage(agent_id, session) -&gt; list[SessionUsage]</code>: one per sub-agent the session ran (from <a href="#claudesession"><code>ClaudeSession.subagents</code></a>: each turn's sub-agent tokens, by <code>agentId</code>), with <code>parent = agent_id</code>, <code>kind = "subagent"</code>, its tokens and the parent session's <code>session</code> id. <code>SessionTaskAgent</code> publishes each one when its tally grows.</p>
+<p><code>subagent_usage(agent_id, session) -&gt; list[SessionUsage]</code>: one per sub-agent the session ran (from <a href="#claudesession"><code>ClaudeSession.subagents</code></a>: each turn's sub-agent tokens, by <code>agentId</code>), with the id <code>&lt;agent_id&gt;/&lt;type&gt; #&lt;agentId&gt;</code>, <code>parent = agent_id</code>, <code>kind = "subagent"</code>, its tokens and the parent session's <code>session</code> id. <code>SessionTaskAgent</code> publishes each one when its tally grows.</p>
 <p><strong>Defined in:</strong> <code>src/assistant/infra/session_agent.py</code></p>
 <h2 id="usageledger"><code>UsageLedger</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>usage</code></p>
+<p><strong>Reusable</strong> · Used by: <code>usage</code> (the tally since launch), <code>task_records</code> (a task's tokens), <code>scripts/replay_tasks.py</code></p>
 <p><code>UsageLedger()</code></p>
 <p>Every agent's usage since the app started, from their running totals. Plain Python, no app imports.</p>
 <table>
@@ -574,7 +695,7 @@ free_agent_id("helper", {"helper", "helper_2"})        # "helper_3"
 <p>A row with a <code>parent</code> is listed under it and rolled into the parent's <code>total</code>. A sub-agent's tokens aren't in its parent's own numbers, so nothing is counted twice.</p>
 <p><strong>Defined in:</strong> <code>src/assistant/infra/usage_ledger.py</code> · <strong>Tests:</strong> <code>tests/test_usage.py</code></p>
 <h2 id="contextwatch"><code>ContextWatch</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>talker</code> (<code>context_warning</code>), <code>SessionTaskAgent</code> (<code>context_reminder</code>, in <code>main_assistant</code>) · built 2026-11-03</p>
+<p><strong>Reusable</strong> · Used by: <code>talker</code> (<code>context_warning</code>), <code>SessionTaskAgent</code> (<code>context_reminder</code>, every <code>ProfileAgent</code>)</p>
 <p><code>ContextWatch(limit: int)</code></p>
 <p>Says when a session's context first passes <code>limit</code> tokens, once per crossing. <code>crossed(key, tokens) -&gt; bool</code> is <code>True</code> the first time <code>key</code>'s context is at or past the limit, <code>False</code> while it stays over, and re-arms once that context comes back under (a reset or a fresh session). Keys are independent (the Talker watches itself and the worker). A <code>limit</code> of 0 or less turns it off. <code>limit</code> is readable.</p>
 <p><strong>Example</strong></p>
@@ -584,9 +705,9 @@ if watch.crossed("main_assistant", usage.context_tokens):
 </code></pre>
 <p><strong>Defined in:</strong> <code>src/assistant/infra/context_watch.py</code></p>
 <h2 id="agent_tags"><code>agent_tags</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>talker</code> (<code>find_tags</code>, <code>parse_show</code>), <code>html_viewer</code> module (<code>find_tags</code>, <code>parse_show</code>), <code>SessionTaskAgent</code> (<code>last_line</code>, <code>status_lines</code>), <code>talker</code> (<code>last_line</code> for <code>RESTART_READY</code>) · built 2026-11-02</p>
+<p><strong>Reusable</strong> · Used by: <code>talker</code> (<code>find_tags</code>, <code>parse_show</code>, and <code>last_line</code> for <code>RESTART_READY</code>), <code>SessionTaskAgent</code> (<code>find_tags</code>, <code>last_line</code>, <code>status_lines</code>), <a href="#show_page"><code>show_page</code></a> (<code>parse_show</code>)</p>
 <p><code>from assistant.infra import find_tags, last_line, parse_show, status_lines, Tag, ShowTag</code></p>
-<p>Reads the tags agents write in their text, the same way everywhere. Replaced the two SHOW parsers (Talker, <code>html_viewer</code> module), which handled quotes differently, and <code>SessionTaskAgent</code>'s own last-line reader.</p>
+<p>Reads the tags agents write in their text, the same way everywhere.</p>
 <table>
 <thead>
 <tr>
@@ -609,7 +730,7 @@ if watch.crossed("main_assistant", usage.context_tokens):
 </tr>
 <tr>
 <td><code>status_lines(text, max_len=160) -&gt; list[str]</code></td>
-<td>What follows <code>STATUS:</code> on every line that starts with it (any case; <code>*</code> and backticks ignored), in order: an agent's milestones. A longer line is cut and ends with <code>…</code>. Built 2026-11-05</td>
+<td>What follows <code>STATUS:</code> on every line that starts with it (any case; <code>*</code> and backticks ignored), in order: an agent's milestones. A longer line is cut and ends with <code>…</code></td>
 </tr>
 </tbody>
 </table>
@@ -657,25 +778,65 @@ elif outcome.quote_missing: ...
 </code></pre>
 <p><strong>Defined in:</strong> <code>src/assistant/infra/show_pages.py</code> · <strong>Tests:</strong> <code>tests/test_show_pages.py</code></p>
 <h2 id="permissiongate"><code>PermissionGate</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>SessionTaskAgent</code> · built 2026-11-08</p>
+<p><strong>Reusable</strong> · Used by: <code>SessionTaskAgent</code></p>
 <p><code>from assistant.infra import PermissionGate</code> · <code>src/assistant/infra/permission_gate.py</code></p>
-<p>A task agent's one open question to you: a tool's permission request or an app action's approval (<code>request_approval</code>, <code>RELOAD</code>, <code>ADD_MODULE</code>). <code>ask(action, run, always=False)</code> opens an approval; in Auto it runs <code>run</code> at once, unless <code>always</code> (added 2026-11-13: a reload or an add of code, which Auto never skips). Also: the answer timer (<code>permission_timeout</code>), the Auto policy (allow and log; refuse a shell command with <code>git push</code>), and an approval's outcome delivered after the turn ends. A task that ends waiting on its approval (rule 2, built 2026-11-13) leaves it here: <code>park(task_id)</code> keeps an open approval (or one whose action still runs) tied to that task and out of the next task's way; <code>answer_parked(task_id, allow)</code> answers it; its outcome goes to the <code>parked(task_id, text)</code> callback (the agent sends it to the Hub as that task's <code>progress</code>), unless <code>unpark(task_id)</code> gave the task back first; <code>parked</code> is that task's id. Helpers <code>describe_request</code>, <code>is_git_push</code>, <code>summarize</code>; the texts <code>CODE_LOADED</code>, <code>APPROVAL_PENDING</code>, <code>GIT_PUSH_BLOCKED</code>, <code>NO_TASK</code>, <code>TIMED_OUT</code>. <strong>Tests:</strong> <code>tests/test_worker_parts.py</code></p>
+<p>A task agent's one open question to you: a tool's permission request or an app action's approval (<code>request_approval</code>: a helper launch). <code>ask(action, run)</code> opens an approval; in Auto it runs <code>run</code> at once. A step Auto must never skip (a reload, an add of code) isn't asked here: it is a menu item marked <code>ask="always"</code>, carded by the core's gate. Also: the answer timer (<code>permission_timeout</code>), the Auto policy (allow and log; refuse a shell command that runs <code>git push</code>, by <a href="#git_push"><code>git_push</code></a>'s check), and an approval's outcome delivered after the turn ends. A task that ends waiting on its approval leaves it here: <code>park(task_id)</code> keeps an open approval (or one whose action still runs) tied to that task and out of the next task's way; <code>answer_parked(task_id, allow)</code> answers it; its outcome goes to the <code>parked(task_id, text)</code> callback (the agent sends it to the Hub as that task's <code>progress</code>), unless <code>unpark(task_id)</code> gave the task back first; the <code>parked</code> property is that task's id. Helpers <code>describe_request</code>, <code>is_git_push</code>, <code>summarize</code>; the texts <code>CODE_LOADED</code>, <code>APPROVAL_PENDING</code>, <code>NO_TASK</code>, <code>TIMED_OUT</code>, and <code>GIT_PUSH_BLOCKED</code> (<code>git_push</code>'s, re-exported). <strong>Tests:</strong> <code>tests/test_worker_parts.py</code></p>
+<h2 id="git_push"><code>git_push</code></h2>
+<p><strong>Reusable</strong> · Used by: <code>PermissionGate</code> (<code>is_git_push</code>: a session switched to Auto while it runs), <code>AgentProfile</code> (<code>SHELL_TOOLS</code> for <code>AUTO_BLOCKED</code> and <code>push_hook</code>), <code>scripts/hooks/block_git_push.py</code> (the Auto sessions' PreToolUse hook, which loads the file by its path)</p>
+<p><code>from assistant.infra.git_push import runs_git_push, GIT_PUSH, SHELL_TOOLS, GIT_PUSH_BLOCKED</code> · <code>from assistant.infra.agent_profile import push_hook, PUSH_HOOK</code></p>
+<p>The one <code>git push</code> check: what counts as a push, and what the agent is told when it's refused. Standard library only, with no import of the app, so the hook runs it alone and fast.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>runs_git_push(tool_name: object, command: object) -&gt; bool</code></td>
+<td>Whether this is a shell tool call (<code>tool_name</code> one of <code>SHELL_TOOLS</code>) whose command runs <code>git push</code> anywhere in it</td>
+</tr>
+<tr>
+<td><code>GIT_PUSH</code></td>
+<td>The compiled pattern, case ignored: <code>git</code> (also <code>git.exe</code>, quoted, or a full path), then any of its global options (<code>-C &lt;path&gt;</code>, <code>-c &lt;name=value&gt;</code>, <code>--git-dir &lt;path&gt;</code>, <code>--no-pager</code>, ...), then <code>push</code>. It matches anywhere in a command, so after <code>cd x;</code> and inside an <code>&amp;&amp;</code> chain too</td>
+</tr>
+<tr>
+<td><code>SHELL_TOOLS</code></td>
+<td><code>("PowerShell", "Bash")</code></td>
+</tr>
+<tr>
+<td><code>GIT_PUSH_BLOCKED</code></td>
+<td>What the agent reads when refused: "git push is blocked in Auto. If the task needs one, say so in your summary and the user pushes."</td>
+</tr>
+<tr>
+<td><code>push_hook() -&gt; dict</code></td>
+<td>In <code>agent_profile.py</code>. The Claude Code <code>hooks</code> setting for a session started in Auto: a <code>PreToolUse</code> hook on the shell tools that runs <code>PUSH_HOOK</code> with the app's Python (timeout 10 s). <code>AgentProfile.command</code> passes it in <code>--settings</code>, so only the app's agents get it, never your own Claude Code sessions</td>
+</tr>
+<tr>
+<td><code>PUSH_HOOK</code></td>
+<td>In <code>agent_profile.py</code>. The hook script's path: <code>scripts/hooks/block_git_push.py</code> in the repo. It reads the hook's JSON from stdin and exits 2 (blocked, with <code>GIT_PUSH_BLOCKED</code> on stderr) for a push, 0 otherwise; if the check itself can't run, the shell call is refused too</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The push limit is held three ways.</strong> The launch rules <code>AUTO_BLOCKED</code> refuse a command that starts with <code>git push</code>. The hook refuses a push anywhere in a command, for a session started in Auto. <code>PermissionGate</code>'s <code>is_git_push</code> refuses one for a session switched to Auto while it runs. The hook and the gate read this one pattern; the launch rules are plain prefixes and take only <code>SHELL_TOOLS</code> from here. It is a guard against a push by mistake, not a sandbox: a push inside a script or an alias isn't seen.</p>
+<p><strong>Defined in:</strong> <code>src/assistant/infra/git_push.py</code>, <code>src/assistant/infra/agent_profile.py</code> (<code>push_hook</code>, <code>PUSH_HOOK</code>), <code>scripts/hooks/block_git_push.py</code> · <strong>Tests:</strong> <code>tests/test_git_push_hook.py</code>, <code>tests/test_worker_parts.py</code></p>
 <h2 id="handoffkeeper"><code>HandoffKeeper</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>SessionTaskAgent</code> · built 2026-11-08</p>
+<p><strong>Reusable</strong> · Used by: <code>SessionTaskAgent</code></p>
 <p><code>from assistant.infra import HandoffKeeper</code> · <code>src/assistant/infra/handoff_keeper.py</code></p>
-<p>A task's handoffs: counts them against <code>max_handoffs</code> (<code>take</code>, <code>too_many</code>; <code>renew</code> and <code>answered</code> when you answer the question: a fresh allowance, your answer for the fresh session), the progress line, the message that starts the fresh session, the reset request and the context reminder. Texts <code>HANDED_OFF</code>, <code>RESET_NOW</code>, <code>CONTEXT_REMINDER</code>, <code>TOO_MANY_HANDOFFS</code>. <strong>Tests:</strong> <code>tests/test_worker_parts.py</code></p>
+<p>A task's handoffs: counts them against <code>max_handoffs</code> (<code>take</code>, <code>too_many</code>; <code>reset</code> when an assignment starts a fresh session: a new task, or an answer that doesn't go into the still-running session that asked; an answer into that session keeps the count), the progress line (<code>progress</code>), the reset request (<code>reset_request</code>) and the context reminder (<code>reminder</code>). <code>renew</code> and <code>answered</code> (a fresh allowance that counts the answered handoff, and your answer's words) are there too; only the tests call them. Texts <code>HANDED_OFF</code>, <code>HANDED_OFF_COMPACTED</code>, <code>COMPACT</code>, <code>RESET_NOW</code>, <code>CONTEXT_REMINDER</code>, <code>TOO_MANY_HANDOFFS</code>. <strong>Tests:</strong> <code>tests/test_worker_parts.py</code></p>
 <h2 id="lastlinetags"><code>LastLineTags</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>SessionTaskAgent</code> (<code>NEED</code>, <code>RELOAD</code>, <code>ADD_MODULE</code>, <code>HANDOFF</code>) · built 2026-11-08</p>
+<p><strong>Reusable</strong> · Used by: <code>SessionTaskAgent</code> (<code>NEED</code>, <code>HANDOFF</code>)</p>
 <p><code>from assistant.infra import LastLineTags</code> · <code>src/assistant/infra/agent_tags.py</code></p>
-<p>A table of last-line prefixes to handlers (principle 20): <code>add(prefix, handler)</code>, then one lookup per turn instead of an if-chain. Adding a tag is adding an entry. <strong>Tests:</strong> <code>tests/test_worker_parts.py</code></p>
+<p>A table of last-line prefixes to handlers (principle 20): <code>add(prefix, handler)</code>, then one <code>dispatch(text)</code> per turn instead of an if-chain (the first entry whose prefix starts the last line and whose handler takes it). Adding a tag is adding an entry. <strong>Tests:</strong> <code>tests/test_worker_parts.py</code></p>
 <h2 id="usagemeter"><code>UsageMeter</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>ClaudeSession</code> (<code>meter</code>), <code>UsageLedger</code> (<code>EVENT_FIELDS</code>), <code>session_usage</code> / <code>subagent_usage</code> (<code>event_fields</code>) · built 2026-11-08</p>
+<p><strong>Reusable</strong> · Used by: <code>ClaudeSession</code> (<code>meter</code>), <code>UsageLedger</code> (<code>EVENT_FIELDS</code>), <code>session_usage</code> / <code>subagent_usage</code> (<code>event_fields</code>)</p>
 <p><code>from assistant.infra.usage_meter import UsageMeter, TOKEN_KINDS, USAGE_FIELDS, EVENT_FIELDS, event_fields</code></p>
-<p>All the token counting of one session, out of <code>ClaudeSession</code>: <code>line(event)</code> takes each stream-json line, <code>restarted()</code> keeps the totals across a new process; <code>context_tokens</code>, <code>used</code> and <code>subagents</code> read it. <code>TokenKind</code> / <code>TOKEN_KINDS</code> is the one token-field map (the API usage field, the per-model field, the event field), so the three copies became one. <strong>Tests:</strong> <code>tests/test_usage_meter.py</code>, <code>tests/test_usage.py</code></p>
+<p>All the token counting of one session: <code>line(event)</code> takes each stream-json line, <code>restarted()</code> keeps the totals across a new process; <code>context_tokens</code>, <code>used</code> and <code>subagents</code> read it. <code>TokenKind</code> / <code>TOKEN_KINDS</code> is the one token-field map (the API usage field, the per-model field, the event field). <strong>Tests:</strong> <code>tests/test_usage_meter.py</code>, <code>tests/test_usage.py</code></p>
 <h2 id="agentkit"><code>AgentKit</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>main_assistant</code>, <code>job_search</code>, <code>cv</code>, <code>task_agents</code> · built 2026-11-08</p>
+<p><strong>Reusable</strong> · Used by: <code>main_assistant</code>, <code>job_search</code>, <code>cv</code>, <code>task_agents</code></p>
 <p><code>AgentKit(ctx)</code> · <code>from assistant.infra import AgentKit, AGENT_USES, AGENT_SENDS, AGENT_PUBLISHES, AGENT_LISTENS</code> · <code>src/assistant/infra/agent_kit.py</code></p>
-<p>What every agent module used to repeat: it provides each <a href="#profileagent"><code>ProfileAgent</code></a> as <code>ITaskAgent</code> (the Hub resets one through <a href="agents.html#itaskagentreset"><code>ITaskAgent.reset</code></a> on a <code>ResetRequested</code>, a command since 2026-11-13; the kit no longer listens for it), and hands a changed grant to the agent that holds it. Build it in the module's <code>init</code>.</p>
+<p>What every agent module would repeat: it provides each <a href="#profileagent"><code>ProfileAgent</code></a> as <code>ITaskAgent</code> (the Hub resets one through <a href="agents.html#itaskagentreset"><code>ITaskAgent.reset</code></a> on a <code>ResetRequested</code> command; the kit doesn't listen for it), and hands a changed grant to the agent that holds it. Build it in the module's <code>init</code>.</p>
 <table>
 <thead>
 <tr>
@@ -702,7 +863,7 @@ elif outcome.quote_missing: ...
 </tr>
 <tr>
 <td><code>follow_grant(agent_id, config)</code></td>
-<td>The agent takes its grant live when it changes (<code>granted_config</code> → <code>set_access</code>)</td>
+<td>The agent takes its grant live when it changes (<code>watch_grant</code> → <code>granted_config</code> → <code>set_access</code>)</td>
 </tr>
 <tr>
 <td><code>busy()</code>, <code>async stop()</code></td>
@@ -710,13 +871,13 @@ elif outcome.quote_missing: ...
 </tr>
 </tbody>
 </table>
-<p><strong>The declarations, named once</strong> (principle 17): <code>AGENT_USES</code> (<code>IModuleDoor</code>, <code>IAgentNames</code>, <code>IPageOpener</code> for SHOW tags, in <a href="modules.html#manifest"><code>Manifest.uses</code></a>: looked up at each call, no start order), <code>AGENT_SENDS</code> (<code>ReportTask</code>, <code>StartProvider</code>: a SHOW with no page opener on; <code>ReloadModule</code>, <code>AddModule</code>: a <code>RELOAD:</code> / <code>ADD_MODULE:</code> line once you allow its card, added 2026-11-13), <code>AGENT_PUBLISHES</code> (<code>AgentActivity</code>, <code>AgentStateChanged</code>, <code>SessionUsage</code>, <code>PermissionModeChanged</code>), <code>AGENT_LISTENS</code> (<code>ModuleStateChanged</code>; <code>ResetRequested</code> left it 2026-11-13). A module adds <code>PermissionChanged</code> when it follows grants, and <code>AgentNotice</code> to its <code>sends</code> when it sends notes (a command since 2026-11-13). <code>sends</code> and <code>publishes</code> are strict: an undeclared send is refused, an undeclared publish dropped.</p>
+<p><strong>The declarations, named once</strong> (principle 17): <code>AGENT_USES</code> (<code>IModuleDoor</code>, <code>IAgentNames</code>, <code>IPageOpener</code> for SHOW tags, in <a href="modules.html#manifest"><code>Manifest.uses</code></a>: looked up at each call, no start order), <code>AGENT_SENDS</code> (<code>ReportTask</code>, <code>StartProvider</code>: a SHOW with no page opener on; no <code>ReloadModule</code> or <code>AddModule</code>: an agent reloads or adds through the core's menu, and the core sends the command after your Allow), <code>AGENT_PUBLISHES</code> (<code>AgentActivity</code>, <code>AgentStateChanged</code>, <code>SessionUsage</code>, <code>PermissionModeChanged</code>), <code>AGENT_LISTENS</code> (<code>ModuleStateChanged</code>). A module adds <code>PermissionChanged</code> when it follows grants, and <code>AgentNotice</code> (a command) to its <code>sends</code> when it sends notes. <code>sends</code> and <code>publishes</code> are strict: an undeclared send is refused, an undeclared publish dropped.</p>
 <pre><code>manifest = Manifest(id="job_search", provides=(ITaskAgent,), uses=AGENT_USES, sends=(*AGENT_SENDS, AgentNotice),
                     publishes=AGENT_PUBLISHES, listens=(*AGENT_LISTENS, PermissionChanged))
 </code></pre>
 <p><strong>Tests:</strong> <code>tests/test_agent_kit.py</code>, <code>tests/test_honest_manifests.py</code></p>
 <h2 id="mcp_door"><code>mcp_door</code></h2>
-<p><strong>Reusable</strong> · Used by: the core (hosts the <code>DoorServer</code> in its <a href="core.html#coredoor-moduledoor"><code>CoreDoor</code></a>), <code>main_assistant</code>, <code>talker</code> and every <code>ProfileAgent</code> (their sessions run the relay) · built 2026-11-05</p>
+<p><strong>Reusable</strong> · Used by: the core (hosts the <code>DoorServer</code> in its <a href="core.html#coredoor-moduledoor"><code>CoreDoor</code></a>), <code>main_assistant</code>, <code>talker</code> and every <code>ProfileAgent</code> (their sessions run the relay)</p>
 <p>The agents' one MCP door to the module menus (<a href="../architecture/modules.html#how-the-agents-reach-the-menus-one-door">design</a>). <code>from assistant.infra.mcp_door import ...</code></p>
 <table>
 <thead>
@@ -732,11 +893,11 @@ elif outcome.quote_missing: ...
 </tr>
 <tr>
 <td><code>DoorServer(send, commands, host="127.0.0.1", port=0, token=None, core_line=None)</code></td>
-<td>The app-side endpoint, <code>POST /tool</code> with <code>{"tool", "arguments"}</code>. 403 unless <code>x-door-token</code> is <code>token_for(x-door-caller)</code> (compared in constant time), so one caller's token can't speak as another. <code>commands</code> maps <code>list</code> / <code>menu</code> / <code>call</code> to <code>ListModules</code> / <code>GetMenu</code> / <code>InvokeTool</code> (with <code>caller</code>), sent with <code>send</code> (the core router's <code>send</code>, so they are the core's own sends). <code>async start()</code> / <code>stop()</code>, <code>url</code>, <code>token</code> (the secret, for the app's run), <code>token_for(caller)</code> (an HMAC-SHA256 of the secret and the name), <code>mcp_config(caller)</code> (the relay's config, <code>{}</code> while down), <code>async call(tool, arguments, caller="")</code></td>
+<td>The app-side endpoint, <code>POST /tool</code> with <code>{"tool", "arguments"}</code>. 403 unless <code>x-door-token</code> is <code>token_for(x-door-caller)</code> (compared in constant time), so one caller's token can't speak as another. <code>commands</code> maps <code>list</code> / <code>menu</code> / <code>call</code> to <code>ListModules</code> / <code>GetMenu</code> / <code>InvokeTool</code> (with <code>caller</code>), sent with <code>send</code> (the core router's <code>send</code>, so they are the core's own sends). <code>core_line</code> is the line <code>list_modules</code> adds for the core's own menu. <code>async start()</code> / <code>stop()</code>, <code>url</code>, <code>token</code> (the secret, for the app's run), <code>token_for(caller)</code> (an HMAC-SHA256 of the secret and the name), <code>mcp_config(caller)</code> (the relay's config, <code>{}</code> while down), <code>async call(tool, arguments, caller="")</code></td>
 </tr>
 <tr>
-<td><code>TOOLS</code>, <code>TOOL_NAMES</code>, <code>READ_ONLY</code></td>
-<td>The tools' MCP specs; their names as claude sees them (<code>mcp__modules__list_modules</code>, …); the two that only read</td>
+<td><code>SERVER</code>, <code>TOOLS</code>, <code>TOOL_NAMES</code>, <code>READ_ONLY</code></td>
+<td>The MCP server's name (<code>modules</code>); the tools' MCP specs; their names as claude sees them (<code>mcp__modules__list_modules</code>, …); the two that only read</td>
 </tr>
 <tr>
 <td><code>plain(value)</code></td>
@@ -745,7 +906,7 @@ elif outcome.quote_missing: ...
 </tbody>
 </table>
 <p><strong>Defined in:</strong> <code>src/assistant/infra/mcp_door.py</code> · <strong>Tests:</strong> <code>tests/test_mcp_door.py</code> (the relay as a real process; one real-<code>claude</code> test under the <code>claude</code> marker)</p>
-<p>The Edge window functions (<code>open_app_window</code>, <code>close_app_windows</code>) moved to <a href="app_kit.html#window">App kit</a>; they aren't re-exported here.</p>
+<p>The Edge window functions (<code>open_app_window</code>, <code>close_app_windows</code>) are in <a href="app_kit.html#window">App kit</a>; they aren't re-exported here.</p>
 <footer>Generated from <code>docs/api/infra.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
 </main>
 </div>

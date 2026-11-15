@@ -16,9 +16,9 @@
     <text x="26" y="104">• the host</text>
     <text x="26" y="128">• the core modules</text>
     <text x="26" y="152">• the door + one gate</text>
-    <text x="26" y="176">• 7 ports: lifecycle · commands ·</text>
+    <text x="26" y="176">• 8 ports: lifecycle · commands ·</text>
     <text x="40" y="198">events · contracts · directory ·</text>
-    <text x="40" y="220">permissions · callers</text>
+    <text x="40" y="220">permissions · callers · store</text>
     <text x="26" y="262" font-size="13" fill="#6f6d66">names no add-on (tests/test_boundaries.py)</text>
 
     <!-- the two add-ons (dashed, as in the legend) -->

@@ -18,7 +18,7 @@
 <p><code>class ModuleProtocol(ABC)</code></p>
 <p>The one interface every module implements. Set the <code>manifest</code> class attribute and implement <code>init</code>; subclass it to get the do-nothing defaults for the other hooks. It's a <strong>protocol</strong>, not a <a href="#contract"><code>Contract</code></a>: a class is a module by having these members, and nobody looks a module up through the container, so it has no <code>I</code> prefix (<a href="../architecture/principles.html">principle 12</a>). It carries no behaviour: a module gets its behaviour from the parts it owns (a <code>CompanionApp</code>, a <code>SessionTaskAgent</code>, a <a href="#menu"><code>Menu</code></a>).</p>
 <p>The core calls <code>init</code> for every module in dependency order, then <code>start</code> for each, and on shutdown <code>stop</code> in reverse order. <code>stop</code> is called for every module whose <code>init</code> succeeded, even if <code>start</code> never ran. If <code>init</code> or <code>start</code> raises, the module is skipped (see <a href="../architecture/core.html#lifecycle">lifecycle</a>).</p>
-<p><strong>Modules must be restartable.</strong> A module can be <a href="control.html">deactivated and activated</a> while the app runs. Each activation creates a <strong>fresh instance</strong> and calls <code>init</code> and <code>start</code> again, so <code>stop</code> must release everything the module started (processes, threads, windows, devices), and in-memory state doesn't survive deactivation. Load expensive resources in <code>start</code> or on first use. After <code>stop</code>, the old context drops <code>publish</code> and refuses <code>send</code>. A resource that can't be stopped (like a blocking <code>input()</code> thread) should be shared across instances, as <code>console_io</code> does.</p>
+<p><strong>Modules must be restartable.</strong> A module can be <a href="control.html">deactivated and activated</a> while the app runs. Each activation creates a <strong>fresh instance</strong> and calls <code>init</code> and <code>start</code> again, so <code>stop</code> must release everything the module started (processes, threads, windows, devices), and in-memory state doesn't survive deactivation. State that must outlive an app restart goes in <a href="#modulecontextstore"><code>ctx.store</code></a>. Load expensive resources in <code>start</code> or on first use. After <code>stop</code>, the old context drops <code>publish</code> and refuses <code>send</code>. A resource that can't be stopped (like a blocking <code>input()</code> thread) should be shared across instances, as <code>console_io</code> does.</p>
 <p><strong>Attributes</strong></p>
 <table>
 <thead>
@@ -69,16 +69,16 @@
 </code></pre>
 <h3 id="moduleprotocolbusy"><code>ModuleProtocol.busy</code></h3>
 <p><code>busy(self) -&gt; str | None</code></p>
-<p>Why this module's code shouldn't be swapped right now (for example <code>"replying to you"</code>), or <code>None</code>. A <a href="control.html#reloadmodule"><code>ReloadModule</code></a> waits until it's <code>None</code> (up to <code>core.reload_idle_timeout</code>), unless it says <code>now</code>. Default <code>None</code>. Today: the Talker (a turn is running), the Agent Hub (tasks open), the Main Assistant (working on a task).</p>
+<p>Why this module's code shouldn't be swapped right now (for example <code>"replying to you"</code>), or <code>None</code>. A <a href="control.html#reloadmodule"><code>ReloadModule</code></a> waits until it's <code>None</code> (up to <code>core.reload_idle_timeout</code>), unless it says <code>now</code>. Default <code>None</code>. A hook that raises counts as <code>None</code>. Modules that say so today: the Talker (a turn is running), the Agent Hub (tasks open, or messages waiting on a card), and the agent modules (<code>main_assistant</code>, <code>task_agents</code>, <code>job_search</code>, <code>cv</code>: working on a task).</p>
 <h3 id="moduleprotocolexport_state"><code>ModuleProtocol.export_state</code></h3>
 <p><code>export_state(self) -&gt; Any</code></p>
-<p>Called before a reload stops this instance. What it returns reaches the new instance as <a href="#modulecontext"><code>ctx.handover</code></a> in <code>init</code> (and goes back to the old instance if the new code fails). Return plain data or <code>assistant.infra</code> / <code>app_kit</code> objects, which are never reloaded; never this module's own classes, which change with the code. Default <code>None</code>: the new instance starts clean. A hook that raises counts as <code>None</code>. Today: <code>voice_in</code> hands over its <code>CompanionApp</code>, so the voice app keeps running.</p>
+<p>Called before a reload stops this instance. What it returns reaches the new instance as <a href="#modulecontext"><code>ctx.handover</code></a> in <code>init</code> (and goes back to the old instance if the new code fails). Return plain data or <code>assistant.infra</code> / <code>app_kit</code> objects, which are never reloaded; never this module's own classes, which change with the code. Default <code>None</code>: the new instance starts clean. A hook that raises counts as <code>None</code>. Example: <code>voice_in</code> hands over its voice app (a <a href="app_kit.html#companionapp"><code>CompanionHandover</code></a>), so the voice app keeps running; the Agent Hub hands over the focus, the waiting messages and the open questions.</p>
 <p><strong>Defined in:</strong> <code>src/assistant/contracts/module.py</code>
 <strong>See also:</strong> <a href="#manifest"><code>Manifest</code></a>, <a href="#modulecontext"><code>ModuleContext</code></a>, <a href="../architecture/modules.html#turning-modules-on-and-off">turning modules on and off</a>, <a href="../architecture/core.html#reloading-a-modules-code">reloading</a></p>
 <h2 id="menu"><code>Menu</code></h2>
 <p><strong>Reusable</strong> · Used by: every module with tools (<code>agent_hub</code>, <code>talker</code>, <code>usage</code>, <code>task_agents</code>, <code>cv</code>, <code>job_search</code>, <code>html_viewer</code>, <code>echo_orchestrator</code>) and the core's own menu; read by the core (<code>MenuTools</code>, <code>ScopedContext.link_menu</code>) and <code>scripts/build_docs.py</code> (the module library)</p>
 <p><code>class Menu()</code> · <code>MenuItem(spec: ToolSpec, method: str, callers=(), takes_caller=False, ask: str | None = None, ask_when: str = "")</code></p>
-<p>A module's menu: the actions an assistant or another module may call. Plain data built when the module's file is imported, so the core reads it without starting the module. Declare one per module class, decorate the methods that are its items, and set it as the class's <code>menu</code>. When the module is on, the core links the menu to that copy (after <code>init</code>) into its private <a href="core.html#menutable"><code>MenuTable</code></a> and offers its items through <a href="tools.html#invoketool"><code>InvokeTool</code></a>; closing the module's context unlinks exactly that copy. A reload re-imports the file, so the reloaded menu runs the new methods. The module never calls <code>ctx.provide(IToolProvider, ...)</code> for it, and menus are never in the container (G16), so no module can call a menu and name its own caller.</p>
+<p>A module's menu: the actions an assistant or another module may call. Plain data built when the module's file is imported, so the core reads it without starting the module. Declare one per module class, decorate the methods that are its items, and set it as the class's <code>menu</code>. When the module is on, the core links the menu to that copy (after <code>init</code>) into its private <a href="core.html#menutable"><code>MenuTable</code></a> and offers its items through <a href="tools.html#invoketool"><code>InvokeTool</code></a>; closing the module's context unlinks exactly that copy. A reload re-imports the file, so the reloaded menu runs the new methods. The module never calls <code>ctx.provide(IToolProvider, ...)</code> for it. Menus are never in the container, so no module can look a menu up, call it and name a caller of its choosing.</p>
 <table>
 <thead>
 <tr>
@@ -89,7 +89,7 @@
 <tbody>
 <tr>
 <td><code>item(name, description, properties=None, required=(), callers=(), ask=None, ask_when="")</code></td>
-<td>Decorator for an async method taking the item's arguments as keywords and returning a <code>Result</code> (a plain value becomes <code>Result.ok</code>). <code>properties</code>: a JSON Schema per argument. <code>callers</code>: the only module or agent ids allowed to use it (empty: anyone). A method with a <code>caller</code> parameter is passed the caller's id (<code>MenuItem.takes_caller</code>), so it can decide per caller itself; <code>caller</code> can't be one of the item's properties. <strong><code>ask</code></strong>: the core asks you on a <code>confirm</code> card before the call runs, through <a href="tools.html#the-ask-first-gate">the ask-first gate</a>: <code>"always"</code> (Auto too) or <code>"risky"</code> (skipped for a caller in Auto); a caller that is you runs at once. <strong><code>ask_when</code></strong>: a boolean property; the card only when that argument is true (<code>modules.off</code>'s <code>with_dependents</code>). Raises <code>ValueError</code> at import for a duplicate name, a description that isn't one line, a <code>required</code> name not in <code>properties</code>, an <code>ask</code> other than <code>"always"</code> / <code>"risky"</code> (<code>ASK_MARKS</code>), or an <code>ask_when</code> that doesn't name a boolean property</td>
+<td>Decorator for an async method taking the item's arguments as keywords and returning a <code>Result</code> (a plain value becomes <code>Result.ok</code>). <code>properties</code>: a JSON Schema per argument. <code>callers</code>: the only module or agent ids allowed to use it (empty: anyone). A method with a <code>caller</code> parameter is passed the caller's id (<code>MenuItem.takes_caller</code>), so it can decide per caller itself; <code>caller</code> can't be one of the item's properties. <strong><code>ask</code></strong>: the core asks you on a <code>confirm</code> card before the call runs, through <a href="tools.html#the-ask-first-gate">the ask-first gate</a>: <code>"always"</code> (Auto too) or <code>"risky"</code> (skipped for a caller in Auto); a caller that is you runs at once. <strong><code>ask_when</code></strong>: a boolean property; the card only when that argument is true (<code>modules.off</code>'s <code>with_dependents</code>). Raises <code>ValueError</code> at import for a duplicate name, a description that is empty or isn't one line, a property named <code>caller</code>, a <code>required</code> name not in <code>properties</code>, an <code>ask</code> other than <code>"always"</code> / <code>"risky"</code> (<code>ASK_MARKS</code>), or an <code>ask_when</code> that doesn't name a boolean property</td>
 </tr>
 <tr>
 <td><code>specs()</code> / <code>names()</code> / <code>items()</code></td>
@@ -105,7 +105,7 @@
 </tr>
 <tr>
 <td><code>check(name, args)</code></td>
-<td>What's wrong with <code>args</code>, or <code>None</code>: a missing required argument, an unknown one, a wrong <code>type</code> (bool is not an integer), a value outside <code>enum</code>, a string shorter than <code>minLength</code> once trimmed</td>
+<td>What's wrong with <code>args</code>, or <code>None</code>: no such item, a missing required argument (or <code>None</code> for it), an unknown one, a wrong <code>type</code> (bool is not an integer), a value outside <code>enum</code>, a string shorter than <code>minLength</code> once trimmed</td>
 </tr>
 <tr>
 <td><code>allowed(name, caller) -&gt; bool</code></td>
@@ -153,7 +153,7 @@ async def clear(self) -&gt; Result: ...
 <td><code>id</code></td>
 <td><code>str</code></td>
 <td>yes</td>
-<td>Unique id, the name of its folder, used in <code>modules.enabled</code> and for its config (<code>config/&lt;id&gt;.toml</code>)</td>
+<td>Unique id, the name of its folder, used in <code>modules.enabled</code> and for its config (<code>config/&lt;id&gt;.toml</code>). Not <code>core</code>: that id is the core's own menu</td>
 </tr>
 <tr>
 <td><code>provides</code></td>
@@ -189,7 +189,7 @@ async def clear(self) -&gt; Result: ...
 <td><code>packages</code></td>
 <td><code>tuple[str, ...]</code></td>
 <td>no</td>
-<td>The pip packages its code and its app need, as requirement strings (cv: <code>("pymupdf&gt;=1.24", "pypdf&gt;=7", "mcp&gt;=2.3", "httpx2&gt;=2.10")</code>). Set in the module's <code>module.toml</code> (<code>packages = [...]</code>), read the same way as <code>needs</code>; each a non-empty string. Informational: nothing installs them, so install them by hand with pip from this list. No module's packages are in <code>pyproject.toml</code></td>
+<td>The pip packages its code and its app need, as requirement strings (cv: <code>("pymupdf&gt;=1.24", "pypdf&gt;=7", "mcp&gt;=2.3", "httpx2&gt;=2.10")</code>). Set in the module's <code>module.toml</code> (<code>packages = [...]</code>), read the same way as <code>needs</code>; each a non-empty string. The app never installs them, at startup or on <code>AddModule</code>. <code>scripts/install_module_packages.py</code> does: it reads <code>packages</code> from every <code>module.toml</code> in the repo's modules folder and in the outside folders <code>[core] module_folders</code> names, and pip-installs them into the Python that runs it (<code>--list</code> only prints them). Run it after <code>pip install -e ".[dev]"</code>; CI does. No module's packages are in <code>pyproject.toml</code>. The core also writes each module's list to <code>generated/dependencies.json</code></td>
 </tr>
 <tr>
 <td><code>permissions</code></td>
@@ -248,7 +248,7 @@ async def clear(self) -&gt; Result: ...
 </tbody>
 </table>
 <p>Every type in <code>provides</code>, <code>requires</code>, <code>optional</code> and <code>uses</code> must be a <a href="#contract"><code>Contract</code></a> from <code>assistant.contracts</code>, or startup fails. An unlisted handler raises, an undeclared send is refused and an undeclared publish dropped (both logged as errors); a subscription, lookup or named event the manifest doesn't declare still works and is logged once (<a href="core.html#scopedcontext"><code>ScopedContext</code></a>).</p>
-<p><strong>Raises</strong> (when the manifest is made): <code>ValueError</code> if <code>id</code> isn't a Python identifier, <code>description</code> has a line break, a <code>publishes_named</code> name isn't <code>&lt;id&gt;.&lt;what&gt;</code>, or a <code>listens_named</code> name isn't <code>&lt;module&gt;.&lt;what&gt;</code> or <code>&lt;module&gt;.*</code>; <code>TypeError</code> if <code>handles</code> / <code>sends</code> hold anything but <code>Command</code> types, or <code>publishes</code> / <code>listens</code> anything but <code>Event</code> types.</p>
+<p><strong>Raises</strong> (when the manifest is made): <code>ValueError</code> if <code>id</code> isn't a Python identifier or is <code>core</code>, <code>description</code> has a line break, a <code>needs</code> entry isn't another module's id, a <code>packages</code> entry is empty, a <code>publishes_named</code> name isn't <code>&lt;id&gt;.&lt;what&gt;</code>, or a <code>listens_named</code> name isn't <code>&lt;module&gt;.&lt;what&gt;</code> or <code>&lt;module&gt;.*</code>; <code>TypeError</code> if <code>handles</code> / <code>sends</code> hold anything but <code>Command</code> types, or <code>publishes</code> / <code>listens</code> anything but <code>Event</code> types.</p>
 <p><strong>Defined in:</strong> <code>src/assistant/contracts/module.py</code></p>
 <h2 id="modulecontext"><code>ModuleContext</code></h2>
 <p><strong>Reusable</strong> · Used by: every module</p>
@@ -290,6 +290,11 @@ async def clear(self) -&gt; Result: ...
 <td>This launch's log folder and files; see below</td>
 </tr>
 <tr>
+<td><code>store</code></td>
+<td><code>ModuleStore</code></td>
+<td>This module's small state, kept across an app restart; see below</td>
+</tr>
+<tr>
 <td><code>handover</code></td>
 <td><code>Any</code></td>
 <td>After a reload, what the old instance's <a href="#moduleprotocolexport_state"><code>export_state</code></a> returned; otherwise <code>None</code></td>
@@ -321,6 +326,38 @@ async def clear(self) -&gt; Result: ...
 <pre><code>name = ctx.config.get("transcript")          # "talker.jsonl"
 transcript = ctx.logs.sink(name) if name else None
 </code></pre>
+<h3 id="modulecontextstore"><code>ModuleContext.store</code></h3>
+<p><strong>Reusable</strong> · Used by: <code>agent_hub</code> (the focus, the waiting messages and the task records)</p>
+<p><code>class ModuleStore(ABC)</code>, in <code>assistant.contracts</code>.</p>
+<p>A module's own small state, kept across an app restart. The core owns the place and binds the store to the calling module, so a module reaches only its own state and never picks a path: a <a href="core.html#storeport"><code>StorePort</code></a> on the core's <a href="core.html#statestore"><code>StateStore</code></a>, one <code>&lt;module id&gt;.json</code> in <code>[core] state_dir</code>. It is for state a restart must not lose; a reload still hands over through <a href="#moduleprotocolexport_state"><code>export_state</code></a> and <code>ctx.handover</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>load() -&gt; dict | None</code></td>
+<td>The dict this module saved last, or <code>None</code>: nothing saved yet, or the file couldn't be read (the core logs it and sets the file aside)</td>
+</tr>
+<tr>
+<td><code>save(state: dict) -&gt; None</code></td>
+<td>Replace the saved state with <code>state</code>, written whole. A failed write is logged by the core, never raised</td>
+</tr>
+<tr>
+<td><code>clear() -&gt; None</code></td>
+<td>Forget the saved state</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Raises:</strong> <code>ValueError</code> from <code>save</code> unless <code>state</code> is a dict of plain JSON values.</p>
+<pre><code>self.count = (ctx.store.load() or {}).get("count", 0)   # in init
+ctx.store.save({"count": self.count})                    # after each change
+</code></pre>
+<p>With no <code>state_dir</code> (<code>""</code> or missing), and in a bare test context, the state is kept in memory only and is gone at the next start. Removing a module, with <code>purge</code> too, leaves its state file.</p>
+<p><strong>Tests:</strong> <code>tests/test_store.py</code></p>
 <h3 id="modulecontextpermissions"><code>ModuleContext.permissions</code></h3>
 <p><strong>Reusable</strong> · Used by: <code>voice_in</code> (<code>microphone</code>); <code>job_search</code>, <code>task_agents</code>, <code>cv</code> (<code>request_set</code>, through <a href="infra.html#agent_access"><code>request_access</code></a>); <code>agent_hub</code> (<code>granted</code> / <code>ask</code>, its message gate); <code>talker</code> (<code>confirm</code>, its restart); the core's <code>CoreMenu</code>; every module that needs a permission · backed by the core's handler</p>
 <p><code>class ModulePermissions(ABC)</code>, in <code>assistant.contracts</code>.</p>
@@ -337,7 +374,7 @@ transcript = ctx.logs.sink(name) if name else None
 <td>Whether this module may use <code>name</code> now, without asking</td>
 </tr>
 <tr>
-<td><code>async request(name, reason) -&gt; bool</code></td>
+<td><code>async request(name, reason="") -&gt; bool</code></td>
 <td>Ask in the moment; <code>reason</code> is shown to you</td>
 </tr>
 <tr>
@@ -346,7 +383,7 @@ transcript = ctx.logs.sink(name) if name else None
 </tr>
 <tr>
 <td><code>async request_set(items, reason="", subject="", wait=False) -&gt; tuple[AccessItem, ...]</code></td>
-<td>Ask for a whole access list (<a href="messaging.html#accessitem"><code>AccessItem</code></a>s) in one request, for <code>subject</code> (its agent's kind; default: the module). Returns the items you allowed: the saved grant if the list is unchanged, else your answer on one card. Raises <a href="messaging.html#accessdenied-accesspending"><code>AccessDenied</code></a> on Deny. With <code>wait=False</code> (a module's <code>start</code>), raises <a href="messaging.html#accessdenied-accesspending"><code>AccessPending</code></a> while the card is open, and the handler turns the module on after your Allow; with <code>wait=True</code> (inside an approved run) it waits for your answer</td>
+<td>Ask for a whole access list (<a href="messaging.html#accessitem"><code>AccessItem</code></a>s) in one request, for <code>subject</code> (its agent's kind; default: the module). Returns the items you allowed: the saved grant if the list is unchanged, else your answer on one card. Raises <a href="messaging.html#accessdenied-accesspending"><code>AccessDenied</code></a> on Deny. With <code>wait=False</code> (a module's <code>start</code>), raises <a href="messaging.html#accessdenied-accesspending"><code>AccessPending</code></a> while the card is open, and the handler turns the module on after your Allow; with <code>wait=True</code> (inside an approved run) it waits for your answer. When an agent in Auto turned the module on (<code>modules.on</code>), there is no card: the list is allowed for this launch, minus the protected paths, and nothing is saved. Non-abstract: the base raises <code>NotImplementedError</code></td>
 </tr>
 <tr>
 <td><code>granted(item, agent_id) -&gt; bool</code></td>
@@ -354,7 +391,7 @@ transcript = ctx.logs.sink(name) if name else None
 </tr>
 <tr>
 <td><code>async ask(item, agent_id, reason="") -&gt; bool</code></td>
-<td>Ask you on a one-item card whether <code>agent_id</code> may have <code>item</code> (Allow once · Always allow · Deny) and wait. True if allowed, at once if already granted; Always also saves it under this module and the agent's kind. False on Deny or no answer in time. Cancelling the call closes the card. Non-abstract</td>
+<td>Ask you on a one-item card whether <code>agent_id</code> may have <code>item</code> (Allow once · Always allow · Deny) and wait. True if allowed, at once if already granted; Always also saves it under this module and the agent's kind. False on Deny or no answer in time. For an agent in Auto there is no card: True this once, nothing saved. Cancelling the call closes the card. Non-abstract</td>
 </tr>
 <tr>
 <td><code>async confirm(what, action, caller="", reason="", wait=False, risky=False) -&gt; Result</code></td>
@@ -362,7 +399,7 @@ transcript = ctx.logs.sink(name) if name else None
 </tr>
 </tbody>
 </table>
-<p>The caller's id is filled in by the core; a module never passes it (<code>confirm</code>'s <code>caller</code> names the agent asking, within this module). Every module's <code>ctx.permissions</code> is a <a href="core.html#permissionsport"><code>PermissionsPort</code></a> forwarding to the core's <a href="../architecture/permissions.html">permissions handler</a>. <code>request_set</code> is checked: a module that uses it declares <code>agent.access</code> in its manifest. <code>has</code> and <code>request</code> aren't checked yet: they allow, and log a warning the first time each module uses each name ("not checked yet: allowing voice_in microphone (You clicked the mic)"), then debug lines. Required permissions aren't checked at start yet.</p>
+<p>The caller's id is filled in by the core; a module never passes it (<code>confirm</code>'s <code>caller</code> names the agent asking, within this module). Every module's <code>ctx.permissions</code> is a <a href="core.html#permissionsport"><code>PermissionsPort</code></a> forwarding to the core's <a href="../architecture/permissions.html">permissions handler</a>. <code>has</code> and <code>request</code> aren't checked yet: they allow, and log a warning the first time each module uses each name ("not checked yet: allowing voice_in microphone (You clicked the mic)"), then debug lines. Required permissions aren't checked at start yet.</p>
 <pre><code>if not await ctx.permissions.request("microphone", reason="You clicked the mic"):
     return Result.failed("microphone not allowed")
 granted = await ctx.permissions.request_set(access_items(config), "its folders", subject="job_search_agent")
@@ -374,7 +411,7 @@ await ctx.permissions.confirm("restart the app", restart_step, caller=self.id)  
 <h3 id="modulecontextpublish"><code>ModuleContext.publish</code></h3>
 <p><code>publish(event: Event) -&gt; None</code></p>
 <p>Publish an event. Returns immediately and never waits on subscribers. Events are dropped for a subscriber whose queue is full.</p>
-<p><strong>Strict</strong> (<a href="../architecture/decisions.html">decision D3</a>): an event type the manifest's <code>publishes</code> doesn't list is dropped and logged as an error, not raised. <strong>Raises:</strong> <code>ValueError</code> for a <a href="messaging.html#moduleevent"><code>ModuleEvent</code></a>: a named event goes only through <code>publish_named</code>, which stamps its source (G15).</p>
+<p><strong>Strict:</strong> an event type the manifest's <code>publishes</code> doesn't list is dropped and logged as an error, not raised (a module publishes only what its manifest lists, decision D3 in <a href="../architecture/decisions.html">decisions</a>). <strong>Raises:</strong> <code>ValueError</code> for a <a href="messaging.html#moduleevent"><code>ModuleEvent</code></a>: a named event goes only through <code>publish_named</code>, which stamps its source.</p>
 <h3 id="modulecontextpublish_named"><code>ModuleContext.publish_named</code></h3>
 <p><strong>Reusable</strong> · Used by: <code>cv</code> (<code>cv.job_finished</code>, <code>cv.job_submitted</code>), <code>html_viewer</code> (<code>html_viewer.tabs_changed</code>, <code>html_viewer.clip</code>), <code>temp_ui</code> (<code>temp_ui.clip</code>, <code>temp_ui.clip_dropped</code>)</p>
 <p><code>publish_named(name: str, data: Mapping[str, Any] | None = None) -&gt; None</code></p>
@@ -385,7 +422,7 @@ await ctx.permissions.confirm("restart the app", restart_step, caller=self.id)  
 <h3 id="modulecontextsubscribe_named"><code>ModuleContext.subscribe_named</code></h3>
 <p><strong>Reusable</strong> · Used by: <code>job_search</code> (<code>cv.job_finished</code>, <code>cv.job_submitted</code>), <code>talker</code> and <code>temp_ui</code> (the viewer's and temp_ui's snips)</p>
 <p><code>subscribe_named(name: str, handler: Callable[[ModuleEvent], Awaitable[None]]) -&gt; SubscriptionHandle</code></p>
-<p>Receive every <code>ModuleEvent</code> named <code>name</code>, or every one of a module with a trailing <code>.*</code> (<code>cv.*</code>). A filter over one bus subscription to <code>ModuleEvent</code>, so delivery works as for <code>subscribe</code>. Matched by name, not class, so publisher and listener each reload on their own; an event published while this module is off or reloading is missed (the bus keeps nothing). A name not in <code>listens_named</code> still works and is logged once.</p>
+<p>Receive every <code>ModuleEvent</code> named <code>name</code>, or every one of a module with a trailing <code>.*</code> (<code>cv.*</code>). A filter over one bus subscription to <code>ModuleEvent</code>, so delivery works as for <code>subscribe</code>. Matched by name, not class, so publisher and listener each reload on their own; an event published while this module is off or reloading is missed (the bus keeps nothing). A name not in <code>listens_named</code> (and not covered by a declared <code>&lt;module&gt;.*</code>) still works and is logged once.</p>
 <p><strong>Raises:</strong> <code>ValueError</code> if <code>name</code> isn't <code>&lt;module&gt;.&lt;what&gt;</code> or <code>&lt;module&gt;.*</code>.</p>
 <h3 id="modulecontextunsubscribe"><code>ModuleContext.unsubscribe</code></h3>
 <p><strong>Reusable</strong></p>
@@ -397,12 +434,12 @@ await ctx.permissions.confirm("restart the app", restart_step, caller=self.id)  
 <p><strong>Raises:</strong> <code>ValueError</code> if the command type already has a handler.</p>
 <h3 id="modulecontextsend"><code>ModuleContext.send</code></h3>
 <p><code>async send(command: Command, timeout: float | None = None) -&gt; Result</code></p>
-<p>Send a command to its handler and wait for the result. Never raises for handler problems; see <a href="messaging.html#result"><code>Result</code></a> for the outcomes.</p>
-<p><strong>Strict, and stamped</strong> (<a href="../architecture/decisions.html">decision D3</a>):</p>
+<p>Send a command to its handler and wait for the result. Never raises for handler problems; see <a href="messaging.html#result"><code>Result</code></a> for the outcomes. After the module stopped, <code>not_available</code> ("<id> is not active").</p>
+<p><strong>Strict, and stamped</strong> (a module sends only what its manifest lists, and every command carries its sender: decision D3 in <a href="../architecture/decisions.html">decisions</a>):</p>
 <ul>
 <li>The command's type must be in the manifest's <code>sends</code>; otherwise <code>invalid_arguments</code> ("<id> must list X in manifest.sends") and an error log.</li>
 <li>The sender is stamped: <a href="messaging.html#command"><code>Command.sent_by</code></a> is set to this module's id, and an <a href="tools.html#invoketool"><code>InvokeTool</code></a>'s <code>caller</code> is too (no exception).</li>
-<li><strong>Control commands</strong> (<code>CONTROL</code> in <code>core/context.py</code>) come only from a caller that is you (<code>[core.permissions] you</code>, today <code>temp_ui</code>), plus the others each one names; anyone else gets <code>failed</code> ("X is a control command: only you … may send it"):</li>
+<li><strong>Control commands</strong> (<code>CONTROL</code> in <code>core/context.py</code>) come only from a caller that is you (<code>[core.permissions] you</code>, <code>temp_ui</code> in the default config), plus the others each one names; anyone else gets <code>failed</code> ("X is a control command: only you (a UI of yours) may send it"):</li>
 </ul>
 <table>
 <thead>
@@ -413,20 +450,16 @@ await ctx.permissions.confirm("restart the app", restart_step, caller=self.id)  
 </thead>
 <tbody>
 <tr>
-<td><code>DeactivateModule</code>, <code>RemoveModule</code></td>
+<td><code>DeactivateModule</code>, <code>RemoveModule</code>, <code>ReloadModule</code>, <code>AddModule</code></td>
 <td>nobody else</td>
 </tr>
 <tr>
 <td><code>AnswerPermission</code>, <code>AnswerPermissionRequest</code></td>
-<td>a relay of your answer (<code>[core.permissions] relays</code>, today the Talker)</td>
-</tr>
-<tr>
-<td><code>ReloadModule</code>, <code>AddModule</code></td>
-<td>a module that provides <code>ITaskAgent</code> (its agent's <code>RELOAD:</code> / <code>ADD_MODULE:</code> line, after your Allow on its card)</td>
+<td>a relay of your answer (<code>[core.permissions] relays</code>, the Talker in the default config)</td>
 </tr>
 </tbody>
 </table>
-<p>Not control commands: <code>ActivateModule</code> (a module's own access card guards its start; job_search turns cv on), <code>CancelTask</code> (it goes through the Hub's menu, which checks the caller), <code>SetPermissionMode</code> (the core's handler lets Auto in only from you, Manual from anyone), <code>ShutdownRequested</code> (the <code>sends</code> check alone). The Talker relays card answers only, never Auto (G17). The core's own menu sends as <code>core</code>, so <code>modules.off</code> and <code>modules.remove</code> from an agent pass this check; the gate's card guards them instead (<a href="../architecture/modules.html#the-cores-menu">the core's menu</a>).</p>
+<p>Not control commands: <code>ActivateModule</code> (a module's own access card guards its start; job_search turns cv on), <code>CancelTask</code> (it goes through the Hub's menu, which checks the caller), <code>SetPermissionMode</code> (the core's handler lets Auto in only from you, Manual from anyone), <code>ShutdownRequested</code> (the <code>sends</code> check alone). The Talker relays card answers only, never Auto, and its answer counts only on your turn: in a turn your message started, for a card that was already open when the message arrived (<a href="../architecture/permissions.html">permissions</a>). An agent reloads or adds a module through the core's menu (<code>modules.reload</code>, <code>modules.add</code>): you answer the confirm card and the core sends the command. The core's own menu sends as <code>core</code>, so <code>modules.off</code>, <code>modules.remove</code>, <code>modules.reload</code> and <code>modules.add</code> from an agent pass this check; the gate's card guards them instead (<a href="../architecture/modules.html#the-cores-menu">the core's menu</a>).</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>
@@ -470,10 +503,10 @@ if result.is_ok:
 <p>Stop offering one <code>impl</code> this module provided, without stopping the module (one helper of several). Does nothing if it isn't offered, or after the context is closed. Not abstract: the base raises <code>NotImplementedError</code>; the core's <a href="core.html#scopedcontext"><code>ScopedContext</code></a> implements it.</p>
 <h3 id="modulecontextget_all"><code>ModuleContext.get_all</code></h3>
 <p><code>get_all(contract: type[C]) -&gt; list[C]</code></p>
-<p>All current providers of <code>contract</code>, possibly empty. Call it when needed rather than caching, since providers can change.</p>
+<p>All current providers of <code>contract</code>, possibly empty. Call it when needed rather than caching, since providers can change. A contract the manifest doesn't declare (<code>provides</code>, <code>requires</code>, <code>optional</code>, <code>uses</code>) still works and is logged once.</p>
 <h3 id="modulecontextget_one"><code>ModuleContext.get_one</code></h3>
 <p><code>get_one(contract: type[C]) -&gt; C | None</code></p>
-<p>The provider of a single-provider contract, or <code>None</code>. For <a href="tools.html#imoduledoor"><code>IModuleDoor</code></a> (from <code>get_one</code> or <code>get_all</code>) a module gets a <a href="core.html#coredoor-moduledoor"><code>ModuleDoor</code></a> bound to its id, never the core's own door (D1).</p>
+<p>The provider of a single-provider contract, or <code>None</code>. For <a href="tools.html#imoduledoor"><code>IModuleDoor</code></a> (from <code>get_one</code> or <code>get_all</code>) a module gets a <a href="core.html#coredoor-moduledoor"><code>ModuleDoor</code></a> bound to its id, never the core's own door (the door is the core's: decision D1 in <a href="../architecture/decisions.html">decisions</a>).</p>
 <p><strong>Defined in:</strong> <code>src/assistant/contracts/module.py</code> (interface), <code>src/assistant/core/context.py</code> (implementation) · <strong>Tests:</strong> <code>tests/test_sender_checks.py</code>, <code>tests/test_events_never_control.py</code></p>
 <h2 id="contract"><code>Contract</code></h2>
 <p><code>class Contract(ABC)</code></p>
@@ -497,6 +530,64 @@ if result.is_ok:
 </table>
 <p><strong>Defined in:</strong> <code>src/assistant/contracts/module.py</code>
 <strong>See also:</strong> <a href="tools.html#itoolprovider"><code>IToolProvider</code></a>, <a href="#ipageopener"><code>IPageOpener</code></a></p>
+<h2 id="contract-versions">Contract versions</h2>
+<p><code>VERSION = 1</code> · <code>from assistant.contracts import VERSION</code></p>
+<p>One version number for the whole contracts package, raised by one whenever the contracts change in any way. Contract changes are additive (<code>tests/test_contract_surface.py</code> holds the rule), so a module written for a lower number still runs. A module written for a higher number than the app has is refused, alone.</p>
+<p>A module's <code>module.toml</code> may say which version it was written for:</p>
+<pre><code>contracts = 1
+</code></pre>
+<p>Missing means 1. The repo's own modules leave the line out; <code>scripts/move_add_on.py</code> writes it (<code>stamp_contracts</code>) when it moves an add-on out of the repo. The value must be a whole number from 1.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CONTRACTS_KEY</code></td>
+<td><code>"contracts"</code>: the <code>module.toml</code> key</td>
+</tr>
+<tr>
+<td><code>check_contracts(cls) -&gt; None</code></td>
+<td>Raises <code>NeedsNewerContracts</code> when the module asks for a higher version than the app has: "<id> needs contracts N, this app has M: update the app". A lower or equal one passes</td>
+</tr>
+<tr>
+<td><code>NeedsNewerContracts</code></td>
+<td>A <code>LoadError</code>: the module was written for newer contracts than this app has</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>When</th>
+<th>What happens to a module asking for newer contracts</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>At startup (<a href="core.html#resolve_modules"><code>resolve_modules</code></a>)</td>
+<td>Logged as an error and left off (listed as inactive); everything else starts. A module that only <code>needs</code> it starts without it</td>
+</tr>
+<tr>
+<td><a href="control.html#activatemodule"><code>ActivateModule</code></a> (<code>modules.on</code>)</td>
+<td><code>failed</code>, with the message above</td>
+</tr>
+<tr>
+<td><a href="control.html#addmodule"><code>AddModule</code></a></td>
+<td><code>failed</code> ("Couldn't load ...", with the message above); the module isn't added</td>
+</tr>
+<tr>
+<td><a href="control.html#reloadmodule"><code>ReloadModule</code></a> to code that asks for more</td>
+<td>The new code's activation fails, so the old code is put back</td>
+</tr>
+</tbody>
+</table>
+<p>A <code>contracts</code> value that isn't a whole number from 1 is a <code>StartupError</code> at startup, and <code>failed</code> on an activation, a reload or an add.</p>
+<p><strong>Changing the contracts:</strong> change them, raise <code>VERSION</code> by one, then run <code>.\.venv\Scripts\python scripts\record_contracts.py</code>, which records the contracts' public surface in <code>tests/contract_surface.json</code>. It refuses an addition without the higher <code>VERSION</code>, and a removal, a rename or a changed type without <code>--breaking</code>.</p>
+<p><strong>Defined in:</strong> <code>src/assistant/contracts/__init__.py</code> (<code>VERSION</code>), <code>src/assistant/core/loader.py</code> (the key and the check: core-internal, also listed under <a href="core.html#loader"><code>loader</code></a>), <code>scripts/record_contracts.py</code> · <strong>Tests:</strong> <code>tests/test_contract_versions.py</code>, <code>tests/test_contract_surface.py</code></p>
 <h2 id="ipageopener"><code>IPageOpener</code></h2>
 <p><strong>♻ Reusable · Used by:</strong> <code>talker</code> (its SHOW tags), <code>temp_ui</code> (the Open in viewer button), <code>SessionTaskAgent</code> (every worker's SHOW tags), all through <a href="infra.html#show_page"><code>open_page</code> / <code>show_page</code></a> · provided by <code>html_viewer</code></p>
 <p><code>class IPageOpener(Contract)</code> · <code>from assistant.contracts import IPageOpener</code></p>

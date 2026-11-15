@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Measuring the agents</title>
+<!-- Generated from docs/agents/measuring.md by scripts/build_docs.py. Edit the Markdown, not this file. -->
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="layout">
+<nav data-root="../" data-page="agents/measuring.html"></nav>
+<main>
+<h1 id="measuring-the-agents">Measuring the agents</h1>
+<p>How to tell whether a change to a prompt made the agents better or worse, with numbers. Three sources: a line per finished task, a set of cases to replay, and the core's counters and trace for what happens between modules. Back to <a href="index.html">Agents</a>.</p>
+<h2 id="a-line-per-task">A line per task</h2>
+<p>The <a href="../modules/task_records/index.html"><code>task_records</code></a> module (on at launch) appends one JSON line to <code>tasks.jsonl</code> in the launch's log folder when a task ends: <code>task_id</code>, <code>agent_id</code>, <code>parent_task_id</code>, <code>ended</code> (done, failed or cancelled), <code>started</code>, <code>finished</code>, <code>seconds</code>, <code>tokens</code>, <code>questions</code>, <code>cards</code>, <code>milestones</code>, and <code>handoffs</code> (null for now). <code>tokens</code> is what the agent used while it held the task, its sub-agents included; <a href="../modules/task_records/architecture.html">its architecture page</a> says what is left out. An agent can ask how the last tasks went with <code>task_records.recent</code>.</p>
+<p>For a table over one launch or all of them:</p>
+<pre><code>.\.venv\Scripts\python scripts\task_report.py            # every launch under logs/
+.\.venv\Scripts\python scripts\task_report.py logs\&lt;launch&gt;
+</code></pre>
+<p>It prints, for all tasks and per agent: tasks, the share that ended done, median seconds, median tokens, and questions per task. A path to one <code>tasks.jsonl</code> file works too.</p>
+<h2 id="replaying-a-set-of-cases">Replaying a set of cases</h2>
+<p><code>evals/</code> holds cases. Each is a folder with <code>task.md</code> (the task's text), an optional <code>workspace/</code> (its starting files) and <code>check.toml</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>files</code></td>
+<td>Files that must exist afterwards</td>
+</tr>
+<tr>
+<td><code>result_contains</code></td>
+<td>Text the agent's final reply must contain</td>
+</tr>
+<tr>
+<td><code>[[file_contains]]</code> with <code>file</code>, <code>text</code></td>
+<td>Text a file must contain</td>
+</tr>
+<tr>
+<td><code>run</code></td>
+<td>A command that must exit 0 in the working folder (<code>python</code> means the app's Python)</td>
+</tr>
+<tr>
+<td><code>max_questions</code></td>
+<td>A ceiling on questions asked (default 0)</td>
+</tr>
+<tr>
+<td><code>max_tokens</code></td>
+<td>A ceiling on tokens</td>
+</tr>
+</tbody>
+</table>
+<p><code>scripts/replay_tasks.py</code> copies each case's workspace to a temp folder and starts a fresh helper session there, built from the app's own parts with the helper kind's shipped config and today's prompt, plus a shell that may run the app's Python. It waits for the end, applies the checks, and prints pass or fail with seconds, tokens and questions. It exits non-zero if a case fails.</p>
+<pre><code>.\.venv\Scripts\python scripts\replay_tasks.py                  # every case
+.\.venv\Scripts\python scripts\replay_tasks.py --case fix-bug --keep
+</code></pre>
+<p>There is no app around the session: no Hub, no module door, nobody to answer. A question ends the case, and a tool outside its rules is denied and counted. It runs the real <code>claude</code> and spends tokens, so it is run by hand, before and after a prompt change, and never in the test suite (the tests point <code>--program</code> at the fake). <code>--keep</code> keeps each run's folder, with its files and transcript. <code>--timeout</code> sets the seconds one case may take (900 by default).</p>
+<p>The three starter cases need no network: write a function with its test (<code>slugify</code>), fix a planted bug a failing test shows (<code>fix-bug</code>), and summarise a short text under required headings (<code>summarise</code>). Add real tasks of your own as cases, picked from <code>tasks.jsonl</code>.</p>
+<h2 id="between-modules-counters-and-the-trace">Between modules: counters and the trace</h2>
+<p>The core counts, always: commands by result status, events published and dropped (a subscriber's queue was full), event handler timeouts and errors, and permission cards shown, allowed, denied and timed out. <code>modules.stats</code> on the core's menu returns them, and <code>generated/stats.json</code> holds them (written when a module's state changes and at shutdown).</p>
+<p>To follow one call, set <code>[core] trace = true</code> and restart: the core then writes one line per command delivered and event published to <code>trace.jsonl</code> in the launch's log folder, with types, senders and ids only, never arguments or texts. Filter by <code>correlation_id</code> (<a href="../architecture/communication.html">communication</a>).</p>
+<footer>Generated from <code>docs/agents/measuring.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
+</main>
+</div>
+<script src="../nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script src="../site.js"></script>
+</body>
+</html>

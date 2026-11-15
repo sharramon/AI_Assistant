@@ -12,37 +12,52 @@
 <nav data-root="../" data-page="agents/runtime.html"></nav>
 <main>
 <h1 id="agent-runtime">Agent runtime</h1>
-<p>How the two agents are spawned, how each behaves on its own, and how they talk to each other, down to the classes. Back to <a href="index.html">Agents</a>. The contracts are on the <a href="../architecture/agents.html#task-agents">architecture page</a> and the <a href="../api/agents.html">Agents API page</a>.</p>
+<p>How the agents are spawned, how each behaves on its own, and how they talk to each other, down to the classes. Back to <a href="index.html">Agents</a>. The contracts are on the <a href="../architecture/agents.html#task-agents">architecture page</a> and the <a href="../api/agents.html">Agents API page</a>; which method calls which is on <a href="../architecture/agents-code.html">Agents: code layout</a>.</p>
 <blockquote>
-<p><strong>Status: built (2026-10-25).</strong> Run it with <code>.\.venv\Scripts\python -m assistant</code>. Code: <code>src/assistant/modules/{talker,main_assistant,agent_hub,assistant_view}/</code> and <code>src/assistant/infra/{claude_session,session_agent}.py</code>. The <a href="../modules/html_viewer/viewer-app.html">HTML viewer</a> (built 2026-10-27) is its own app (<code>src/assistant/modules/html_viewer/app/html_viewer</code>) that the app starts through the thin <code>html_viewer</code> module; see <a href="#html-viewer">HTML viewer</a> below. The Main Assistant's <a href="#permission-mode">permission mode</a> (Manual or Auto, built 2026-11-02) is switched from the temp UI.</p>
-<p><strong>Agent talkers (built 2026-11-05):</strong> every agent tab has its own Talker session beside its worker, with its own chat, transcript and usage row. Where the text below says "the Talker", it is the main tab's; a helper tab's works the same way for its own agent.</p>
+<p><strong>Status: built.</strong> Run it with <code>.\.venv\Scripts\python -m assistant</code>. Code: <code>src/assistant/modules/{talker,main_assistant,agent_hub,task_agents,temp_ui}/</code> and <code>src/assistant/infra/</code> (<code>claude_session.py</code>, <code>session_agent.py</code>, <code>profile_agent.py</code>, <code>agent_profile.py</code>, <code>agent_kit.py</code>, <code>permission_gate.py</code>). The <a href="../modules/html_viewer/viewer-app.html">HTML viewer</a> is its own app (<code>src/assistant/modules/html_viewer/app/html_viewer</code>) that the app starts through the thin <code>html_viewer</code> module; see <a href="#html-viewer">HTML viewer</a> below. Each agent's <a href="#permission-mode">permission mode</a> (Manual or Auto) is switched from the temp UI.</p>
+<p><strong>Agent talkers:</strong> every agent tab has its own Talker session beside its worker, with its own chat, transcript and usage row. Where the text below says "the Talker", it is the main tab's; a helper tab's works the same way for its own agent.</p>
 </blockquote>
 <h2 id="what-runs">What runs</h2>
-<p>Four OS processes. The app is the only one that knows about the others; the two <code>claude</code> processes never talk to each other directly.</p>
+<p>At launch: the launcher, the app, two <code>claude</code> sessions (the main tab's Talker and the Main Assistant), each with its own door relay, and the temp UI's window. More start on use: a Talker session per helper tab, a <code>claude</code> session per helper or module agent, and the companion apps. The app is the only one that knows about the others; the <code>claude</code> processes never talk to each other directly.</p>
 <pre><code class="language-mermaid">flowchart LR
     You([&quot;&lt;b&gt;You&lt;/b&gt;&quot;])
-    subgraph App[&quot;python -m assistant (terminal 1)&quot;]
+    L[&quot;&lt;b&gt;python -m assistant&lt;/b&gt;&lt;br/&gt;the launcher&quot;]
+    subgraph App[&quot;the app (a child process, terminal 1)&quot;]
         direction TB
         Console[&quot;console_io&quot;]
+        UI[&quot;temp_ui&quot;]
         Talker[&quot;talker&quot;]
         Hub[&quot;agent_hub&quot;]
         Main[&quot;main_assistant&quot;]
-        View[&quot;assistant_view&quot;]
+        Voice[&quot;voice_in&quot;]
+        Door[&quot;the core's door&lt;br/&gt;(DoorServer, local HTTP)&quot;]
     end
-    TC[&quot;&lt;b&gt;claude -p&lt;/b&gt;&lt;br/&gt;Talker session&lt;br/&gt;sonnet, no tools&quot;]
+    TC[&quot;&lt;b&gt;claude -p&lt;/b&gt;&lt;br/&gt;the main tab's Talker session&lt;br/&gt;sonnet, no built-in tools&quot;]
     MC[&quot;&lt;b&gt;claude -p&lt;/b&gt;&lt;br/&gt;Main Assistant session&lt;br/&gt;all tools, the repo&quot;]
-    VW[&quot;&lt;b&gt;Terminal 2&lt;/b&gt;&lt;br/&gt;viewer script&lt;br/&gt;(new console window)&quot;]
-    HTC[&quot;&lt;b&gt;claude -p&lt;/b&gt;&lt;br/&gt;a helper tab's Talker session&lt;br/&gt;one per tab, on first use&quot;]
+    R1[&quot;door relay&lt;br/&gt;python -m assistant.infra.mcp_door&quot;]
+    R2[&quot;door relay&quot;]
+    W[&quot;&lt;b&gt;Edge app window&lt;/b&gt;&lt;br/&gt;the temp UI page&quot;]
+    HTC[&quot;&lt;b&gt;claude -p&lt;/b&gt;, on use&lt;br/&gt;a helper tab's Talker · a helper's&lt;br/&gt;or a module agent's session&quot;]
+    CA[&quot;&lt;b&gt;Companion apps&lt;/b&gt;, on use&lt;br/&gt;voice service · HTML viewer ·&lt;br/&gt;job UI · CV Tool&quot;]
 
+    L -- &quot;runs, restarts on exit code 75&quot; --&gt; App
     You -- types --&gt; Console
-    Console -- prints --&gt; You
+    You -- &quot;clicks, types, speaks&quot; --&gt; W
+    W &lt;-- &quot;HTTP + Server-Sent Events&quot; --&gt; UI
     Talker &lt;-- &quot;stdin / stdout&lt;br/&gt;JSON lines&quot; --&gt; TC
-    Talker &lt;-- &quot;stdin / stdout&lt;br/&gt;JSON lines&quot; --&gt; HTC
     Main &lt;-- &quot;stdin / stdout&lt;br/&gt;JSON lines&quot; --&gt; MC
-    View -- &quot;stdin pipe&lt;br/&gt;text lines&quot; --&gt; VW
-    VW -- shows --&gt; You
+    TC -- stdio --&gt; R1
+    MC -- stdio --&gt; R2
+    R1 -- &quot;HTTP POST /tool&quot; --&gt; Door
+    R2 -- &quot;HTTP POST /tool&quot; --&gt; Door
+    App -. &quot;stdin / stdout&quot; .-&gt; HTC
+    App -. &quot;launches, HTTP&quot; .-&gt; CA
 </code></pre>
-<p>Besides these, one more <code>claude -p</code> Talker session per helper tab you use (the same command and model), started on its first turn and closed only when its tab is closed (no idle timeout); its transcript is <code>talker-&lt;agent&gt;.jsonl</code>.</p>
+<ul>
+<li><strong>A Talker session per helper tab:</strong> the same command and model, started on its first turn and closed when its agent is gone (its tab closed, its module off); no idle timeout. Its transcript is <code>talker-&lt;agent&gt;.jsonl</code>.</li>
+<li><strong>A session per helper or module agent:</strong> started on the agent's first task (<code>SessionTaskAgent.assign</code>), a fresh one per task, closed with its module.</li>
+<li><strong>A door relay per session:</strong> <code>claude</code> starts it itself from its <code>--mcp-config</code>; it passes the three door tools to the app over local HTTP.</li>
+</ul>
 <table>
 <thead>
 <tr>
@@ -64,146 +79,118 @@
 </tr>
 <tr>
 <td>Talker session</td>
-<td><code>talker</code> module, in <code>start</code></td>
-<td><code>claude -p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --model sonnet --tools "" --append-system-prompt &lt;talker prompt&gt;</code></td>
+<td><code>talker</code> module: the main tab's in <code>start</code> (<code>TalkerSession.warm</code>), a helper tab's on its first turn</td>
+<td><code>claude -p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --tools "" --mcp-config &lt;the door&gt; --model sonnet --allowedTools &lt;the door's three tools&gt; --append-system-prompt &lt;talker prompt&gt;</code>, built by <code>TalkerSession.command</code> at each session start</td>
 </tr>
 <tr>
 <td>Main Assistant session</td>
 <td><code>main_assistant</code> module, in <code>start</code>; a fresh one for each task and each handoff (<a href="#fresh-sessions-and-handoffs">below</a>)</td>
-<td><strong>Manual</strong> (the default): <code>claude -p … --strict-mcp-config --tools default --permission-mode acceptEdits --allowedTools &lt;read/write rules, allowed commands&gt; --permission-prompt-tool stdio --append-system-prompt &lt;worker prompt + its access&gt;</code>, working directory the repo. Allowed: every file in the repo (<a href="index.html#permissions">permissions</a>) and the <code>allowed_commands</code> (the tests, <code>ruff</code>, the docs build), as <code>PowerShell(&lt;command&gt;)</code> and <code>PowerShell(&lt;command&gt; *)</code> rules; any other shell command is asked of you. <strong>Auto:</strong> the same, but <code>--permission-mode bypassPermissions</code>, plus <code>--disallowedTools "PowerShell(git push)" "PowerShell(git push *)" "Bash(git push)" "Bash(git push *)"</code> (separate arguments), and the risky-step rule in the prompt (<a href="#permission-mode">Permission mode</a>). The command is built by <code>build_command(config, workspace, mode)</code> and read again at every session start. Its <code>debugger</code> subagent (<code>.claude/agents/debugger.md</code>, sonnet) runs inside this process under the same rules: its permission requests reach you the same way</td>
+<td><strong>Manual</strong> (the default): <code>claude -p … --strict-mcp-config --tools default --mcp-config &lt;the door&gt; --permission-mode acceptEdits --allowedTools &lt;read/write rules, allowed commands, the door's two read-only tools&gt; --permission-prompt-tool stdio --append-system-prompt &lt;worker prompt + the shared block + its access&gt;</code>, working directory the repo. <strong>Auto:</strong> the same, but <code>--permission-mode bypassPermissions</code>, plus <code>--disallowedTools "PowerShell(git push)" "PowerShell(git push *)" "Bash(git push)" "Bash(git push *)"</code> (separate arguments), <code>--settings</code> with the PreToolUse hook that refuses a push anywhere in a command (<code>scripts/hooks/block_git_push.py</code>), and the risky-step rule in the prompt (<a href="#permission-mode">Permission mode</a>). Built by <code>AgentProfile.command(prompt, mode, door, snips)</code> and read again at every session start</td>
 </tr>
 <tr>
-<td>HTML viewer (not drawn above)</td>
-<td><code>html_viewer</code> module, on the first file shown, not in <code>start</code>. One you started yourself is used and left running</td>
-<td><code>python -m html_viewer --port 8766 --window app --profile &lt;its Edge profile&gt; --generated docs/html …</code>: the standalone viewer app, an HTTP server plus its own Edge app window (with a DevTools port on 127.0.0.1, for snip). Stopped (<code>POST /api/quit</code>, then killed) when the app stops</td>
+<td>A helper's or a module agent's session</td>
+<td>Its module's <code>ProfileAgent</code>, on the agent's first task</td>
+<td>The same builder, from its own config and granted access; <code>--chrome</code> for an agent with Chrome; <code>--settings {"claudeMdExcludes": […]}</code> for a module's own agent</td>
 </tr>
 <tr>
-<td>Voice service (not drawn above)</td>
+<td>Door relay</td>
+<td>Each <code>claude</code>, from its <code>--mcp-config</code></td>
+<td><code>python -m assistant.infra.mcp_door</code>, with the door's URL, the caller's name and its token in its environment</td>
+</tr>
+<tr>
+<td>Temp UI window</td>
+<td><code>temp_ui</code> module, in <code>start</code></td>
+<td>Edge in app mode on its own profile (<a href="#temp-ui">Temp UI</a>)</td>
+</tr>
+<tr>
+<td>HTML viewer</td>
+<td><code>html_viewer</code> module (off at launch, turned on at the first page), on the first file shown. One you started yourself is used and left running</td>
+<td><code>python -m html_viewer --host 127.0.0.1 --port 8766 --window app --profile &lt;its Edge profile&gt; …</code>: the standalone viewer app, an HTTP server plus its own Edge app window (with a DevTools port on 127.0.0.1, for snip). Stopped (<code>POST /api/quit</code>, then killed) when the module stops, if it launched it</td>
+</tr>
+<tr>
+<td>Voice service</td>
 <td><code>voice_in</code> module, on the first <code>StartListening</code>, not in <code>start</code>, through <code>CompanionApp</code>. One you started yourself is used (after a quick <code>/health</code> check) and left running</td>
 <td><code>python -m voice_service --host 127.0.0.1 --port 8767 [--config &lt;file&gt;]</code>, with no console: the mic and the speech engine, an HTTP and WebSocket server (<a href="../modules/voice_in/voice-service.html#the-voice_in-module">Voice</a>). Stopped (<code>POST /quit</code>, wait 5 s, then killed) when the module stops, only if it launched it</td>
 </tr>
 <tr>
-<td>Terminal 2 (off by default; the <a href="#temp-ui">temp UI</a> replaces it)</td>
+<td>Terminal 2 (the <code>assistant_view</code> module, off by default; the <a href="#temp-ui">temp UI</a> replaces it)</td>
 <td><code>assistant_view</code> module, in <code>start</code></td>
-<td><code>python -m assistant.modules.assistant_view.viewer</code> in a new console window, its stdin a pipe from the app. It writes to its own window (<code>CONOUT$</code>), because its inherited stdout is terminal 1. Windows only for now</td>
+<td><code>python -m assistant.modules.assistant_view.viewer</code> in a new console window, its stdin a pipe from the app. Windows only</td>
 </tr>
 </tbody>
 </table>
-<p>Each command line is built by <a href="../api/infra.html#claude_command"><code>claude_command</code></a>; the model, tools, permission mode, and workspace come from the Talker's and the Main Assistant's config: the defaults in each module's <code>module.toml</code> (<code>modules/talker/</code>, <code>modules/main_assistant/</code>), with your <code>config/talker.toml</code> and <code>config/main_assistant.toml</code> (and <code>[modules.talker]</code>, <code>[modules.main_assistant]</code> in <code>config/local.toml</code>, last) merged over them. Each session also writes a <strong>transcript</strong> of every line in and out: <code>talker.jsonl</code> and <code>main_assistant.jsonl</code> in the launch's log folder, <code>logs/&lt;start time&gt;_&lt;theme&gt;/</code>, next to <code>assistant.log</code> (<a href="../architecture/core.html#logging">Logging</a>). The Talker supplies the theme from your first question (<code>&lt;&lt;THEME: ...&gt;&gt;</code> in its first reply, published as <code>SessionTheme</code>).</p>
-<h2 id="temp-ui">Temp UI</h2>
-<blockquote>
-<p><strong>Temporary.</strong> A throwaway stand-in until a real <strong>UI handler</strong> and its UI configurations are designed, in a conversation of their own (an <a href="../architecture/decisions.html#open-decisions">open decision</a>). Kept small so it's easy to throw away; don't build on it.</p>
-</blockquote>
-<p>The <code>temp_ui</code> module serves a local web page at <code>http://127.0.0.1:8765/</code>: the <strong>Main Assistant's</strong> activity on the left (its text, tool calls, task updates, and an idle / working badge: working while the agent is active, idle otherwise, also when it has asked you something), the <strong>Talker</strong> conversation on the right (with an input box). Terminal 1 still works alongside it; type <code>exit</code> there to quit.</p>
-<p>It opens in its own window using Edge's app mode (<code>msedge --app=URL</code>: no tabs or address bar). Set <code>[modules.temp_ui] window</code> to <code>"browser"</code> for a normal tab, or <code>"none"</code> to open nothing. Without Edge it falls back to a tab. Closing the window doesn't stop the app. The window runs on its own Edge profile (<code>window_profile</code>, default <code>%LOCALAPPDATA%\AI_Assistant\temp_ui_window</code>), so it's separate from your normal Edge and the app can close it.</p>
-<pre><code class="language-mermaid">flowchart LR
-    Browser[&quot;&lt;b&gt;Page in its own window&lt;/b&gt;&lt;br/&gt;Main Assistant | Talker&quot;]
-    UI[&quot;&lt;b&gt;temp_ui&lt;/b&gt; module&lt;br/&gt;stdlib HTTP server&quot;]
-    Bus[&quot;&lt;b&gt;EventBus&lt;/b&gt;&quot;]
-
-    Browser -- &quot;POST /say · POST /mic&quot; --&gt; UI
-    UI -- &quot;publish InputReceived ·&lt;br/&gt;send StartListening / StopListening&quot; --&gt; Bus
-    Bus -- &quot;InputReceived, ResponseReady,&lt;br/&gt;TaskUpdated, AgentActivity,&lt;br/&gt;AgentStateChanged, PermissionModeChanged,&lt;br/&gt;VoiceState, VoiceTranscript&quot; --&gt; UI
-    UI -- &quot;GET /events (Server-Sent Events)&quot; --&gt; Browser
-</code></pre>
 <ul>
-<li>It's an ordinary module: it publishes <code>InputReceived</code>, sends <code>AnswerPermission</code> and <code>SetPermissionMode</code>, and listens to events, so nothing else knows it exists.</li>
-<li><strong>Permission requests</strong> show in the Talker pane, in line with the conversation, as a card with <strong>Allow</strong> / <strong>Deny</strong> (<code>POST /permission</code>). A card for one agent messaging another has <strong>Allow once</strong> / <strong>Always allow</strong> / <strong>Deny</strong> (<code>POST /access-answer</code> with <code>remember</code>). Answering the Talker in words instead settles the card too. The Main Assistant pane only logs the request and its answer, with no buttons.</li>
-<li><strong>Permission mode toggle (a stand-in):</strong> <code>&lt;agent&gt;: Manual | Auto</code> in the Talker pane's header sets what the agent of the tab you're in may do (<code>POST /permission-mode {mode, agent}</code> → <code>SetPermissionMode(agent_id=that agent)</code>; the Main Assistant when no agent is given). Each tab's button shows its own agent's mode (built 2026-11-06; before, every press went to the Main Assistant). Its tooltip and code comment mark it as a stand-in until the control panel or chat window. Switching to Auto first shows a confirm dialog naming the agent: full permissions except <code>git push</code>, it pauses before risky steps on its own judgment only, and this is not a guarantee. Switching back to Manual is one click. While Auto is on, the Talker pane's header turns amber and reads "<agent>: AUTO, no permission prompts", and the worker pane shows an <code>AUTO</code> tag; a switch that waits says "(from the next task)". Each <code>PermissionModeChanged</code> is logged as a <code>note</code> line in both panes of that agent's tab. Each agent's mode is a "current state" item (<code>{"kind": "mode", "agent", "mode", "applies"}</code>), so a reconnect shows it like the usage meters.</li>
-<li><strong>Risky-step card:</strong> in Auto, a <code>need</code> whose text starts with <code>Risky:</code> (the Hub types it <code>question_kind</code> <code>risky</code>; the temp UI checks the kind) shows in the Talker pane as an amber card, "⚠ Risky step, paused: …", with <strong>Go ahead</strong> / <strong>Don't</strong>. The buttons send "Go ahead" or "Don't do it" through <code>/say</code>, the same as typing it. The worker pane logs "paused: risky step".</li>
-<li><strong>Logs</strong> button in the header opens the current session's log folder in Explorer, or <code>logs/</code> before your first message, when the folder doesn't exist yet (<code>POST /open-logs</code>; the temp UI asks <code>ctx.logs.folder()</code>).</li>
-<li><strong>Relaunch, one window:</strong> <code>/events</code> starts with a <code>hello</code> carrying the launch's id. On reconnect, the same id means a network drop (the page clears and the history replays); a new id means the app was relaunched. In app mode the new app has already closed the old window at startup (any Edge process on the window's profile), then opens a fresh one. Otherwise the old page tries <code>window.close()</code>; if the browser refuses (a normal tab), it says the session ended instead. The app also closes its window when it stops.</li>
-<li>On (re)connect the page gets the last 500 items replayed, so a refresh loses nothing recent.</li>
-<li><strong>Open in viewer:</strong> an HTML file path in a Talker message gets an <strong>Open in viewer</strong> button under it. Clicking it opens the page with <code>front: true</code> (<code>POST /open-in-viewer</code>) through the page-opener slot (<a href="../api/modules.html#ipageopener"><code>IPageOpener</code></a>, which <code>html_viewer</code> fills; it's turned on if it's off): the viewer window comes to the front, or opens again if you closed it. With no page viewer at all, the button says "No page viewer is on". A bare file name resolves against the app's folder, which is why the Talker always writes full paths.</li>
-<li><strong>Mic button</strong> (voice in): next to Send. A click sends <code>StartListening</code> (<code>POST /mic {"on": true}</code>), the next click <code>StopListening(agent_id=&lt;the tab you're in&gt;)</code>; <code>voice_in</code> handles both. The final text goes to the tab you pressed stop in, even if you switch tabs while it's being cleaned; a stop by a long silence goes to the tab in focus when the text arrives. The button shows <code>VoiceState</code>: pulsing while <em>starting</em>, red while <em>listening</em>, an amber crossed-out mic when <em>dropped</em>. A grey line above the input shows the live text (<code>VoiceTranscript</code> partials); with <a href="../modules/voice_in/voice-service.html#two-passes-live-text-cleaned-piece-by-piece">two passes</a> its first <code>settled_chars</code> (whisper's cleaned text) are in normal text and the rough rest dimmed, and after you stop the button pulses (<em>finishing</em>, clicks ignored, the ✕ still there) with "cleaning up…" after the line until the text is sent; with an engine that gives no live text (whisper) or <code>live_text = false</code>, it says "Listening… text appears when you stop" (the state's <code>detail</code>) and the text arrives on send; when the mic drops, "⦸ Mic dropped, waiting 12 s for it to come back · 8 words so far", counting down (the wait is read from the state's <code>detail</code>); on <em>failed</em>, "Mic: " and the reason, until the next click. Your spoken message appears in the chat as your own, marked "spoken". While the mic is <em>listening</em> or <em>dropped</em>, a small ✕ before it clears: <code>POST /mic {"clear": true}</code> sends <code>StopListening(discard=True)</code>, then <code>StartListening</code>, so what was heard is thrown away (nothing reaches the Talker), the grey line empties, and the mic carries on in a new session. Updates from any session but the one that last sent <em>starting</em> are ignored. With <code>voice_in</code> not running, the line says "voice input is off". When <code>voice_in</code> is off, starting, reloading or failed (from its <code>ModuleStateChanged</code>), the mic is crossed out and not clickable, with the reason as its title and in the grey line. When the voice app isn't running, it's crossed out but clickable, to try starting it again. The voice state is a current-state item, like the usage meters.</li>
-<li><strong>Snips:</strong> a snip from the HTML viewer (its named event <code>html_viewer.clip</code>) shows as a thumbnail above the input until your next message, which takes it to the Talker. Up to 3; × drops one (<code>temp_ui.clip_dropped</code>). Send works with only a snip (the text is <code>(snip)</code>), and the sent snips stay in your message's bubble. Every snip step is logged at info level. An image pasted into the chat box (Ctrl+V) becomes a snip the same way: saved as <code>snips/paste-&lt;id&gt;.png</code> in the launch's log folder, labelled <code>[Pasted] image</code> for the Talker.</li>
-<li><strong>Usage and Reset:</strong> the header shows the selected tab's worker and Talker side by side, live (<a href="../api/agents.html#sessionusage"><code>SessionUsage</code></a>): <code>Worker context 145k · Talker context 24k · Used 2.7M</code>, where Used is that pair's tokens since launch, with their sub-agents. Clicking another tab switches all three to that agent's pair. Tokens only, no money figure. Context turns amber from 100k; hovering explains context and used. Each pane's <strong>Reset</strong> button (<code>POST /reset</code>) resets that side: the worker through the <a href="../api/agents.html#resetrequested"><code>ResetRequested</code></a> command (the Hub handles it), the Talker through the Talker's own <code>talker.reset</code> item (only you may call it). The Talker starts fresh but keeps its last few exchanges; the worker resets at once when idle, or writes a handoff and carries on fresh mid-task.</li>
-<li>The window code (Edge app mode on its own profile): <a href="../api/app_kit.html#window"><code>app_kit.window</code></a>, shared with the HTML viewer. SHOW tags, the Talker's tags, and <code>NEED:</code> / <code>HANDOFF:</code> lines are read with the shared <a href="../api/infra.html#agent_tags"><code>agent_tags</code></a>. Both prompts point the agents at the <a href="../api/reusable.html">reusable parts index</a>.</li>
-<li>Code: <code>src/assistant/modules/temp_ui/</code> (<code>module.py</code>, <code>page.html</code>). Config: defaults (<code>port</code>, <code>window</code>) in its <code>module.toml</code>; <code>[modules.temp_ui]</code> in your config only overrides them.</li>
+<li><strong>Rules in the Main Assistant's command.</strong> Allowed: every file in the repo (<a href="index.html#permissions">permissions</a>) and the <code>allowed_commands</code> (the tests, <code>ruff</code>, the docs build), as <code>PowerShell(&lt;command&gt;)</code> and <code>PowerShell(&lt;command&gt; *)</code> rules; any other shell command is asked of you.</li>
+<li><strong>Its <code>debugger</code> subagent</strong> (<code>.claude/agents/debugger.md</code>, sonnet) runs inside the Main Assistant's process under the same rules: its permission requests reach you the same way.</li>
+<li><strong>Config.</strong> Each command line is built by <a href="../api/infra.html#claude_command"><code>claude_command</code></a>. The model, tools, permission mode and workspace come from each module's config: the defaults in its <code>module.toml</code>, with your <code>config/&lt;id&gt;.toml</code> and <code>[modules.&lt;id&gt;]</code> in <code>config/local.toml</code> (last) merged over them.</li>
+<li><strong>Transcripts.</strong> Each session writes every line in and out: <code>talker.jsonl</code> and <code>main_assistant.jsonl</code> in the launch's log folder, <code>logs/&lt;start time&gt;_&lt;theme&gt;/</code>, next to <code>assistant.log</code> (<a href="../architecture/core.html#logging">Logging</a>). The Talker supplies the theme from your first question (<code>&lt;&lt;THEME: ...&gt;&gt;</code> in its first reply, published as <code>SessionTheme</code>).</li>
 </ul>
+<h2 id="temp-ui">Temp UI</h2>
+<p>The <code>temp_ui</code> module serves a local web page at <code>http://127.0.0.1:8765/</code> in its own Edge app window: one tab per agent, the worker's activity on the left and the Talker conversation on the right. It is a throwaway stand-in until a UI handler is designed (<a href="../architecture/decisions.html#open-decisions">open decisions</a>).</p>
+<p>What the page does (the cards, the Manual | Auto toggle, the mic button, snips, usage and Reset) is on the temp UI's own page, <a href="../modules/temp_ui/behaviour.html">temp_ui: behaviour</a>; its routes and classes are on its <a href="../modules/temp_ui/architecture.html">architecture page</a>.</p>
 <h2 id="html-viewer">HTML viewer</h2>
-<p>HTML files opened through the chat open in the <a href="../modules/html_viewer/viewer-app.html">HTML viewer</a>, never in your default browser.</p>
-<table>
-<thead>
-<tr>
-<th>Who</th>
-<th>How</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>You, in the chat</td>
-<td>Click <strong>Open in viewer</strong> under an HTML path in a Talker message; the viewer comes to the front</td>
-</tr>
-<tr>
-<td>The Talker</td>
-<td>Writes the <strong>full absolute path</strong> (never a bare file name), so the button shows and works; when you ask it to open a file now, <code>&lt;&lt;SHOW: path&gt;&gt;</code> opens it; to point at a part, <code>&lt;&lt;SHOW: path | "quoted text" | heading&gt;&gt;</code> highlights it (both through <a href="../api/modules.html#ipageopener"><code>IPageOpener</code></a>). The tag is stripped from the reply, so the Talker adds its path back if the reply doesn't have it, and the button still shows</td>
-</tr>
-<tr>
-<td>The Main Assistant</td>
-<td>Writes the same <code>&lt;&lt;SHOW: ...&gt;&gt;</code> forms on their own line. Its <code>SessionTaskAgent</code> reads them and opens the page through <a href="../api/modules.html#ipageopener"><code>IPageOpener</code></a> (<a href="../api/infra.html#show_page"><code>show_page</code></a>); the core turns the viewer on first if it's off (<a href="../api/control.html#startprovider"><code>StartProvider</code></a>)</td>
-</tr>
-</tbody>
-</table>
-<p><strong>Focus:</strong> pages an agent opens on its own (SHOW tags: quick checks, debugging) open in the viewer but stay in the background. Only your click on an Open in viewer button brings the viewer to the front.</p>
-<p>The <code>html_viewer</code> module starts the viewer app on the first request, follows its event stream, and publishes its named events <code>html_viewer.tabs_changed</code> (tabs and highlights) and <code>html_viewer.clip</code> (snips), which the Talker hears by name. The Talker doesn't take a turn for either: it hears <code>[Viewer] open: &lt;paths&gt;; highlighted: ...</code> before your next message, and gets waiting snips as images with that message, each with a <code>[Viewer] snip from &lt;file&gt;, near "&lt;heading&gt;"</code> line, so "what is this?" is enough.</p>
+<p>HTML files opened through the chat open in the HTML viewer, its own app, never in your default browser. The <code>html_viewer</code> module starts it on the first page shown: your click on <strong>Open in viewer</strong>, or an agent's <code>&lt;&lt;SHOW: path&gt;&gt;</code> tag, both through <a href="../api/modules.html#ipageopener"><code>IPageOpener</code></a>.</p>
+<p>Who opens pages and how, and what the Talker hears back, is on the viewer's page: <a href="../modules/html_viewer/viewer-app.html#opened-from-the-chat">Opened from the chat</a>.</p>
 <h2 id="launched-from-the-main-app">Launched from the main app</h2>
-<p>Everything below runs in one Python process, on one <code>asyncio</code> event loop (plus <code>console_io</code>'s stdin thread). The agents' <code>claude</code> processes are children of it.</p>
+<p>Everything below runs in one Python process (the app, a child of the launcher), on one <code>asyncio</code> event loop (plus <code>console_io</code>'s stdin thread). The agents' <code>claude</code> processes are children of it.</p>
 <pre><code class="language-mermaid">flowchart TB
-    Run([&quot;python -m assistant&quot;]) --&gt; Launch[&quot;&lt;b&gt;__main__.launch()&lt;/b&gt;&lt;br/&gt;runs the app as a child process&quot;]
-    Launch --&gt; Main[&quot;&lt;b&gt;__main__.run_app()&lt;/b&gt;&lt;br/&gt;load_config · LogSession · setup_logging&quot;]
-    Main --&gt; AppNew[&quot;&lt;b&gt;App(find_modules(), config)&lt;/b&gt;&lt;br/&gt;builds CommandRouter, EventBus, Container&lt;br/&gt;resolve_modules → start order&lt;br/&gt;LifecycleManager&quot;]
-    AppNew --&gt; AppRun[&quot;&lt;b&gt;asyncio.run(app.run())&lt;/b&gt;&quot;]
-    AppRun --&gt; AppStart[&quot;&lt;b&gt;App.start()&lt;/b&gt;&lt;br/&gt;registers the core's own handlers&lt;br/&gt;(ListModules, ActivateModule, …)&quot;]
+    Run([&quot;python -m assistant&quot;]) --&gt; Launch[&quot;&lt;b&gt;__main__.launch()&lt;/b&gt;&lt;br/&gt;runs the app as a child process&lt;br/&gt;(ASSISTANT_APP_CHILD=1)&quot;]
+    Launch --&gt; Main[&quot;&lt;b&gt;__main__.run_app()&lt;/b&gt;&lt;br/&gt;load_config · use_log_session · setup_logging&quot;]
+    Main --&gt; AppNew[&quot;&lt;b&gt;App(find_modules(folders), config, load_config, logs)&lt;/b&gt;&lt;br/&gt;builds CommandRouter, EventBus, Container, Callers,&lt;br/&gt;MenuTable, PermissionsHandler, CoreDoor&lt;br/&gt;resolve_modules → start order · LifecycleManager&quot;]
+    AppNew --&gt; AppRun[&quot;&lt;b&gt;asyncio.run(_run(app, logs))&lt;/b&gt;&lt;br/&gt;subscribes SessionTheme → LogSession.set_theme&lt;br/&gt;then &lt;b&gt;app.run()&lt;/b&gt;&quot;]
+    AppRun --&gt; AppStart[&quot;&lt;b&gt;App.start()&lt;/b&gt;&lt;br/&gt;registers the core's own handlers (InvokeTool, ListModules, …),&lt;br/&gt;links the core's menus, provides IAgentNames and IModuleDoor,&lt;br/&gt;opens the module door (DoorServer.start)&quot;]
     AppStart --&gt; LStart[&quot;&lt;b&gt;LifecycleManager.start()&lt;/b&gt;&quot;]
-    LStart --&gt; Ctx[&quot;for each module in start order:&lt;br/&gt;&lt;b&gt;_make_context&lt;/b&gt; → a ScopedContext&lt;br/&gt;&lt;b&gt;module.init(ctx)&lt;/b&gt;&quot;]
+    LStart --&gt; Ctx[&quot;for each module in start order:&lt;br/&gt;&lt;b&gt;_init_one&lt;/b&gt; → a ScopedContext,&lt;br/&gt;&lt;b&gt;module.init(ctx)&lt;/b&gt;, then its menu is linked&quot;]
     Ctx --&gt; Start[&quot;then for each: &lt;b&gt;module.start()&lt;/b&gt;&quot;]
-    Start --&gt; CS[&quot;talker, main_assistant:&lt;br/&gt;&lt;b&gt;ClaudeSession.start()&lt;/b&gt;&quot;]
-    Start --&gt; VS[&quot;assistant_view:&lt;br/&gt;launch the viewer in a new console&quot;]
-    CS --&gt; Spawn[&quot;&lt;b&gt;asyncio.create_subprocess_exec&lt;/b&gt;('claude', '-p', …)&lt;br/&gt;stdin + stdout pipes&lt;br/&gt;+ a reader task on stdout&quot;]
+    Start --&gt; CS[&quot;main_assistant: &lt;b&gt;ProfileAgent.start()&lt;/b&gt;&lt;br/&gt;talker: &lt;b&gt;TalkerSession.warm()&lt;/b&gt;&lt;br/&gt;→ &lt;b&gt;ClaudeSession.start()&lt;/b&gt;&quot;]
+    Start --&gt; VS[&quot;temp_ui: its HTTP server&lt;br/&gt;and the Edge app window&quot;]
+    CS --&gt; Spawn[&quot;&lt;b&gt;asyncio.create_subprocess_exec&lt;/b&gt;('claude', '-p', …)&lt;br/&gt;stdin, stdout and stderr pipes&lt;br/&gt;+ a reader task on each output&quot;]
     Start --&gt; Wait[&quot;App waits for ShutdownRequested&lt;br/&gt;(you type exit, Ctrl+C, or ask for a restart)&quot;]
-    Wait --&gt; Stop[&quot;&lt;b&gt;App.stop()&lt;/b&gt;: cancel in-flight commands,&lt;br/&gt;module.stop() in reverse → ClaudeSession.close(),&lt;br/&gt;close the viewer, close the bus&quot;]
+    Wait --&gt; Stop[&quot;&lt;b&gt;App.stop()&lt;/b&gt;: cancel in-flight commands,&lt;br/&gt;close the permissions handler,&lt;br/&gt;module.stop() in reverse → ClaudeSession.close(),&lt;br/&gt;stop the door, close the bus&quot;]
     Stop -- &quot;restart: exit code 75&quot; --&gt; Launch
 
     classDef new fill:#efeaf7,stroke:#6b4fa0,color:#1d1d1b
     class CS,VS,Spawn new
 </code></pre>
-<p>Purple: added for the agents. Outside the new modules, the only edits were two lists (<code>MODULES</code> in <code>__main__.py</code> gained the four module classes, and <code>modules.enabled</code> (now in <code>config/modules.toml</code>) switches them on and the echo module off) and <code>console_io</code> now also prints uncorrelated replies, so the Talker can speak first.</p>
+<p>Purple: where a module starts a process of its own. <code>__main__</code> names no module: the core finds them by folder (<code>find_modules</code>), and <code>modules.enabled</code> in <code>config/modules.toml</code> says which start. <code>console_io</code> also prints replies that answer no input of its own, so the Talker can speak first.</p>
 <h2 id="messaging-to-and-from-the-main-app">Messaging to and from the main app</h2>
-<p>Modules never hold references to each other. Each gets a <code>ScopedContext</code>, and everything goes through the core's three parts. Only the pipes leave the process.</p>
+<p>Modules never hold references to each other. Each gets a <code>ScopedContext</code>, and everything goes through the core's parts. Only the pipes and the door's local HTTP leave the process.</p>
 <pre><code class="language-mermaid">flowchart LR
     subgraph App[&quot;Main app process&quot;]
         direction TB
         subgraph Core[&quot;Core&quot;]
             Router[&quot;&lt;b&gt;CommandRouter&lt;/b&gt;&lt;br/&gt;one handler per command&quot;]
+            Gate[&quot;&lt;b&gt;dispatch_tool&lt;/b&gt;&lt;br/&gt;the InvokeTool handler, the one gate&quot;]
             Bus[&quot;&lt;b&gt;EventBus&lt;/b&gt;&lt;br/&gt;a queue per subscriber&quot;]
             Cont[&quot;&lt;b&gt;Container&lt;/b&gt;&lt;br/&gt;contract → providers&quot;]
+            Door[&quot;&lt;b&gt;DoorServer&lt;/b&gt;&lt;br/&gt;the agents' door&quot;]
         end
-        Console[&quot;console_io&quot;]
+        Console[&quot;console_io · temp_ui&quot;]
         Talker[&quot;talker&lt;br/&gt;+ a ClaudeSession per tab&quot;]
-        Hub[&quot;agent_hub&quot;]
-        Main[&quot;main_assistant&lt;br/&gt;SessionTaskAgent + ClaudeSession&quot;]
-        View[&quot;assistant_view&quot;]
+        Hub[&quot;agent_hub&lt;br/&gt;menu hub.* · TaskBoard&quot;]
+        Main[&quot;main_assistant&lt;br/&gt;ProfileAgent: SessionTaskAgent + ClaudeSession&quot;]
     end
     TC[&quot;claude (Talker)&quot;]
     MC[&quot;claude (Main Assistant)&quot;]
-    VW[&quot;Terminal 2 viewer&quot;]
 
-    Talker -- &quot;send: StartTask, SendToTask, …&quot; --&gt; Router
+    Talker -- &quot;send: InvokeTool hub.*&quot; --&gt; Router
+    Router -- &quot;InvokeTool&quot; --&gt; Gate
+    Gate -- &quot;the Hub's menu item&quot; --&gt; Hub
     Main -- &quot;send: ReportTask&quot; --&gt; Router
     Router -- &quot;runs handler&quot; --&gt; Hub
     Console -- &quot;publish: InputReceived&quot; --&gt; Bus
     Talker -- &quot;publish: ResponseReady&quot; --&gt; Bus
-    Hub -- &quot;publish: TaskUpdated&quot; --&gt; Bus
-    Main -- &quot;publish: AgentActivity, AgentStateChanged&quot; --&gt; Bus
+    Hub -- &quot;publish: TaskUpdated, FocusChanged&quot; --&gt; Bus
+    Main -- &quot;publish: AgentActivity, AgentStateChanged,&lt;br/&gt;SessionUsage&quot; --&gt; Bus
     Bus -- &quot;deliver&quot; --&gt; Console
     Bus -- &quot;deliver&quot; --&gt; Talker
-    Bus -- &quot;deliver&quot; --&gt; View
     Main -- &quot;provide ITaskAgent&quot; --&gt; Cont
     Hub -- &quot;get_all(ITaskAgent),&lt;br/&gt;then calls it directly&quot; --&gt; Cont
     Talker &lt;-- &quot;JSON lines&quot; --&gt; TC
     Main &lt;-- &quot;JSON lines&quot; --&gt; MC
-    View -- &quot;text lines&quot; --&gt; VW
+    MC -- &quot;use_item, through its relay&quot; --&gt; Door
+    TC -- &quot;use_item, through its relay&quot; --&gt; Door
+    Door -- &quot;send: InvokeTool, the caller its token proved&quot; --&gt; Router
 </code></pre>
 <table>
 <thead>
@@ -221,14 +208,21 @@
 <td><code>ctx.send(cmd)</code> → <code>CommandRouter.send</code> runs the one handler as its own task and returns its <code>Result</code>. Timeout from config (default 30 s)</td>
 <td>The sender waits for the <code>Result</code></td>
 <td>No: always a <code>Result</code> (<code>ok</code>, <code>timed_out</code>, …)</td>
-<td>Talker → Hub, agent → Hub (<code>ReportTask</code>)</td>
+<td>Agent → Hub (<code>ReportTask</code>), UI → Hub (<code>SetFocus</code>, <code>AnswerPermission</code>), anyone → core</td>
+</tr>
+<tr>
+<td><strong>Tool call</strong></td>
+<td>A command too: <code>InvokeTool(name, args)</code> → router → <code>dispatch_tool</code> → the one module's menu item, with the caller stamped</td>
+<td>The sender waits for the <code>Result</code></td>
+<td>No</td>
+<td>Talker → Hub (<code>hub.*</code>), agent → any module, through the door</td>
 </tr>
 <tr>
 <td><strong>Event</strong></td>
 <td><code>ctx.publish(ev)</code> → <code>EventBus</code> puts it on each subscriber's queue; each subscriber has a worker running its handler, in order, 10 s limit</td>
 <td>No, returns at once</td>
 <td>Yes, if a subscriber's queue (100) is full</td>
-<td>You → Talker, Talker → you, Hub → Talker, agent → terminal 2</td>
+<td>You → Talker, Talker → you, Hub → Talker, agent → the UIs</td>
 </tr>
 <tr>
 <td><strong>Contract call</strong></td>
@@ -245,83 +239,94 @@
 <td>Module ↔ its <code>claude</code></td>
 </tr>
 <tr>
-<td><strong>Viewer pipe</strong></td>
-<td><code>assistant_view</code> writes text lines to the viewer's stdin</td>
+<td><strong>Door</strong></td>
+<td>The session's relay posts the tool call to <code>DoorServer</code> over local HTTP, with the session's token; <code>DoorServer.call</code> sends <code>ListModules</code>, <code>GetMenu</code> or <code>InvokeTool</code> to the router</td>
+<td>The session waits for the answer</td>
 <td>No</td>
-<td>If the window was closed</td>
-<td>Terminal 2</td>
+<td>A <code>claude</code> session → any module's menu</td>
 </tr>
 </tbody>
 </table>
 <p>Since each command handler runs as its own task, the Hub can handle a <code>ReportTask</code> while it's still inside a <code>SendToTask</code>. That's why the agent may report while the Hub is calling it.</p>
 <h3 id="a-message-there-and-back-through-the-core">A message there and back, through the core</h3>
-<p>You ask for work; the Main Assistant finishes; the Talker tells you. Every hop shown:</p>
+<p>You ask for work; the Main Assistant finishes; the Talker tells you. Every hop shown (from the console; the temp UI publishes the same <code>InputReceived</code>):</p>
 <pre><code class="language-mermaid">sequenceDiagram
     participant C as console_io
     participant B as EventBus
     participant T as talker
     participant TC as claude (Talker)
     participant R as CommandRouter
+    participant G as dispatch_tool
     participant H as agent_hub
     participant K as Container
     participant A as SessionTaskAgent
     participant MC as claude (Main)
 
     C-&gt;&gt;B: publish InputReceived
-    B-&gt;&gt;T: deliver → put in inbox, return
+    B-&gt;&gt;T: deliver → put in the tab's inbox, return
     T-&gt;&gt;TC: stdin: user message
     TC--&gt;&gt;T: stdout: assistant text … result
     T-&gt;&gt;B: publish ResponseReady (&quot;On it&quot;)
     B-&gt;&gt;C: deliver → print
-    T-&gt;&gt;R: send StartTask
-    R-&gt;&gt;H: run handler
+    T-&gt;&gt;R: send InvokeTool(hub.start), the WORK tag
+    R-&gt;&gt;G: run handler
+    G-&gt;&gt;H: the menu item start_item (caller: talker)
     H-&gt;&gt;K: get_all(ITaskAgent)
     K--&gt;&gt;H: [SessionTaskAgent]
-    H-&gt;&gt;A: assign(task)
+    H-&gt;&gt;A: TaskBoard.start → assign(task)
     A-&gt;&gt;MC: stdin: &quot;New task: …&quot;
     A--&gt;&gt;H: ok
-    H--&gt;&gt;R: ok(task_id)
+    H--&gt;&gt;G: ok(task_id)
+    G--&gt;&gt;R: ok(task_id)
     R--&gt;&gt;T: Result ok(task_id)
     Note over MC: works: tool calls, notes
     MC--&gt;&gt;A: stdout: … result
+    A-&gt;&gt;R: send ReportTask(turn_end)
+    R-&gt;&gt;H: run handler: nothing to wait on
+    H--&gt;&gt;A: Result ok(&quot;done&quot;)
     A-&gt;&gt;R: send ReportTask(done)
     R-&gt;&gt;H: run handler: state → done
     H-&gt;&gt;B: publish TaskUpdated(done)
     H--&gt;&gt;R: ok
     R--&gt;&gt;A: Result ok
-    B-&gt;&gt;T: deliver → put in inbox, return
+    B-&gt;&gt;T: deliver → put in the tab's inbox, return
     T-&gt;&gt;TC: stdin: &quot;[Task update: done] …&quot;
     TC--&gt;&gt;T: stdout: … result
     T-&gt;&gt;B: publish ResponseReady (&quot;Done!&quot;)
     B-&gt;&gt;C: deliver → print
 </code></pre>
 <h2 id="spawning">Spawning</h2>
-<p>The core's lifecycle manager starts the modules in dependency order. Nothing else launches anything: each module starts its own process in <code>start</code> and ends it in <code>stop</code>.</p>
+<p>The core's lifecycle manager runs <code>init</code> for every module in the start order, then <code>start</code> for every module in the same order. Nothing else launches anything: each module starts its own process and ends it in <code>stop</code>. The order below is what <code>resolve_modules</code> gives for <code>config/modules.toml</code> today.</p>
 <pre><code class="language-mermaid">sequenceDiagram
     participant L as Lifecycle (core)
     participant C as console_io
     participant M as main_assistant
-    participant H as agent_hub
     participant T as talker
-    participant V as assistant_view
+    participant U as temp_ui
+    participant V as voice_in, usage, task_records
+    participant H as agent_hub
 
-    Note over L: init, in dependency order
+    Note over L: App.start: the core's handlers, then the module door
+    Note over L: init, in the start order
     L-&gt;&gt;C: init: subscribe ResponseReady
-    L-&gt;&gt;M: init: build ClaudeSession + SessionTaskAgent, provide ITaskAgent
-    L-&gt;&gt;H: init: handle StartTask, SendToTask, CancelTask, GetTaskStatus, ReportTask, ListAgents, AnswerPermission, AgentNotice, ResetRequested, ReviewAccessList
-    L-&gt;&gt;T: init: build ClaudeSession, subscribe InputReceived + TaskUpdated + PermissionModeChanged
-    L-&gt;&gt;V: init: subscribe AgentActivity, AgentStateChanged, TaskUpdated
+    L-&gt;&gt;M: init: AgentKit.add(ProfileAgent): AgentProfile + ClaudeSession + SessionTaskAgent, provide ITaskAgent
+    L-&gt;&gt;T: init: the main tab's TalkerSession, RestartFlow, subscribe InputReceived, TaskUpdated, FocusChanged, FocusSuggested, SessionUsage, PermissionModeChanged, PermissionRequested, PermissionChanged, AgentStateChanged, ModuleStateChanged, and the viewer's and snips' named events
+    L-&gt;&gt;U: init: subscribe the events it shows
+    L-&gt;&gt;V: init
+    L-&gt;&gt;H: init: TaskBoard, Delivery, MessageGate, Focus, Reviewer, handle ListAgents, StartTask, GetTaskStatus, SendToTask, CancelTask, ReportTask, AnswerPermission, SetFocus, DeliverMessage, AgentNotice, ResetRequested, ReviewAccessList
 
     Note over L: start, same order
     L-&gt;&gt;C: start: read terminal 1
-    L-&gt;&gt;M: start: launch its claude in Manual (instant, ~6 s until it can first reply)
-    L-&gt;&gt;H: start: nothing to launch
-    L-&gt;&gt;T: start: launch its claude (kept warm), start its inbox loop
-    L-&gt;&gt;V: start: open terminal 2
+    L-&gt;&gt;M: start: claim its name, launch its claude in Manual
+    L-&gt;&gt;T: start: launch the main tab's claude (kept warm), start its inbox loop, send a waiting restart note first
+    L-&gt;&gt;U: start: serve the page, open the window
+    L-&gt;&gt;V: start
+    L-&gt;&gt;H: start: nothing to launch, after a restart the tasks that were open end as failed
 </code></pre>
 <ul>
-<li><strong>Order:</strong> <code>main_assistant</code> provides <code>ITaskAgent</code> and the Hub lists it as optional, so the agent starts before the Hub. <code>talker</code> and <code>assistant_view</code> depend on nothing; they only send commands and listen to events. The diagram shows one valid order; the actual one is <code>console_io, main_assistant, talker, assistant_view, agent_hub</code>.</li>
-<li><strong>Stop</strong> runs in reverse, so the Hub stops first: reports an agent sends while shutting down are refused (logged as warnings, harmless). Each session closes its <code>claude</code> process: stdin closed, then killed if it hasn't exited within the stop timeout. Terminal 2 is closed.</li>
+<li><strong>Order:</strong> <code>resolve_modules</code> adds, round by round, every module whose providers are already in the order. <code>agent_hub</code> lists <code>ITaskAgent</code> as optional and <code>main_assistant</code> provides it, so the Hub waits for the second round and comes last; the others depend on no module and keep their order from <code>modules.enabled</code>: <code>console_io, main_assistant, talker, temp_ui, voice_in, usage, task_records, agent_hub</code>. That is safe: every handler is registered in <code>init</code>, and all the <code>init</code>s run before the first <code>start</code>.</li>
+<li><strong>First reply:</strong> a new <code>claude</code> process starts at once, but takes about 6 s until it can first reply (when measured for the spike).</li>
+<li><strong>Stop</strong> runs in reverse, so the Hub stops first: reports an agent sends while shutting down are refused (logged as warnings, harmless). Each session closes its <code>claude</code> process: stdin closed, then killed if it hasn't exited within 3 s (<code>ClaudeSession.close</code>).</li>
 <li><strong>Runtime control:</strong> deactivating <code>main_assistant</code> ends its process; the Hub sees no agents and <code>StartTask</code> returns <code>not_available</code>. Activating it again starts a fresh session (no memory of before), back in Manual.</li>
 </ul>
 <h2 id="classes">Classes</h2>
@@ -330,12 +335,14 @@
     class ClaudeSession {
         &lt;&lt;infra&gt;&gt;
         +start()
-        +send(text)
+        +send(text, images)
         +interrupt()
         +set_permission_mode(mode)
+        +answer_permission(request, allow, message)
         +close()
         +running bool
         +working bool
+        +context_tokens int
         +on_event(dict)
     }
     class ITaskAgent {
@@ -344,50 +351,118 @@
         +assign(task) Result
         +message(task_id, text, resume) Result
         +cancel(task_id) Result
-        +answer_permission(allow) Result
+        +answer_permission(task_id, allow) Result
         +set_permission_mode(mode) Result
+        +reset() Result
+        +note(text)
+        +request_approval(action, run) Result
     }
     class SessionTaskAgent {
         &lt;&lt;infra&gt;&gt;
-        task, mode, permission_mode
+        _task, _mode, _permission_mode
+        +set_context(key, notes)
+        +restart_session() bool
+    }
+    class PermissionGate {
+        &lt;&lt;infra&gt;&gt;
+        +on_tool_request(event, accepting)
+        +ask(action, run)
+        +answer(allow)
+        +park(task_id)
+        +answer_parked(task_id, allow)
+    }
+    class HandoffKeeper { &lt;&lt;infra&gt;&gt; }
+    class MilestoneFeed { &lt;&lt;infra&gt;&gt; }
+    class AgentProfile {
+        &lt;&lt;infra&gt;&gt;
+        +from_config(agent_id, config, role_block)
+        +command(prompt, mode, door, snips)
+        +write_folders()
+    }
+    class ProfileAgent {
+        &lt;&lt;infra&gt;&gt;
+        profile, session, agent
+        +start()
+        +stop()
+        +door() dict
+        +set_access(config)
+    }
+    class AgentKit {
+        &lt;&lt;infra&gt;&gt;
+        +add(agent)
+        +open(agent_id, config, prompt)
+        +take_back(agent)
+        +stop()
     }
     class MainAssistantModule { &lt;&lt;module&gt;&gt; }
+    class TaskAgentsModule { &lt;&lt;module&gt;&gt; }
     class TalkerModule {
         &lt;&lt;module&gt;&gt;
-        sessions: agent → TalkerSession
-        open_tasks, focus
+        _sessions: agent → TalkerSession
+        open_tasks, _focus
+        +hub(name, args) Result
+        +reset_session(session_id)
     }
+    class RestartFlow { &lt;&lt;talker&gt;&gt; }
     class AgentHubModule {
         &lt;&lt;module&gt;&gt;
-        tasks: dict
+        menu hub.*
     }
-    class AssistantViewModule { &lt;&lt;module&gt;&gt; }
+    class TaskBoard {
+        in agent_hub
+        _tasks: id → TaskRecord
+    }
+    class Focus {
+        in agent_hub
+    }
+    class Delivery {
+        in agent_hub
+    }
+    class MessageGate {
+        in agent_hub
+    }
+    class Reviewer {
+        in agent_hub
+    }
     class TalkerSession {
         &lt;&lt;talker&gt;&gt;
         partner: agent id
-        inbox, history, cards
+        _inbox, history, cards
+        _tags: tag → handler
     }
 
     SessionTaskAgent --|&gt; ITaskAgent
     SessionTaskAgent --&gt; ClaudeSession : uses
-    MainAssistantModule --&gt; SessionTaskAgent : provides as ITaskAgent
-    MainAssistantModule --&gt; ClaudeSession : creates, closes
+    SessionTaskAgent *-- PermissionGate
+    SessionTaskAgent *-- HandoffKeeper
+    SessionTaskAgent *-- MilestoneFeed
+    ProfileAgent *-- AgentProfile
+    ProfileAgent *-- ClaudeSession : creates, closes
+    ProfileAgent *-- SessionTaskAgent
+    AgentKit --&gt; ProfileAgent : provides its agent as ITaskAgent
+    MainAssistantModule --&gt; AgentKit : one ProfileAgent
+    TaskAgentsModule --&gt; AgentKit : one ProfileAgent per helper
     TalkerModule --&gt; TalkerSession : one per tab
+    TalkerModule --&gt; RestartFlow
     TalkerSession --&gt; ClaudeSession : creates, closes
+    AgentHubModule *-- TaskBoard
+    AgentHubModule *-- Focus
+    AgentHubModule *-- Delivery
+    AgentHubModule *-- MessageGate
+    AgentHubModule *-- Reviewer
     AgentHubModule ..&gt; ITaskAgent : get_all()
 </code></pre>
-<p><code>TalkerSession</code> (<code>modules/talker/session.py</code>) holds one tab's inbox, history, cards and <code>ClaudeSession</code>; <code>TalkerModule</code> is the router that keeps one per agent tab.</p>
-<p>The core's lifecycle manager starts all of these modules, and none of them launches another. In the diagram, the arrow with a hollow head means "implements", a plain arrow means "holds and uses", and the dotted arrow means "looks up through the Container".</p>
-<p><code>ClaudeSession</code> runs one <code>claude</code> process. It knows nothing about tasks or the Talker: it writes messages and interrupts, calls <code>on_event</code> for every JSON line, and sets <code>working</code> from "message sent" until <code>result</code>. Its command can be a callable, read on every <code>start</code>, so each new session gets the current permission mode's flags. <code>SessionTaskAgent</code> lives in <code>infra</code> too, not in the <code>main_assistant</code> module, so a later subagent module can reuse it without importing another module's internals (<a href="../architecture/principles.html">principle 3</a>).</p>
+<p><code>TalkerSession</code> (<code>modules/talker/session.py</code>) holds one tab's inbox, history, cards and <code>ClaudeSession</code>; <code>TalkerModule</code> is the router that keeps one per agent tab. <code>cv</code> and <code>job_search</code> build their agents through <code>AgentKit</code> the same way as <code>task_agents</code>.</p>
+<p>The core's lifecycle manager starts all of these modules, and none of them launches another. In the diagram, the arrow with a hollow head means "implements", a plain arrow means "holds and uses", a filled diamond means "is made of", and the dotted arrow means "looks up through the Container".</p>
+<p><code>ClaudeSession</code> runs one <code>claude</code> process. It knows nothing about tasks or the Talker: it writes messages and interrupts, calls <code>on_event</code> for every JSON line, and sets <code>working</code> from "message sent" until <code>result</code>. Its command can be a callable, read on every <code>start</code>, so each new session gets the current permission mode's flags. <code>SessionTaskAgent</code> and <code>ProfileAgent</code> live in <code>infra</code>, not in the <code>main_assistant</code> module, so every agent module reuses them without importing another module's internals (<a href="../architecture/principles.html">principle 3</a>).</p>
 <p>The Talker and the Main Assistant are both LLM agents. Each has its own <code>ClaudeSession</code>, so each runs its own <code>claude</code> process with its own model, prompt, and tools. What differs is their role, and the diagram shows it by which one implements <code>ITaskAgent</code>:</p>
 <ul>
-<li><code>MainAssistantModule</code> is the worker. In <code>init</code> it builds a <code>ClaudeSession</code> and a <code>SessionTaskAgent</code>, and registers the agent with the Container as an <code>ITaskAgent</code>. <code>SessionTaskAgent</code> turns the Hub's calls (<code>assign</code>, <code>message</code>, <code>cancel</code>, <code>set_permission_mode</code>) into messages for its session, and the session's results into reports.</li>
-<li><code>TalkerModule</code> talks with you and takes no tasks, so it doesn't implement <code>ITaskAgent</code>. When something needs doing, it hands the task to the Hub with a command (<code>StartTask</code>, <code>SendToTask</code>, …) and hears back through <code>TaskUpdated</code> events. Commands and events travel through the core, so they aren't drawn here; they're in <a href="#messaging-to-and-from-the-main-app">Messaging to and from the main app</a>.</li>
-<li><code>AgentHubModule</code> holds no reference to any agent module. It asks the Container for every <code>ITaskAgent</code> and calls the ones it gets back. A future subagent is one more module that provides <code>ITaskAgent</code>, and the Hub finds it without any change.</li>
-<li><code>AssistantViewModule</code> only listens to events, so it has no arrows.</li>
+<li><code>MainAssistantModule</code> is the worker. In <code>init</code> it builds a <code>ProfileAgent</code> (its <code>AgentProfile</code>, <code>ClaudeSession</code> and <code>SessionTaskAgent</code>) and hands it to its <code>AgentKit</code>, which registers the agent with the Container as an <code>ITaskAgent</code>. <code>SessionTaskAgent</code> turns the Hub's calls (<code>assign</code>, <code>message</code>, <code>cancel</code>, <code>set_permission_mode</code>) into messages for its session, and the session's results into reports.</li>
+<li><code>TalkerModule</code> talks with you and takes no tasks, so it doesn't implement <code>ITaskAgent</code>. When something needs doing, it hands the task to the Hub through the Hub's menu (<code>hub.start</code>, <code>hub.send</code>, …, as <code>InvokeTool</code>) and hears back through <code>TaskUpdated</code> events. Commands and events travel through the core, so they aren't drawn here; they're in <a href="#messaging-to-and-from-the-main-app">Messaging to and from the main app</a>.</li>
+<li><code>AgentHubModule</code> holds no reference to any agent module. It asks the Container for every <code>ITaskAgent</code> and calls the ones it gets back. A new agent is one more module that provides <code>ITaskAgent</code>, and the Hub finds it without any change.</li>
 </ul>
 <h2 id="the-talker-on-its-own">The Talker on its own</h2>
-<p>The Talker is a conversation loop with one <strong>inbox</strong>. Everything that should make it speak goes into the inbox, and it handles one item at a time, one <code>claude</code> turn each. So it never talks over itself, and the event handlers return at once (no 10 s handler timeout).</p>
+<p>The Talker is a conversation loop with one <strong>inbox</strong>. Everything that should make it speak goes into the inbox (<code>TalkerSession.put</code>), and it handles one item at a time, one <code>claude</code> turn each (<code>_run</code> → <code>_handle</code> → <code>_take_turn</code>). So it never talks over itself, and the event handlers return at once (no 10 s handler timeout).</p>
 <p>Each agent tab has one such loop, a <code>TalkerSession</code> with its own inbox and partner agent. A session's inbox gets your words for its tab, its partner's task updates only, and the held items released when you open its tab (<code>[Focus] the user opened this tab.</code>); a helper's updates never come into the main tab's inbox. The tables below describe the main tab's session; a helper tab's is the same for its own agent, without the restart and the session theme.</p>
 <table>
 <thead>
@@ -401,165 +476,256 @@
 <tr>
 <td>You said something</td>
 <td><code>InputReceived</code></td>
-<td>your text, as is</td>
+<td>your text, as is (<code>[Spoken]</code> before it when it came from the mic), after the <code>[Usage]</code> line and any notes</td>
 </tr>
 <tr>
-<td>Task update: <code>done</code>, <code>need</code>, <code>reply</code>, <code>failed</code></td>
+<td>Task update: <code>done</code>, <code>need</code>, <code>reply</code>, <code>failed</code>, <code>permission</code>, when not held</td>
 <td><code>TaskUpdated</code></td>
 <td><code>[Task update: done] &lt;text&gt;</code></td>
 </tr>
 <tr>
+<td>What a tab held, when you open it</td>
+<td><code>FocusChanged.released</code></td>
+<td><code>[Focus] the user opened this tab.</code> and the held updates</td>
+</tr>
+<tr>
+<td>A suggestion to switch tabs</td>
+<td><code>FocusSuggested</code></td>
+<td><code>[Suggestion] … suggests the user talks to &lt;agent&gt; directly …</code></td>
+</tr>
+<tr>
+<td>A core card (an access list, a confirm, a message between agents)</td>
+<td><code>PermissionRequested</code></td>
+<td><code>[Access card from &lt;who&gt;] &lt;the card in words&gt;</code></td>
+</tr>
+<tr>
 <td>Command result worth telling</td>
-<td>its own tags (e.g. <code>StartTask</code> refused, <code>GetTaskStatus</code>)</td>
+<td>its own tags (e.g. <code>hub.start</code> refused, <code>hub.status</code>)</td>
 <td><code>[Status] &lt;text&gt;</code></td>
+</tr>
+<tr>
+<td>The last launch's reset instructions</td>
+<td>the restart note, at <code>start</code></td>
+<td><code>[Restart] The app was just restarted…</code></td>
 </tr>
 </tbody>
 </table>
 <p><code>html_viewer.tabs_changed</code> isn't an inbox item: the Talker keeps the latest and puts <code>[Viewer] open: &lt;paths&gt;</code> before your next message. <code>PermissionModeChanged</code> works the same way, per tab: <code>[Mode] &lt;agent id&gt;: auto (from the next task)</code> (the real agent, e.g. <code>main_assistant</code> or <code>job_search_agent</code>) goes before your next message in that agent's tab, once. Its prompt says the worker starts in Manual at every launch, so it knows the mode, can tell you, and mentions Auto when it hands over a task. A <code>need</code> starting with <code>Risky:</code> means the worker, in Auto, paused before a risky step: the Talker says so plainly and passes your answer on with <code>ASK</code>.</p>
-<p><strong>Usage, always in view.</strong> The Talker is the real interface (voice, glasses later), so it knows both sessions' usage without asking anyone. It keeps the worker's latest <a href="../api/agents.html#sessionusage"><code>SessionUsage</code></a>, reads its own from its session, and puts both, kept apart, before each of your messages:</p>
+<p><strong>Usage, always in view.</strong> The Talker is the real interface (voice, glasses later), so it knows both sessions' usage without asking anyone. It reads the worker's from the <code>usage</code> module (<code>usage.mine</code>, else the latest <a href="../api/agents.html#sessionusage"><code>SessionUsage</code></a> it heard), reads its own from its session, and puts both, kept apart, before each of your messages:</p>
 <pre><code>[Usage] worker: context 145k (last call), used 2.3M (incl. resent cache) · you: context 24k (last call), used 0.4M (incl. resent cache) · all agents: used 3.1M
 </code></pre>
-<p>Tokens only: the <code>claude</code> tool's dollar estimate is at pay-as-you-go API prices, not what a subscription bills, so it isn't shown. "Context" is the latest call's size, about what each next call resends; "used" adds up every call's tokens, so cached context counts again on each call (work done, not new text). "How full are you?" or "how much has this used?" is answered from that line, about either session or both. When either context passes <code>context_warning</code> (150k), a <code>[Status]</code> tells it once (checked with the shared <a href="../api/infra.html#contextwatch"><code>ContextWatch</code></a>); it warns about that session again only after its context has come back under (a reset or a fresh session) and passed the threshold again. For its own context it tells you in a sentence and offers a reset. For the worker's, the <code>[Status]</code> says the worker has already been reminded to find a reset point and hands off by itself (<a href="#fresh-sessions-and-handoffs">context reminder</a>), so it just tells you.</p>
+<ul>
+<li>Tokens only: the <code>claude</code> tool's dollar estimate is at pay-as-you-go API prices, not what a subscription bills, so it isn't shown.</li>
+<li>"Context" is the latest call's size, about what each next call resends; "used" adds up every call's tokens, so cached context counts again on each call (work done, not new text).</li>
+<li>"How full are you?" or "how much has this used?" is answered from that line, about either session or both.</li>
+<li>When either context passes <code>context_warning</code> (150k), a <code>[Status]</code> tells it once (checked with the shared <a href="../api/infra.html#contextwatch"><code>ContextWatch</code></a>); it warns about that session again only after its context has come back under (a reset or a fresh session) and passed the threshold again.</li>
+<li>For its own context it tells you in a sentence and offers a reset. For the worker's, the <code>[Status]</code> says the worker has already been reminded to find a reset point and hands off by itself (<a href="#fresh-sessions-and-handoffs">context reminder</a>), so it just tells you.</li>
+</ul>
 <p><code>progress</code> updates don't go to the inbox: they'd make it chatter. The Hub keeps them and they come back when you ask "how's it going?".</p>
 <p><strong>Peek, don't interrupt.</strong> Every message to the running task interrupts it and costs it a full step at its whole context, plus the automatic "continue". So questions about what it's doing ("what's going on?", "why is it editing that?") are a <code>LOOK</code>: the <code>[Status]</code> carries the task's last 15 activity lines (its text, and tool calls with their file or command, from <a href="../api/agents.html#taskinfo"><code>TaskInfo.activity</code></a>). <code>ASK</code> is only for answering its question or changing what it does, and never just to say "continue".</p>
-<p><strong>One change per task.</strong> A new request gets its own <code>WORK</code> once the running task is done; it isn't folded into the running task with <code>ASK</code>, which is what let one task grow to four features and 273k tokens of context (the 2026-10-27 logs). If you ask for new work while a task runs, the Talker says what's running and what pausing or cancelling it would leave unfinished, and you choose: wait, pause it, or cancel it.</p>
+<p><strong>One change per task.</strong> A new request gets its own <code>WORK</code> once the running task is done; it isn't folded into the running task with <code>ASK</code>. That is what let one task grow to four features and 273k tokens of context (measured in the logs of 2026-10-27). If you ask for new work while a task runs, the Talker says what's running and what pausing or cancelling it would leave unfinished, and you choose: wait, pause it, or cancel it.</p>
 <p><strong>Reset.</strong> A Talker session's reset is the Talker's own (<code>TalkerModule.reset_session</code>): from <code>&lt;&lt;RESET: talker&gt;&gt;</code>, or the temp UI's Reset button through the <code>talker.reset</code> menu item, which only a <code>you</code> caller may use. It goes into the inbox, so it happens between turns: the session restarts, and the next message to it starts with <code>[Context] Your session was just reset…</code> and the last few exchanges.</p>
-<p><strong>Restart.</strong> When you ask for a restart, the Talker's <code>&lt;&lt;RESTART&gt;&gt;</code> asks the worker for <strong>reset instructions</strong>: what was being worked on, what is done, what is left, which notes to read, every change in the Pending changes table of <code>docs/next-steps/README.md</code> that waits on a restart (its note and the hand checks now due), and which helpers it started. Under them the Talker adds a state section of its own (<code>_app_state</code>): the tab you were in, every agent with its description and mode, each open task with its state and any question waiting on you (behind a <strong>!</strong> or not, with <code>(context: &lt;key&gt;)</code> when it has a context key), then what a restart does (everyone back in Manual, no task carried over, launched helpers gone, autostart ones back idle, usage from zero, the waiting changes loaded). If the worker holds a task, this goes as <code>SendToTask(resume=false)</code> into it; with no task, or when its task only holds a question for you, as a small <code>StartTask</code> of its own (the question stays open and is listed in the note). Open questions never stop a restart (since 2026-11-10; there's no <code>&lt;&lt;RESTART: anyway&gt;&gt;</code> any more). The worker updates the task's change note, then replies with the instructions and a last line <code>RESTART_READY</code> (read with <code>agent_tags.last_line</code>). The Talker saves the reply to <code>restart_note</code> (<code>.claude/state/reset-instructions.md</code>) and sends the <code>ShutdownRequested(restart=True)</code> command (the core handles it). Since 2026-11-13 the restart first asks you on a yes/no <code>confirm</code> card, in Auto too; the Talker passes your ALLOW on (<a href="../architecture/permissions.html#risky-steps-ask-even-in-auto">risky steps</a>). If the worker can't be reached, its task fails, or it doesn't answer within <code>restart_timeout</code> (120 s), the Talker saves its own last few exchanges instead and restarts anyway. At the next start the note is the Talker's first input (<code>[Restart] The app was just restarted…</code>). The Talker tells you where things stand and waits for your go, then deletes the note. Any stop that isn't a restart also deletes a leftover note. This builds on the <code>HANDOFF:</code> lines and the worker reset (both stay within one launch). A restart carries the same kind of note across launches.</p>
+<p><strong>Restart.</strong> The main tab's restart is its own class, <code>RestartFlow</code> (<code>talker/restart.py</code>):</p>
+<ul>
+<li><strong>Only the main tab.</strong> <code>&lt;&lt;RESTART&gt;&gt;</code> in a helper's tab answers that restarting is the Main Assistant's.</li>
+<li><strong>A card first.</strong> The tag opens a yes/no <code>confirm</code> card (<code>ctx.permissions.confirm</code>), in Auto too; the Talker passes your ALLOW on (<a href="../architecture/permissions.html#risky-steps-ask-even-in-auto">risky steps</a>).</li>
+<li><strong>Reset instructions.</strong> On your Allow, <code>RestartFlow.ask</code> asks the worker for them: what was being worked on, what is done, what is left, which notes to read, every change in the Pending changes table of <code>docs/next-steps/README.md</code> that waits on a restart (its note and the hand checks now due), and which helpers it started.</li>
+<li><strong>How it asks.</strong> If the worker holds a task, the request goes into it with <code>hub.send</code> and <code>pause</code>. With no task, or when its task only holds a question for you, it goes as a small task of its own (<code>hub.start</code>); the question stays open and is listed in the note.</li>
+<li><strong>Open questions never stop a restart.</strong></li>
+<li><strong>The worker's reply.</strong> It updates the task's change note, then replies with the instructions and a last line <code>RESTART_READY</code> (read with <code>agent_tags.last_line</code> in <code>RestartFlow.on_worker_update</code>).</li>
+<li><strong>The app's own state section.</strong> Under the instructions the Talker adds one (<code>RestartFlow.app_state</code>): the tab you were in, every agent with its description and mode, each open task with its state and any question waiting on you (behind a <strong>!</strong> or not, with <code>(context: &lt;key&gt;)</code> when it has a context key), then what a restart does (everyone back in Manual, no task carried over, launched helpers gone, autostart ones back idle, usage from zero, the waiting changes loaded).</li>
+<li><strong>Then it restarts.</strong> The Talker saves both to <code>restart_note</code> (<code>.claude/state/reset-instructions.md</code>) and sends the <code>ShutdownRequested(restart=True)</code> command (the core handles it).</li>
+<li><strong>Fallback.</strong> If the worker can't be reached, its task fails, or it doesn't answer within <code>restart_timeout</code> (120 s), the Talker saves its own last few exchanges instead and restarts anyway.</li>
+<li><strong>The next start.</strong> The note is the main tab's first input (<code>[Restart] The app was just restarted…</code>), and it is deleted once that turn has run. The Talker tells you where things stand and waits for your go.</li>
+<li><strong>Any stop that isn't a restart</strong> also deletes a leftover note.</li>
+<li>This builds on the <code>HANDOFF:</code> lines and the worker reset (both stay within one launch). A restart carries the same kind of note across launches.</li>
+</ul>
 <pre><code class="language-mermaid">flowchart TB
-    Wait[&quot;Wait for the next inbox item&quot;] --&gt; Send[&quot;Send it to the Talker session&quot;]
+    Wait[&quot;Wait for the next inbox item (_run)&quot;] --&gt; Send[&quot;Send it to the Talker session (_take_turn)&quot;]
     Send --&gt; Reply[&quot;Turn ends (result)&quot;]
-    Reply --&gt; Split[&quot;Split the reply: text and tags&quot;]
+    Reply --&gt; Split[&quot;Split the reply: text and tags (split_tags)&quot;]
     Split --&gt; Print[&quot;Publish the text as ResponseReady&lt;br/&gt;(correlated if it answers your input)&quot;]
-    Split --&gt; Tags[&quot;Run each tag as a Hub command&quot;]
+    Split --&gt; Tags[&quot;Run each tag's handler (_tags):&lt;br/&gt;most call a hub.* item&quot;]
     Tags -- &quot;result to tell (LOOK, refused)&quot; --&gt; Queue[&quot;Put [Status] item in the inbox&quot;]
     Print --&gt; Wait
     Queue --&gt; Wait
 </code></pre>
-<p><strong>Tags</strong> (v1: one task at a time, so no task ids; the Talker module remembers the current task):</p>
+<p><strong>Tags.</strong> Each tab's tags act on its partner agent. Every task has an id; the Talker module remembers each agent's open task (<code>open_tasks</code>, kept from <code>TaskUpdated</code>), so the Talker itself never writes one. Every <code>hub.*</code> below is an item on the Hub's menu, sent as <code>InvokeTool</code> by <code>TalkerModule.hub</code> through the router and the gate:</p>
 <table>
 <thead>
 <tr>
 <th>Tag</th>
-<th>Hub command</th>
+<th>Runs</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>&lt;&lt;WORK: task&gt;&gt;</code></td>
-<td><code>StartTask(task, context)</code>, context = the last few exchanges</td>
+<td><code>hub.start(text, agent_id=its partner, context)</code>, context = the last few exchanges; the Hub's item sends on <code>StartTask</code></td>
 </tr>
 <tr>
-<td><code>&lt;&lt;LOOK&gt;&gt;</code></td>
-<td><code>GetTaskStatus()</code>; the result, with recent activity, comes back as a <code>[Status]</code> item</td>
-</tr>
-<tr>
-<td><code>&lt;&lt;RESET: talker | worker&gt;&gt;</code></td>
-<td>Not a Hub item: resets its own session itself, or sends the <code>ResetRequested</code> command for the worker (the Hub handles it), only when you ask</td>
-</tr>
-<tr>
-<td><code>&lt;&lt;RESTART&gt;&gt;</code></td>
-<td>A <code>confirm</code> card first (in Auto too); on your Allow, <code>SendToTask</code> or <code>StartTask</code> asking for reset instructions, then the <code>ShutdownRequested(restart=True)</code> command (<a href="#the-talker-on-its-own">Restart</a> above), only when you ask for a restart</td>
+<td><code>&lt;&lt;LOOK&gt;&gt;</code>, <code>&lt;&lt;LOOK: agent&gt;&gt;</code></td>
+<td><code>hub.status(task_id)</code> for its partner's task, or the named agent's; the result, with recent activity, comes back as a <code>[Status]</code> item</td>
 </tr>
 <tr>
 <td><code>&lt;&lt;ASK: text&gt;&gt;</code></td>
-<td><code>SendToTask(text, resume=true)</code>: a question, extra instruction, or your answer to a NEED</td>
+<td><code>hub.send(text, task_id)</code>: a question, extra instruction, or your answer to a NEED; the Hub's item sends on <code>SendToTask(resume=true)</code></td>
 </tr>
 <tr>
 <td><code>&lt;&lt;PAUSE: text&gt;&gt;</code></td>
-<td><code>SendToTask(text, resume=false)</code></td>
+<td><code>hub.send(text, task_id, pause=true)</code>: <code>SendToTask(resume=false)</code></td>
 </tr>
 <tr>
-<td><code>&lt;&lt;CANCEL&gt;&gt;</code></td>
-<td><code>CancelTask()</code></td>
+<td><code>&lt;&lt;PASS&gt;&gt;</code></td>
+<td><code>hub.send(text=your message as typed, agent_id=its partner)</code>: into the agent's open task, or a new task if it has none</td>
+</tr>
+<tr>
+<td><code>&lt;&lt;CANCEL&gt;&gt;</code>, <code>&lt;&lt;CANCEL: agent&gt;&gt;</code></td>
+<td><code>hub.cancel(task_id)</code>: <code>CancelTask</code></td>
+</tr>
+<tr>
+<td><code>&lt;&lt;AGENTS&gt;&gt;</code></td>
+<td><code>hub.agents</code>; the list comes back as a <code>[Status]</code> item, only when you ask</td>
+</tr>
+<tr>
+<td><code>&lt;&lt;FOCUS: agent&gt;&gt;</code></td>
+<td><code>hub.focus(agent_id)</code> (the Talker only), after you said so</td>
 </tr>
 <tr>
 <td><code>&lt;&lt;ALLOW&gt;&gt;</code> / <code>&lt;&lt;DENY&gt;&gt;</code></td>
-<td><code>hub.answer(task_id, allow)</code> (the Hub's menu, the Talker only; it sends on <code>AnswerPermission</code>), only after you've said yes or no to a <code>permission</code> update</td>
+<td>An agent's card: <code>hub.answer(task_id, allow)</code> (the Talker only; the Hub passes it to the agent). A core card: the <code>AnswerPermissionRequest</code> command. Only after you've said yes or no. The app holds it to that: the tag counts only in a turn your message started, for a card that was already open when the message arrived (<code>open_card</code>, <code>card_clock</code>). In any other turn (a task update, a status, a card being read out) it is dropped, logged as a warning, and the Talker is told on a <code>[Status]</code> line before its next input; the card stays open</td>
 </tr>
 <tr>
 <td><code>&lt;&lt;MODE: manual&gt;&gt;</code></td>
-<td><code>hub.mode(worker, manual)</code> (the Hub's menu, the Talker only; Auto is refused there too), when you ask to switch the Main Assistant back to Manual. Manual only: any other mode is refused with a <code>[Status]</code> saying only you switch to Auto, with the button</td>
+<td><code>hub.mode(agent_id, manual)</code> (the Talker only; it sends on <code>SetPermissionMode</code>), when you ask to switch the agent back to Manual. Any other mode is refused with a <code>[Status]</code> saying only you switch to Auto, with the button</td>
+</tr>
+<tr>
+<td><code>&lt;&lt;RESET: talker | worker&gt;&gt;</code></td>
+<td>Not a Hub item: resets its own session itself (<code>reset_session</code>), or sends the <code>ResetRequested</code> command for its partner (the Hub handles it), only when you ask</td>
+</tr>
+<tr>
+<td><code>&lt;&lt;RESTART&gt;&gt;</code></td>
+<td>A <code>confirm</code> card first (in Auto too); on your Allow, <code>hub.send</code> or <code>hub.start</code> asking for reset instructions, then the <code>ShutdownRequested(restart=True)</code> command (<a href="#the-talker-on-its-own">Restart</a> above), only when you ask for a restart</td>
 </tr>
 <tr>
 <td><code>&lt;&lt;SHOW: path&gt;&gt;</code></td>
-<td>Not a Hub command: <code>IPageOpener.open(path)</code> (the HTML viewer's <code>viewer.open</code>), opening an HTML file in the <a href="#html-viewer">HTML viewer</a>, only when you ask it to open one</td>
+<td>Not a Hub item: <code>show_page</code> → <code>IPageOpener</code> (the HTML viewer's <code>viewer.open</code>), opening an HTML file in the <a href="#html-viewer">HTML viewer</a>, only when you ask it to open one</td>
 </tr>
 <tr>
 <td><code>&lt;&lt;SHOW: path | "quote" | heading&gt;&gt;</code></td>
-<td>Not a Hub command: <code>IPageOpener.open(path, quote, heading)</code> (the HTML viewer's <code>viewer.highlight</code>), opening the file and highlighting the quoted part, when it's talking about one part of a page. If the quote isn't on the page, a <code>[Status]</code> says so</td>
+<td>Not a Hub item: the same, with the quote and heading (the HTML viewer's <code>viewer.highlight</code>), opening the file and highlighting the quoted part, when it's talking about one part of a page. If the quote isn't on the page, a <code>[Status]</code> says so</td>
 </tr>
 <tr>
 <td><code>&lt;&lt;THEME: words&gt;&gt;</code></td>
-<td>Not a Hub command: in the reply to your first message, up to five words about it, published once as <code>SessionTheme</code> for the <a href="../architecture/core.html#logging">log folder</a> name. Without it, the first words of your message are used</td>
+<td>Not a Hub item: in the reply to your first message, up to five words about it, published once as <code>SessionTheme</code> for the <a href="../architecture/core.html#logging">log folder</a> name. Without it, the first words of your message are used</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Talker prompt, in short:</strong> you're the voice of a personal assistant; keep replies short and conversational; you can't do work yourself, so hand anything substantial over with <code>WORK</code>; never claim work is done until a <code>[Task update: done]</code> arrives; infer from context whether the user means continue, pause, or cancel, and never ask them for keywords. You and the Main Assistant are one assistant to the user. It also gets the facts about the system: what the Main Assistant can read and write, that nobody can grant permissions by chat, the worker's permission mode (Manual at launch; only the user switches to Auto), and where the logs are. It must not state anything about the system beyond those facts. HTML files always open in the HTML viewer: it writes the path (the chat shows an Open in viewer button) and never offers or asks for the default browser. A <code>[Viewer] snip</code> line means an image of part of a page is attached; it answers about the image, and hands real work on it to the Main Assistant with the snip's path.</p>
+<p><strong>Talker prompt, in short</strong> (<code>talker/prompt.py</code>, one design for every tab):</p>
+<ul>
+<li>You're the voice of a personal assistant; keep replies short and conversational.</li>
+<li>You can't do work yourself, so hand anything substantial over with <code>WORK</code>; never claim work is done until a <code>[Task update: done]</code> arrives.</li>
+<li>Infer from context whether the user means continue, pause, or cancel, and never ask them for keywords.</li>
+<li>You and the Main Assistant are one assistant to the user.</li>
+<li>The facts about the system: what the Main Assistant can read and write, the worker's permission mode (Manual at launch; only the user switches to Auto), that only the user allows or denies a permission request, and where the logs are. It must not state anything about the system beyond those facts.</li>
+<li>HTML files always open in the HTML viewer: it writes the path (the chat shows an Open in viewer button) and never offers or asks for the default browser.</li>
+<li>A <code>[Viewer] snip</code> line means an image of part of a page is attached; it answers about the image, and hands real work on it to the Main Assistant with the snip's path.</li>
+<li>With the door, a note says its <code>modules</code> tools reach every module's menu, for quick things.</li>
+</ul>
 <h2 id="the-main-assistant-on-its-own">The Main Assistant on its own</h2>
-<p><code>SessionTaskAgent</code> turns <code>ITaskAgent</code> calls into session messages and session events into reports. It keeps an internal <strong>mode</strong>; outside it is only <code>active</code> or <code>idle</code> (<a href="../api/agents.html#agentstate"><code>AgentState</code></a>: idle in <code>idle</code> and <code>paused</code>, active otherwise), and the Hub's <code>TaskState</code> is the task's view.</p>
+<p><code>SessionTaskAgent</code> turns <code>ITaskAgent</code> calls into session messages and session events into reports. Every big agent runs on it; this section says "the Main Assistant" for the one you meet first. It keeps an internal <strong>mode</strong> (<code>_Mode</code>, ten values); outside it is only <code>active</code> or <code>idle</code> (<a href="../api/agents.html#agentstate"><code>AgentState</code></a>: idle in <code>idle</code> and <code>paused</code>, active otherwise), and the Hub's <code>TaskState</code> is the task's view.</p>
 <pre><code class="language-mermaid">stateDiagram-v2
     [*] --&gt; idle
-    idle --&gt; working: assign → send task (or an answer: the same task id)
+    idle --&gt; working: assign → send task (or an answer, the same task id)
     paused --&gt; working: assign → drops the stopped task for the new one
     working --&gt; settling: result, no tag (or its card open) → report turn_end
     settling --&gt; idle: the Hub answers wait → drop the task (session and open approval kept for it)
     settling --&gt; idle: the Hub answers done → report done
-    settling --&gt; working: an approval's outcome or a message came meanwhile → send it
-    working --&gt; idle: result is an error we didn't cause → report failed
+    settling --&gt; closing_tabs: done, but it used Chrome and closed no tab → one more turn
+    closing_tabs --&gt; idle: result → report done
+    settling --&gt; working: an approval's outcome came meanwhile → send it
+    settling --&gt; replying: a message came meanwhile → send it
+    working --&gt; idle: result is an error we didn't cause, or the process exited → report failed
     working --&gt; asking: result ends with NEED → report need, drop the task
     asking --&gt; idle: the Hub has the report
-    working --&gt; interrupting: message() or cancel()
-    interrupting --&gt; replying: interrupted result (message) → send wrapped message
-    interrupting --&gt; idle: interrupted result (cancel)
-    replying --&gt; working: result → report reply, then send &quot;continue&quot; (resume)
+    working --&gt; interrupting: message()
+    interrupting --&gt; replying: interrupted result → send wrapped message
+    replying --&gt; working: result → report reply, then send continue (resume)
     replying --&gt; paused: result → report reply (no resume)
     paused --&gt; working: message(resume) → send it
+    paused --&gt; replying: message(no resume) → send it
     paused --&gt; idle: cancel()
+    working --&gt; cancelling: cancel() → interrupt (also from replying, interrupting)
+    cancelling --&gt; idle: interrupted result, or the process closed after cancel_timeout
+    working --&gt; compacting: HANDOFF, an agent with Chrome → /compact
+    compacting --&gt; working: result → send the continued-after-compacting message
 </code></pre>
 <ul>
-<li>
-<p><strong>A question is a message:</strong> after a <code>NEED</code> the agent holds no task and takes new work. The answer comes back as <code>assign</code> of the same task id with <code>question_key</code> set: in the live session if that still has the question (nothing ran since), otherwise in a fresh one, whose first message adds the module's notes for the key (<code>set_context</code>; by default the handoff note). Design: <a href="../architecture/agents.html#questions-are-messages">questions are messages</a>.</p>
-</li>
-<li>
-<p><strong>The Hub decides wait or done</strong> (built 2026-11-13): a turn with no tag, or with its card still open, puts the agent in <code>settling</code> (active, so nothing new is given to it; a message meanwhile is held) and sends <code>turn_end</code> with the task's key. The Hub's answer: <code>wait</code> → the task ends waiting: dropped like a <code>need</code> (<code>_asked</code> set, so the live session takes it back), its open approval parked in the gate, and what came while settling goes to the Hub as the task's <code>progress</code>; the agent is idle and free. An approval answered later reports its outcome the same way, and the Hub gives the task back with it. <code>done</code> → the end-of-task Chrome check, then <code>done</code> as before; a message or outcome that came meanwhile carries the task on instead. If its card was answered meanwhile and the action is still running, it waits for the outcome as before. Design: <a href="../architecture/agents.html#task-state">a waiting task ends with a note</a>.</p>
-</li>
-<li><strong>Interrupt isn't failure:</strong> in <code>interrupting</code> the agent knows it caused the <code>error_during_execution</code> result (<a href="spike.html#findings">spike finding</a>) and doesn't report <code>failed</code>.</li>
+<li><strong>A question is a message:</strong> after a <code>NEED</code> the agent holds no task and takes new work. The answer comes back as <code>assign</code> of the same task id with <code>question_key</code> set: in the live session if that still has the question (nothing ran since), otherwise in a fresh one, whose first message adds the module's notes for the key (<code>set_context</code>; by default the handoff note). Design: <a href="../architecture/agents.html#questions-are-messages">questions are messages</a>.</li>
+<li><strong>The Hub decides wait or done:</strong> a turn with no tag, or with its card still open, puts the agent in <code>settling</code> (active, so nothing new is given to it; a message meanwhile is held) and sends <code>turn_end</code> with the task's key.</li>
+<li><strong><code>wait</code>:</strong> the task ends waiting. It is dropped like a <code>need</code> (<code>_asked</code> set, so the live session takes it back), its open approval parked in the gate (<code>PermissionGate.park</code>), and what came while settling goes to the Hub as the task's <code>progress</code>; the agent is idle and free. An approval answered later reports its outcome the same way, and the Hub gives the task back with it.</li>
+<li><strong><code>done</code>:</strong> the end-of-task Chrome check, then <code>done</code>; a message or outcome that came meanwhile carries the task on instead. If its card was answered meanwhile and the action is still running, it waits for the outcome.</li>
+<li>Design: <a href="../architecture/agents.html#task-state">a waiting task ends with a note</a>.</li>
+<li><strong>Interrupt isn't failure:</strong> in <code>interrupting</code> the agent knows it caused the <code>error_during_execution</code> result (<a href="spike.html#findings">spike finding</a>) and doesn't report <code>failed</code>. A turn that finishes on its own before the interrupt lands drops the message and ends as a normal turn (logged).</li>
 <li><strong><code>message</code> and <code>cancel</code> return as soon as the interrupt is sent</strong>; the rest happens as events arrive. So the Hub never waits on the agent while the agent is reporting to the Hub.</li>
-<li><strong>Cancel fallback:</strong> if no <code>result</code> arrives within a few seconds of the interrupt, close the process; the next task starts a fresh session.</li>
+<li><strong>Cancel fallback:</strong> if no <code>result</code> arrives within <code>cancel_timeout</code> (5 s) of the interrupt, the process is closed; the next task starts a fresh session.</li>
 <li><strong>Reports and events while working:</strong></li>
-<li>every <code>assistant</code> text or tool call → <code>AgentActivity</code> (terminal 2)</li>
+<li>every <code>assistant</code> text or tool call → <code>AgentActivity</code> (the worker pane, terminal 2)</li>
 <li>a text note mid-turn → <code>ReportTask(progress)</code></li>
+<li>a <code>STATUS:</code> line → <code>ReportTask(milestone)</code></li>
 <li><code>state</code> changes (active / idle) → <code>AgentStateChanged</code></li>
 <li>every call (and each turn's result) → <a href="../api/agents.html#sessionusage"><code>SessionUsage</code></a>, when the numbers changed</li>
 </ul>
 <h3 id="fresh-sessions-and-handoffs">Fresh sessions and handoffs</h3>
-<p>Every call resends the session's whole conversation, so the cost of a step grows with everything before it. On 2026-10-27 one task carried four features and grew from 39k to 273k tokens a call. Its code edits were also poorly batched: the same file edited again and again, each edit a full step at that size. So (<a href="../architecture/decisions.html#decided">decision</a>):</p>
+<p>Every call resends the session's whole conversation, so the cost of a step grows with everything before it. Measured 2026-10-27: one task carried four features and grew from 39k to 273k tokens a call. Its code edits were also poorly batched: the same file edited again and again, each edit a full step at that size. So (<a href="../architecture/decisions.html#decided">decision</a>):</p>
 <ul>
-<li><strong>A fresh session per task</strong> (<code>fresh_sessions = true</code>): <code>assign</code> closes a used session and starts a new one, back at the fixed ~31k (system prompt and tools). The task text and its change note in <code>docs/next-steps/</code> carry what it needs; decisions live in the docs, not in an old conversation.</li>
+<li><strong>A fresh session per task</strong> (<code>fresh_sessions = true</code>): <code>assign</code> closes a used session and starts a new one, back at the fixed base of about 31k when measured (system prompt and tools). The task text and its change note in <code>docs/next-steps/</code> carry what it needs; decisions live in the docs, not in an old conversation.</li>
 <li><strong>Handoffs inside a task:</strong> the prompt asks it to judge whether a task holds separate, big parts. If so, after each part it updates the docs, writes what's done and next into the change note, and ends with <code>HANDOFF: &lt;note&gt;</code>. The agent closes the session, starts a fresh one, and sends <code>Task, continued in a fresh session: &lt;text&gt; … read the handoff in &lt;note&gt; first</code>. Same task id, so the Hub and Talker see a <code>progress</code> report, not a new task. After <code>max_handoffs</code> (3) in one task it asks you (<code>need</code>) instead.</li>
-<li><strong>Chrome agents hand off in place</strong> (built 2026-11-10): Chrome ties an agent's tab group to its <code>claude</code> session id, so a new process loses the tabs while <code>/compact</code> keeps them (a spike on 2026-11-10: <code>/clear</code> gave a new id and lost the tab, <code>/compact</code> kept both). An agent started with <code>--chrome</code> (the job agent) answers a <code>HANDOFF:</code> by compacting its running session, then sends "Task, continued after your context was compacted …" with the note; messages that arrive meanwhile go in after it. If the compact fails, it starts a fresh session as above, and the note's URLs reopen the tabs. Every agent's prompt says to put each tab's URL and state in the note and save form work before a <code>HANDOFF:</code>. A new task still starts fresh.</li>
-<li><strong>Chrome agents close their tabs</strong> (built 2026-11-10): every agent's prompt says to close a tab (<code>tabs_close_mcp</code>) once its page is done, and the rest before the final reply, except one the user should act on (a filled form for you to submit), named in the reply. Tabs stay across a handoff, while a question is open, and when a task is cancelled or fails, so you can see where it stopped. If a task used Chrome and its last turn closed no tab, the app sends one short turn asking it to close what it no longer needs before it reports the task done. Listing and closing its own tabs asks no card.</li>
+<li><strong>Chrome agents hand off in place:</strong></li>
+<li>Chrome ties an agent's tab group to its <code>claude</code> session id, so a new process loses the tabs while <code>/compact</code> keeps them (tested on 2026-11-10: <code>/clear</code> gave a new id and lost the tab, <code>/compact</code> kept both).</li>
+<li>An agent started with <code>--chrome</code> (the job agent) answers a <code>HANDOFF:</code> by compacting its running session (mode <code>compacting</code>), then sends "Task, continued after your context was compacted …" with the note; messages that arrive meanwhile go in after it.</li>
+<li>If the compact fails, it starts a fresh session as above, and the note's URLs reopen the tabs.</li>
+<li>Every agent's prompt says to put each tab's URL and state in the note and save form work before a <code>HANDOFF:</code>. A new task still starts fresh.</li>
+<li><strong>Chrome agents close their tabs:</strong></li>
+<li>Every agent's prompt says to close a tab (<code>tabs_close_mcp</code>) once its page is done, and the rest before the final reply, except one the user should act on (a filled form for you to submit), named in the reply.</li>
+<li>Tabs stay across a handoff, while a question is open, and when a task is cancelled or fails, so you can see where it stopped.</li>
+<li>If a task used Chrome and its last turn closed no tab, the app sends one short turn (mode <code>closing_tabs</code>) asking it to close what it no longer needs before it reports the task done.</li>
+<li>Listing and closing its own tabs asks no card.</li>
 <li><strong>Reset</strong> (<a href="../api/infra.html#sessiontaskagent"><code>SessionTaskAgent.reset</code></a>, from <code>ResetRequested</code>): idle, the session closes now; mid-task, it gets a message asking for a handoff note, and its <code>HANDOFF:</code> reply hands off as above.</li>
-<li><strong>Context reminder</strong> (<code>[modules.main_assistant] context_reminder = 150000</code>, 0 = off): the first time the worker's context passes it during a task, <code>SessionTaskAgent</code> sends a <code>[Context check]</code> message the same way as a mid-task message (it interrupts the current step, then carries on): find a safe point, write what's done and next into the change note, and end with <code>HANDOFF:</code>, which hands off as above. Once per crossing (the shared <a href="../api/infra.html#contextwatch"><code>ContextWatch</code></a>); a fresh session re-arms it. While the task waits on you (a permission request) it's held and sent once the task works again. You hear about it through the Talker's own warning and the <code>progress</code> "Handed off…" report.</li>
-<li><strong>Batching</strong>, with no interrupts and no extra steps: an interrupt costs a full step and balloons the context, which is what batching is meant to prevent. (1) The worker's prompt always says to read each file once and make all its changes in one pass, and that this never means skipping the architecture-check, tests or ruff. (2) The edit hook (<code>scripts/hooks/edit_tracker.py</code>, <code>.claude/settings.json</code> matcher <code>Edit|Write|MultiEdit|NotebookEdit</code>) adds a note to the edit itself on the second edit to a file in a task, once per file. The worker's process carries <code>ASSISTANT_AGENT</code>, <code>ASSISTANT_TASK_FILE</code> and <code>ASSISTANT_EDIT_NOTE</code> (from <code>hook_env</code>); <code>SessionTaskAgent</code> writes the task id to that file at each <code>assign</code> (<code>.claude/state/main_assistant-task.txt</code>), so the count survives handoffs. <code>SessionTaskAgent</code> logs the same moment (main log, and <code>batching note: a.md</code> in the worker's pane). Off switch: <code>[modules.main_assistant] edit_note = false</code> (the prompt line stays). Your own Claude Code sessions keep the hook as before: <code>Edit</code> and <code>Write</code> only, a note on every repeat.</li>
+<li><strong>Context reminder</strong> (<code>context_reminder = 150000</code> in an agent's config, 0 = off):</li>
+<li>The first time the worker's context passes it during a task, <code>SessionTaskAgent</code> sends a <code>[Context check]</code> message the same way as a mid-task message (it interrupts the current step, then carries on): find a safe point, write what's done and next into the change note, and end with <code>HANDOFF:</code>, which hands off as above.</li>
+<li>Once per crossing (the shared <a href="../api/infra.html#contextwatch"><code>ContextWatch</code></a>); a fresh session re-arms it.</li>
+<li>While the task waits on you (a permission request) it's held and sent once the task works again.</li>
+<li>You hear about it through the Talker's own warning and the <code>progress</code> "Handed off…" report.</li>
+<li><strong>Batching</strong>, with no interrupts and no extra steps: an interrupt costs a full step and balloons the context, which is what batching is meant to prevent.</li>
+<li><strong>The prompt.</strong> The worker's prompt always says to read each file once and make all its changes in one pass, and that this never means skipping the architecture-check, tests or ruff.</li>
+<li><strong>The edit hook</strong> (<code>scripts/hooks/edit_tracker.py</code>, <code>.claude/settings.json</code> matcher <code>Edit|Write|MultiEdit|NotebookEdit</code>) adds a note to the edit itself on the second edit to a file in a task, once per file.</li>
+<li><strong>How the hook knows the task.</strong> The agent's process carries <code>ASSISTANT_AGENT</code>, <code>ASSISTANT_TASK_FILE</code> and <code>ASSISTANT_EDIT_NOTE</code> (from <code>hook_env</code>); <code>SessionTaskAgent</code> writes the task id to that file at each <code>assign</code> (<code>.claude/state/&lt;agent id&gt;-task.txt</code> in its workspace), so the count survives handoffs.</li>
+<li><strong>The log.</strong> <code>SessionTaskAgent</code> logs the same moment (main log, and <code>batching note: a.md</code> in the worker's pane).</li>
+<li><strong>Off switch:</strong> <code>edit_note = false</code> in the agent's config (the prompt line stays).</li>
+<li><strong>Your own Claude Code sessions</strong> get the hook for <code>Edit</code> and <code>Write</code> only, with a note on every repeat.</li>
 <li><strong>Debugging and broad searches</strong> go to the <code>debugger</code> subagent (Claude Code's own subagents, <code>.claude/agents/debugger.md</code>, sonnet): it loops in its own small context and returns only the cause, the fix, and the proof. It runs inside the Main Assistant's process, so the Hub doesn't see it as a task; stopping the Main Assistant stops it too.</li>
 </ul>
-<h3 id="loading-new-code">Loading new code</h3>
-<p>After changing a main-app module and passing its tests, the Main Assistant ends its turn with a last line <code>RELOAD: &lt;module id&gt;</code> (add <code>now</code> to cut in on a busy module) or <code>ADD_MODULE: &lt;package&gt;</code> for a brand-new one (<a href="../architecture/core.html#reloading-a-modules-code">reloading</a>). <code>SessionTaskAgent</code> reads it with <code>agent_tags.last_line</code>:</p>
-<ul>
-<li><strong>Manual and Auto alike:</strong> it opens a permission request (<code>{"app_command", "action"}</code>, <code>PermissionGate.ask(..., always=True)</code>), shown as an Allow / Deny card; your answer through <code>AnswerPermission</code> sends the command or not. The core accepts <code>ReloadModule</code> / <code>AddModule</code> only from you or a module that provides <code>ITaskAgent</code>.</li>
-<li><strong>Then:</strong> the outcome goes back to its session (<code>[App] Reloaded voice_in: done.</code> or <code>failed: …</code>, then "Continue the task…").</li>
-<li><strong>Refused:</strong> reloading <code>main_assistant</code> itself, with a message. Core, contracts, <code>infra</code> and <code>app_kit</code> changes still need a restart, which its prompt says.</li>
-<li><strong>Known waits:</strong> reloading the Agent Hub from inside a task waits out its timeout (its own task is open), unless <code>now</code>; and the Main Assistant stays "working" while a Manual request waits for your answer.</li>
-</ul>
 <pre><code class="language-mermaid">stateDiagram-v2
-    working --&gt; restarting: result ends with HANDOFF (under max) → report progress
-    replying --&gt; restarting: reply ends with HANDOFF (asked to reset, or the context reminder)
-    restarting --&gt; working: fresh session → send &quot;continued… read &lt;note&gt;&quot;
-    working --&gt; asking: HANDOFF after max handoffs → report need (the answer: a fresh session on the note)
+    working --&gt; working: result ends with HANDOFF (under max) → report progress, fresh session, send the continued message naming the note
+    working --&gt; compacting: the same for an agent with Chrome → /compact in this session
+    compacting --&gt; working: compacted → send the continued-after-compacting message (if it failed, a fresh session)
+    replying --&gt; working: reply ends with HANDOFF (asked to reset, or the context reminder) → hands off the same way
+    working --&gt; asking: HANDOFF after max handoffs → report need (the answer starts a fresh session on the note)
 </code></pre>
+<h3 id="loading-new-code">Loading new code</h3>
+<p>After changing a main-app module and passing its tests, the Main Assistant loads it with a menu call, never a line in its reply: <code>modules.reload</code> with the module's id (and <code>now</code> to cut in on a busy module, only when you asked for that), or <code>modules.add</code> with the package of a brand-new one (<a href="../architecture/core.html#reloading-a-modules-code">reloading</a>). Both are items on the core's menu, reached through the door like any tool. There is no <code>RELOAD:</code> or <code>ADD_MODULE:</code> line any more.</p>
+<ul>
+<li><strong>One road, Manual and Auto alike:</strong> the call passes the core's one gate. The items are marked <code>ask="always"</code>, so the permissions handler shows you a confirm card, and on your Allow the core sends <code>ReloadModule</code> or <code>AddModule</code> itself. No module may send those commands.</li>
+<li><strong>The call answers at once</strong> ("Asked the user on a card"): nothing is loaded yet, and the old code still runs. The task doesn't wait on the card.</li>
+<li><strong>Then:</strong> the outcome (allowed and done, allowed but failed with the old code kept, or denied) reaches the agent later as a <code>[permissions]</code> note at the end of a message, never inside the turn that made the call.</li>
+<li><strong>So the call is its last step:</strong> the shared door note in its prompt (<code>DOOR_PROMPT</code>) tells it to run, test and claim nothing that needs the new code before that note, not to call again, and to say in its summary that the load waits on your card and what to check once it's in. Only the prompt holds this (<a href="prompt-only-rules.html">rules only a prompt enforces</a>).</li>
+<li><strong>Its own module:</strong> <code>now</code> on the module that runs the caller is refused ("your own module"), since it would cut the session and lose the task. The check is in the menu item's own code, which runs after your Allow, so the card still shows and the refusal arrives as the outcome note. Without <code>now</code> the reload of its own module waits until its task has ended. Core, contracts, <code>infra</code> and <code>app_kit</code> changes still need a restart, which its prompt says.</li>
+<li><strong>Module agents never load code:</strong> the developer rules tell them to say in their summary what needs loading.</li>
+<li><strong>Known wait:</strong> a reload waits while the module to reload is busy (<code>busy()</code>), up to <code>core.reload_idle_timeout</code>, then fails, unless <code>now</code>. The Agent Hub is busy while any agent holds a task or a message waits on a card.</li>
+</ul>
 <h3 id="permission-mode">Permission mode</h3>
-<p>The Main Assistant runs in one of two <a href="../api/agents.html#permissionmode"><code>PermissionMode</code></a>s. The mode lives in memory in <code>SessionTaskAgent</code>, and every launch starts in <strong>Manual</strong>: it isn't saved.</p>
+<p>Each agent runs in one of two <a href="../api/agents.html#permissionmode"><code>PermissionMode</code></a>s. The mode lives in memory in <code>SessionTaskAgent</code> and in the core's Callers port, and every launch starts in <strong>Manual</strong>: it isn't saved.</p>
 <table>
 <thead>
 <tr>
@@ -577,20 +743,47 @@
 <tr>
 <td><strong>Auto</strong></td>
 <td>Full permissions, no cards, except <code>git push</code>, which is refused. It pauses on its own before very risky steps</td>
-<td><code>--permission-mode bypassPermissions</code>, <code>--disallowedTools</code> with <code>git push</code> and <code>git push *</code> for PowerShell and Bash, the same standing rules and prompt tool, plus the risky-step rule in its prompt</td>
+<td><code>--permission-mode bypassPermissions</code>, <code>--disallowedTools</code> with <code>git push</code> and <code>git push *</code> for PowerShell and Bash, <code>--settings</code> with the push hook, the same standing rules and prompt tool, plus the risky-step rule in its prompt</td>
 </tr>
 </tbody>
 </table>
 <ul>
-<li><strong>Who switches:</strong> <code>SetPermissionMode(agent_id, mode)</code> goes to the core (<a href="../architecture/decisions.html">D2</a>). Its Callers port records the mode, then the core calls the agent's <code>set_permission_mode</code> (reverted if the agent refuses) and publishes <code>PermissionModeChanged(agent_id, mode, applies, answered)</code>. Auto only when the stamped sender is you (the temp UI's toggle in that agent's tab) or the core. The Talker can only switch back to Manual (<code>&lt;&lt;MODE: manual&gt;&gt;</code>, through <code>hub.mode</code>, which the Hub sends on), and the Main Assistant has no route to the command. An agent's own switch to Auto is refused unless Callers already says Auto.</li>
+<li><strong>Who switches:</strong> <code>SetPermissionMode(agent_id, mode)</code> goes to the core (<a href="../architecture/decisions.html">D2</a>), handled by <code>App._set_mode</code>.</li>
+<li>Its Callers port records the mode, then the core calls the agent's <code>set_permission_mode</code> (the old mode is put back if the agent refuses). The agent publishes <code>PermissionModeChanged(agent_id, mode, applies, answered)</code>.</li>
+<li>Auto only when the stamped sender is you (the temp UI's toggle in that agent's tab) or the core.</li>
+<li>The Talker can only switch back to Manual (<code>&lt;&lt;MODE: manual&gt;&gt;</code>, through <code>hub.mode</code>, which the Hub sends on), and the Main Assistant has no route to the command.</li>
+<li>An agent's own switch to Auto is refused unless Callers already says Auto.</li>
 <li><strong>When it takes effect</strong> (<code>applies</code>):</li>
 <li><strong>idle:</strong> <code>now</code>. The next session's command is built for the new mode, since <code>ClaudeSession</code> reads its command on every start.</li>
-<li><strong>to Auto while a task runs:</strong> <code>now</code> (built 2026-11-08). The process isn't switched to <code>bypassPermissions</code> live: the <code>git push</code> block is a launch flag and can't be added to a running process. It keeps its Manual mode and the agent (<code>SessionTaskAgent</code>) answers its permission requests: every tool is allowed with no card, except a PowerShell or Bash command containing <code>git push</code>, which is refused. A card already open is answered the same way, and the Hub closes it (<code>permission allowed (Auto)</code>). Mid-turn the session is interrupted with the Auto rules (the risky-step rule included), answers briefly, then carries on; while it waits on you, the rules go with your next message. The next task or handoff starts a real Auto session.</li>
-<li><strong>to Manual while a task runs:</strong> <code>now</code>. A process started in Auto is switched with the <code>set_permission_mode</code> control request (<code>acceptEdits</code>); one started in Manual just stops being answered by the agent, so cards come back. The session gets the Manual rules with its next message (no interrupt). If the control request fails, it's <code>next_task</code>.</li>
-<li><strong>Risky steps in Auto:</strong> the prompt tells it to end its turn with <code>NEED: Risky: &lt;what and why&gt;</code> before deleting data beyond the task, rewriting git history, changing secrets or settings, installing or removing packages, spending money or calling a paid service, sending anything outside the machine, or anything else hard to undo, and to ask when unsure. It reuses the normal <code>need</code> path; your answer continues the task through <code>SendToTask</code>. This rests on the model's judgment, not a hard stop.</li>
-<li><strong>The one hard limit:</strong> the <code>git push</code> block holds under <code>bypassPermissions</code> with no prompt (checked against the real <code>claude</code>, 2026-11-02). It only catches a direct <code>git push</code>, not <code>git -C x push</code> or a script that pushes.</li>
+<li><strong>to Auto while a task runs:</strong> <code>now</code>.<ul>
+<li>The process isn't switched to <code>bypassPermissions</code> live: the <code>git push</code> block (the launch rules and the hook) is set at launch and can't be added to a running process.</li>
+<li>It keeps its Manual mode and the agent's <code>PermissionGate</code> answers its permission requests: every tool is allowed with no card, except a PowerShell or Bash command that runs <code>git push</code> anywhere in it (<code>is_git_push</code>, the same pattern as the hook), which is refused.</li>
+<li>A card already open for a tool is answered the same way, and the Hub closes it (<code>permission allowed (Auto)</code>).</li>
+<li>Mid-turn the session is interrupted with the Auto rules (the risky-step rule included), answers briefly, then carries on; while it waits on you, the rules go with your next message.</li>
+<li>The next task or handoff starts a real Auto session.</li>
 </ul>
-<p><strong>Worker prompt, in short:</strong> you're the Main Assistant doing tasks handed to you; you and the Talker are one assistant to the user; your exact access is listed (built from config: folders and the allowed commands, by mode: in Manual, if a task needs more, just use the tool and you're asked; in Auto, full permissions except <code>git push</code>, plus the risky-step rule above); before each major step write one short progress line; if you need a decision from the user, stop and end your turn with a last line <code>NEED: &lt;question&gt;</code>; when finished, end with a short summary of what you did; every step resends the whole conversation, so batch reads and edits (read each file once, all its changes in one pass; this never means skipping the architecture-check, tests or ruff), split separate big parts across handoffs (<code>HANDOFF: &lt;note&gt;</code>), and keep decisions in the docs; hand debugging loops and broad searches to the <code>debugger</code> subagent; to show the user an HTML file, write <code>&lt;&lt;SHOW: full path&gt;&gt;</code> on its own line, never open it in the default browser; to load changed module code, end with <code>RELOAD: &lt;id&gt;</code> or <code>ADD_MODULE: &lt;package&gt;</code> (<a href="#loading-new-code">above</a>).</p>
+</li>
+<li><strong>to Manual while a task runs:</strong> <code>now</code>. A process started in Auto is switched with the <code>set_permission_mode</code> control request (<code>acceptEdits</code>); one started in Manual just stops being answered by the agent, so cards come back. The session gets the Manual rules with its next message (no interrupt). If the control request fails, it's <code>next_task</code>.</li>
+<li><strong>Risky steps in Auto:</strong> the prompt tells it to end its turn with <code>NEED: Risky: &lt;what and why&gt;</code> before deleting data beyond the task, rewriting git history, changing secrets or settings, installing or removing packages, spending money or calling a paid service, sending anything outside the machine, or anything else hard to undo, and to ask when unsure. It reuses the normal <code>need</code> path; your answer gives the task back through <code>SendToTask</code>. This rests on the model's judgment, not a hard stop.</li>
+<li><strong>The one hard limit:</strong> the <code>git push</code> block holds under <code>bypassPermissions</code> with no prompt (checked against the real <code>claude</code>, 2026-11-02). It is held three ways; the hook and the gate read one shared pattern (<code>infra/git_push.py</code>), the launch rules don't:</li>
+<li>the launch rules (<code>AUTO_BLOCKED</code>, plain prefix rules) refuse a command that starts with <code>git push</code>;</li>
+<li>the PreToolUse hook <code>scripts/hooks/block_git_push.py</code>, which <code>agent_profile.push_hook</code> passes in <code>--settings</code> to a session started in Auto, refuses a push anywhere in a command (<code>git -C x push</code>, <code>git -c a=b push</code>, <code>git --git-dir x push</code>, a quoted <code>git.exe</code>);</li>
+<li><code>is_git_push</code> in the <code>PermissionGate</code> refuses it for a session switched to Auto live.</li>
+<li>It does not catch a push inside a script or behind an alias.</li>
+<li><strong>What Auto never skips:</strong> the core's <code>ask="always"</code> menu items (a reload or an add of code among them), and the Talker's restart card.</li>
+</ul>
+<p><strong>Worker prompt, in short</strong> (<code>WORKER_PROMPT</code> and <code>COORDINATOR_BLOCK</code> in the <code>main_assistant</code> module, with the shared block from <code>AgentProfile</code>):</p>
+<ul>
+<li>You're the Main Assistant doing tasks handed to you; you and the Talker are one assistant to the user.</li>
+<li>Your exact access is listed (built from config: folders and the allowed commands, by mode: in Manual, if a task needs more, just use the tool and you're asked; in Auto, full permissions except <code>git push</code>, plus the risky-step rule above).</li>
+<li>Before each major step write one short progress line.</li>
+<li>If you need a decision from the user, stop and end your turn with a last line <code>NEED: &lt;question&gt;</code>; when finished, end with a short summary of what you did.</li>
+<li>Every step resends the whole conversation, so batch reads and edits (read each file once, all its changes in one pass; this never means skipping the architecture-check, tests or ruff), split separate big parts across handoffs (<code>HANDOFF: &lt;note&gt;</code>), and keep decisions in the docs.</li>
+<li>Hand debugging loops and broad searches to the <code>debugger</code> subagent.</li>
+<li>To show the user an HTML file, write <code>&lt;&lt;SHOW: full path&gt;&gt;</code> on its own line, never open it in the default browser.</li>
+<li>To load changed module code, call <code>modules.reload</code> or <code>modules.add</code> on the core's menu as the last step (<a href="#loading-new-code">above</a>).</li>
+<li>As the coordinator: use the Hub's menu (<code>hub.agents</code>, <code>hub.start</code>, <code>hub.status</code>, <code>hub.send</code>, <code>hub.cancel</code>, <code>hub.suggest_focus</code>) and launch a helper (<code>agents.launch</code>) only when the user asked for one.</li>
+</ul>
 <p><strong>Messages it sends to its session:</strong></p>
 <table>
 <thead>
@@ -617,6 +810,10 @@
 <td><code>Task, continued in a fresh session: &lt;text&gt;</code> … <code>wrote a handoff in &lt;note&gt;. Read it first…</code> plus <code>Context: &lt;context&gt;</code></td>
 </tr>
 <tr>
+<td>After a handoff kept in the session (an agent with Chrome)</td>
+<td><code>Task, continued after your context was compacted: &lt;text&gt;</code> … <code>You wrote a handoff in &lt;note&gt;. Read it first…</code></td>
+</tr>
+<tr>
 <td>Reset mid-task (as a mid-task message)</td>
 <td><code>The user asked to reset your session. … end with the line HANDOFF: &lt;that note's path&gt;.</code></td>
 </tr>
@@ -629,26 +826,42 @@
 <td><code>Answer to your question in task &lt;id&gt; ("&lt;question&gt;"): &lt;answer&gt;</code>; in a fresh session plus <code>[App] This is a fresh session: …</code> and the module's notes for the question's key</td>
 </tr>
 <tr>
+<td>An approval's outcome (a helper launch)</td>
+<td><code>[App] &lt;action&gt;: &lt;outcome&gt; Continue the task. …</code></td>
+</tr>
+<tr>
+<td>Before a Chrome task ends, if its last turn closed no tab</td>
+<td><code>[App] Before this task ends: you used Chrome in it. Close each of your Chrome tabs you don't need any more …</code></td>
+</tr>
+<tr>
+<td>After a live mode switch, at the end of its next message</td>
+<td><code>[App] The user switched you to &lt;Manual or Auto&gt; mode. From now on: …</code></td>
+</tr>
+<tr>
+<td>The Hub's feed, at the end of its next message</td>
+<td>the waiting lines as one block (other agents' milestones and ends, focus moves, notices; the <code>[permissions]</code> note with a reload's or an add's outcome is one of them)</td>
+</tr>
+<tr>
 <td>Resume from pause</td>
 <td>the text as is</td>
 </tr>
 </tbody>
 </table>
 <h2 id="talking-to-each-other-a-whole-conversation">Talking to each other: a whole conversation</h2>
-<p>This, and <a href="#a-message-there-and-back-through-the-core">a message there and back</a>, hold for every tab's pair: they show the main tab's Talker; a helper's tab runs the same with its own Talker.</p>
+<p>This, and <a href="#a-message-there-and-back-through-the-core">a message there and back</a>, hold for every tab's pair: they show the main tab's Talker; a helper's tab runs the same with its own Talker. The Talker's arrows to the Hub are <code>hub.*</code> items; the command each one becomes is in brackets.</p>
 <pre><code class="language-mermaid">sequenceDiagram
     actor You
-    participant C as console_io
+    participant C as console_io / temp_ui
     participant T as talker
     participant H as agent_hub
     participant M as main_assistant
-    participant V as Terminal 2
+    participant V as the worker pane
 
     You-&gt;&gt;C: &quot;Write three poems about Seoul into poems.txt&quot;
     C-&gt;&gt;T: InputReceived
     Note over T: turn: reply + WORK tag
     T-&gt;&gt;C: ResponseReady &quot;On it, I'll have the assistant do that.&quot;
-    T-&gt;&gt;H: StartTask
+    T-&gt;&gt;H: hub.start [StartTask]
     H-&gt;&gt;M: assign(task)
     M--&gt;&gt;H: ok (returns at once)
     H--&gt;&gt;T: ok(task_id)
@@ -668,8 +881,9 @@
     You-&gt;&gt;C: &quot;Modern&quot;
     C-&gt;&gt;T: InputReceived
     Note over T: turn: ASK tag &quot;modern&quot;
-    T-&gt;&gt;H: SendToTask(&quot;modern&quot;, resume)
+    T-&gt;&gt;H: hub.send [SendToTask(&quot;modern&quot;, resume)]
     H-&gt;&gt;M: assign(same task id, &quot;Answer to your question …&quot;): no interrupt
+    M-&gt;&gt;H: ReportTask(turn_end): the Hub answers done
     M-&gt;&gt;H: ReportTask(done, &quot;Wrote 3 poems to poems.txt&quot;)
     H--&gt;&gt;T: TaskUpdated(done)
     T-&gt;&gt;C: ResponseReady &quot;Done: three poems are in poems.txt.&quot;
@@ -679,11 +893,12 @@
 <h2 id="rules-that-keep-it-from-locking-up">Rules that keep it from locking up</h2>
 <ul>
 <li><strong>Nobody waits on a <code>claude</code> turn inside a handler.</strong> Event handlers queue; <code>assign</code>, <code>message</code> and <code>cancel</code> return once their message or interrupt is written.</li>
-<li><strong>The Hub is the only one that changes task state</strong>, and only from commands (<code>StartTask</code>, <code>SendToTask</code>, <code>CancelTask</code>, <code>ReportTask</code>), so dropped events never corrupt it.</li>
+<li><strong>The Hub is the only one that changes task state</strong>, and from commands (<code>StartTask</code>, <code>SendToTask</code>, <code>CancelTask</code>, <code>ReportTask</code>, <code>AnswerPermission</code>), so dropped events never corrupt it. One event is read too: a <code>PermissionModeChanged</code> that answered an open card closes that card on the board.</li>
 <li><strong>One turn at a time per session.</strong> The Talker's inbox and the agent's mode guarantee nothing is written to a session mid-turn except an interrupt.</li>
 <li><strong>The Talker waits on nobody:</strong> while the Main Assistant works or is paused, the Talker keeps chatting.</li>
 <li><strong>Nobody waits on a question:</strong> an agent that asked you something has ended its turn and takes other work; your answer goes back as a message whenever you give it.</li>
-<li><strong>A message never cuts into a turn</strong> unless it's a parent's own <code>hub.send</code> to its child: other agents' messages and modules' <code>DeliverMessage</code> wait for the turn's end.</li>
+<li><strong>Nobody waits on a card or a child:</strong> a task whose turn ended with its approval card open, or with child tasks still running, ends waiting; its agent is free, and the outcome gives the task back.</li>
+<li><strong>A message never cuts into a turn</strong> unless it's a parent's own <code>hub.send</code> to its child, or the Talker's: other agents' messages and modules' <code>DeliverMessage</code> wait for the turn's end.</li>
 </ul>
 <footer>Generated from <code>docs/agents/runtime.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
 </main>

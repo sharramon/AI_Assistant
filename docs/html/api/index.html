@@ -19,12 +19,12 @@
 <h2 id="reusable-parts">♻ Reusable parts</h2>
 <p><strong>Check the <a href="reusable.html">reusable parts index</a> before writing a helper.</strong> One line per part (name, kind, purpose, where, used by), sorted by where it lives:</p>
 <ul>
-<li><strong>Contracts</strong> (<code>assistant.contracts</code>): <code>ModuleProtocol</code>, <code>Menu</code> (with <code>ask</code> / <code>ask_when</code>), <code>ModuleContext</code>, <code>ctx.logs</code>, <code>ctx.permissions</code> (with <code>request_set</code>, <code>confirm</code>), <code>Manifest</code>, <code>Command.sent_by</code>, <code>AccessItem</code> and the access cards (<code>PermissionRequested</code> with its <code>confirm</code> card, <code>AnswerPermissionRequest</code>, <code>PermissionChanged</code>), <code>ReviewAccessList</code>, <code>AddCardNotes</code>, <code>ShutdownRequested</code>, <code>InputReceived</code>, <code>ResponseReady</code>, <code>IToolProvider</code>, <code>ITaskAgent</code> (with <code>request_approval</code>, <code>reset</code>), <code>AgentState</code>, <code>DeliverMessage</code>, <code>IAgentNames</code> (with <code>mode</code>, <code>is_you</code>), <code>ModuleContext.withdraw</code>, <code>AgentActivity</code>, <code>SessionUsage</code>, <code>PermissionMode</code>, <code>SetPermissionMode</code>, <code>PermissionModeChanged</code>, <code>SetFocus</code>, <code>FocusChanged</code>, <code>FocusSuggested</code>, <code>AgentNotice</code>, <code>ResetRequested</code>, <code>QuestionKind</code> (with <code>RISKY_PREFIX</code>), <code>MAX_SNIPS</code>, <code>PASTED_FILE</code>, the Hub's menu, <code>IPageOpener</code>, <code>IVoice</code>, <code>StartListening</code>, <code>StopListening</code>, <code>ListeningState</code>, <code>VoiceState</code>, <code>VoiceTranscript</code></li>
-<li><strong>Voice service</strong> (<code>voice_service</code>): the <code>/ws/listen</code> messages (<code>protocol</code>); inside the service, <code>SttEngine</code> / <code>SttStream</code>, <code>AudioSource</code> / <code>FakeSource</code> / <code>FileSource</code>, and <code>transcribe</code> / <code>transcribe_file</code></li>
-<li><strong>Main-app helpers</strong> (<code>assistant.infra</code>): <code>load_config</code>, <code>setup_logging</code>, <code>LogSession</code>, <code>LogSink</code>, <code>theme_slug</code>, <code>ClaudeSession</code>, <code>claude_command</code>, <code>path_rule</code>, <code>SessionTaskAgent</code> (with <code>set_context</code>), <code>default_context</code>, <code>PermissionGate</code>, <code>HandoffKeeper</code>, <code>LastLineTags</code>, <code>UsageMeter</code>, <code>AgentKit</code> (with <code>AGENT_USES</code> / <code>SENDS</code> / <code>PUBLISHES</code> / <code>LISTENS</code>), <code>AgentProfile</code>, <code>manual_claude_mode</code>, <code>access_items</code>, <code>granted_config</code>, <code>request_access</code>, <code>module_roots</code>, <code>module_folder</code>, <code>in_module_folder</code>, <code>data_folder</code>, <code>copy_data_once</code>, <code>repo_claude_md_files</code>, <code>developer_rules</code>, <code>MilestoneFeed</code>, <code>session_usage</code>, <code>ContextWatch</code>, <code>agent_tags</code>, <code>show_page</code> (with <code>open_page</code>), <code>mcp_door</code>, <code>check_agent_id</code>, <code>free_agent_id</code></li>
+<li><strong>Contracts</strong> (<code>assistant.contracts</code>): <code>ModuleProtocol</code>, <code>Menu</code> (with <code>ask</code> / <code>ask_when</code>), <code>ModuleContext</code>, <code>ctx.logs</code>, <code>ctx.store</code> (<code>ModuleStore</code>), <code>ctx.permissions</code> (with <code>request_set</code>, <code>confirm</code>), <code>Manifest</code>, <code>Command.sent_by</code>, <code>AccessItem</code> and the access cards (<code>PermissionRequested</code> with its <code>confirm</code> card, <code>AnswerPermissionRequest</code>, <code>PermissionChanged</code>), <code>ReviewAccessList</code>, <code>AddCardNotes</code>, <code>ShutdownRequested</code>, <code>InputReceived</code>, <code>ResponseReady</code>, <code>IToolProvider</code>, <code>ITaskAgent</code> (with <code>request_approval</code>, <code>reset</code>), <code>AgentState</code>, <code>DeliverMessage</code>, <code>IAgentNames</code> (with <code>mode</code>, <code>is_you</code>), <code>ModuleContext.withdraw</code>, <code>AgentActivity</code>, <code>SessionUsage</code>, <code>PermissionMode</code>, <code>SetPermissionMode</code>, <code>PermissionModeChanged</code>, <code>SetFocus</code>, <code>FocusChanged</code>, <code>FocusSuggested</code>, <code>AgentNotice</code>, <code>ResetRequested</code>, <code>QuestionKind</code> (with <code>RISKY_PREFIX</code>), <code>MAX_SNIPS</code>, <code>PASTED_FILE</code>, the Hub's menu, <code>IPageOpener</code>, <code>IVoice</code>, <code>StartListening</code>, <code>StopListening</code>, <code>ListeningState</code>, <code>VoiceState</code>, <code>VoiceTranscript</code></li>
+<li><strong>Voice service</strong> (<code>voice_service</code>, inside <code>voice_in</code>'s folder): its <code>/ws/listen</code> messages and its own parts are on the voice module's page (<a href="../modules/voice_in/voice-service.html">voice</a>)</li>
+<li><strong>Main-app helpers</strong> (<code>assistant.infra</code>): <code>load_config</code>, <code>setup_logging</code>, <code>LogSession</code>, <code>LogSink</code>, <code>write_line</code>, <code>theme_slug</code>, <code>write_atomic</code>, <code>versioned</code>, <code>ClaudeSession</code>, <code>claude_command</code>, <code>path_rule</code>, <code>SessionTaskAgent</code> (with <code>set_context</code>), <code>default_context</code>, <code>PermissionGate</code>, <code>git_push</code> (<code>runs_git_push</code>, with <code>push_hook</code>), <code>HandoffKeeper</code>, <code>LastLineTags</code>, <code>UsageMeter</code>, <code>AgentKit</code> (with <code>AGENT_USES</code> / <code>SENDS</code> / <code>PUBLISHES</code> / <code>LISTENS</code>), <code>AgentProfile</code>, <code>manual_claude_mode</code>, <code>access_items</code>, <code>granted_config</code>, <code>request_access</code>, <code>module_roots</code>, <code>module_folder</code>, <code>in_module_folder</code>, <code>data_folder</code>, <code>copy_data_once</code>, <code>repo_claude_md_files</code>, <code>developer_rules</code>, <code>MilestoneFeed</code>, <code>session_usage</code>, <code>ContextWatch</code>, <code>agent_tags</code>, <code>show_page</code> (with <code>open_page</code>), <code>mcp_door</code>, <code>check_agent_id</code>, <code>free_agent_id</code></li>
 <li><strong>Shared with the independent apps</strong> (<a href="app_kit.html"><code>app_kit</code></a>): <code>window</code> (with <code>window_profile</code>), <code>load_layered</code>, <code>local_path</code>, <code>merge</code>, <code>module_docs</code>, <code>CompanionApp</code>, <code>CompanionHandover</code>, <code>launch_env</code>, <code>local_guard</code></li>
 <li><strong>For tests only</strong> (<a href="testkit.html"><code>assistant.testkit</code></a>): <code>make_config</code>, <code>wait_until</code>, <code>pre_grant</code>, <code>pre_grant_kinds</code>, <code>module_config</code>, <code>stand_in</code>, <code>free_port</code>, <code>sample_card</code>, <code>ui_port</code>, <code>read_events</code>, <code>Speaker</code>, <code>Calculator</code>, the fake <code>claude</code> (<code>FAKE</code>), <code>FAKE_JOB_UI</code>, <code>start_hub</code>, <code>next_matching</code>, <code>report</code>, <code>StubSession</code>, <code>StubContext</code>, <code>FakeAgent</code>, <code>agent_module</code>, <code>status</code>, <code>request</code>, <code>post</code>, <code>next_item</code>, <code>FakeVoiceIn</code>, <code>clip_event</code>, <code>dropped_event</code></li>
-<li><strong>Core host</strong> (<code>assistant.core</code>, internal): <code>add_app_folders</code> (every module's <code>app/</code> folder on the import path), <code>Callers</code>, <code>CoreDoor</code> / <code>ModuleDoor</code>, <code>MenuTable</code>, the ask-first gate (<code>dispatch_tool(confirm=)</code>), the strict <code>ScopedContext.send</code> / <code>publish</code> (<code>CONTROL</code>), <code>PermissionsHandler.confirm</code>, the Event Bus (<code>ctx.subscribe</code> / <code>ctx.publish</code>)</li>
+<li><strong>Core host</strong> (<code>assistant.core</code>, internal): <code>add_app_folders</code> (every module's <code>app/</code> folder on the import path), <code>add_module_folders</code>, <code>Callers</code>, <code>CoreDoor</code> / <code>ModuleDoor</code>, the store port (<code>StateStore</code> / <code>StorePort</code>, behind <code>ctx.store</code>), <code>MenuTable</code>, the ask-first gate (<code>dispatch_tool(confirm=)</code>), the strict <code>ScopedContext.send</code> / <code>publish</code> (<code>CONTROL</code>), <code>PermissionsHandler.confirm</code>, the Event Bus (<code>ctx.subscribe</code> / <code>ctx.publish</code>), the contracts' surface (<code>scripts/record_contracts.py</code>)</li>
 </ul>
 <h2 id="groups">Groups</h2>
 <h3 id="modules"><a href="modules.html">Modules</a></h3>
@@ -51,17 +51,22 @@
 <tr>
 <td><a href="modules.html#manifest"><code>Manifest</code></a></td>
 <td>data</td>
-<td>♻ Module id, one-line description, its contracts (<code>uses</code>: looked up at each call, no start order), the modules it <code>needs</code> (by id) and its pip <code>packages</code> (both from its <code>module.toml</code>), the commands it handles and sends (strict), the events it publishes (strict) and listens to, its permissions</td>
+<td>♻ Module id, one-line description, its contracts (<code>uses</code>: looked up at each call, no start order), the modules it <code>needs</code> (by id) and its pip <code>packages</code> (both from its <code>module.toml</code>; <code>scripts/install_module_packages.py</code> installs the packages), the commands it handles and sends (strict), the events it publishes (strict) and listens to, its named events, its permissions</td>
 </tr>
 <tr>
 <td><a href="modules.html#modulecontext"><code>ModuleContext</code></a></td>
 <td>interface</td>
-<td>♻ A module's only access to the app: events, commands (<code>send</code> strict and stamped; control commands only from you), contracts (<code>provide</code>, <code>withdraw</code> one back), config, logging</td>
+<td>♻ A module's only access to the app: events (typed and named), commands (<code>send</code> strict and stamped; control commands only from you), contracts (<code>provide</code>, <code>withdraw</code> one back), config, logging</td>
 </tr>
 <tr>
 <td><a href="modules.html#modulecontextlogs"><code>ctx.logs</code></a></td>
 <td>interface</td>
 <td>♻ This launch's log <code>folder()</code> and files (<code>sink(name)</code>), owned by the core (<code>ModuleLogs</code>)</td>
+</tr>
+<tr>
+<td><a href="modules.html#modulecontextstore"><code>ctx.store</code></a></td>
+<td>interface</td>
+<td>♻ A module's small state, kept across an app restart: <code>load</code>, <code>save</code>, <code>clear</code> (<code>ModuleStore</code>); the core keeps one file per module</td>
 </tr>
 <tr>
 <td><a href="modules.html#ipageopener"><code>IPageOpener</code></a></td>
@@ -71,12 +76,17 @@
 <tr>
 <td><a href="modules.html#modulecontextpermissions"><code>ctx.permissions</code></a></td>
 <td>interface</td>
-<td>♻ <code>has</code> / <code>request</code> a permission, <code>request_set</code> a whole access list, <code>granted</code> / <code>ask</code> one item for an agent, <code>confirm</code> a risky step on a yes/no card (Auto never skips it) (<code>ModulePermissions</code>); forwards to the core's permissions handler</td>
+<td>♻ <code>has</code> / <code>request</code> a permission, <code>request_set</code> a whole access list, <code>own_agent</code>, <code>granted</code> / <code>ask</code> one item for an agent, <code>confirm</code> a risky step on a yes/no card (Auto never skips it) (<code>ModulePermissions</code>); forwards to the core's permissions handler</td>
 </tr>
 <tr>
 <td><a href="modules.html#contract"><code>Contract</code></a></td>
 <td>base class</td>
 <td>Base for capability interfaces resolvable through DI</td>
+</tr>
+<tr>
+<td><a href="modules.html#contract-versions">Contract versions</a></td>
+<td>section</td>
+<td><code>assistant.contracts.VERSION</code> (1) and a module's <code>contracts = N</code> line in its <code>module.toml</code>: a module asking for newer contracts than the app has is refused alone (<code>check_contracts</code>, <code>NeedsNewerContracts</code>)</td>
 </tr>
 </tbody>
 </table>
@@ -139,7 +149,7 @@
 <tr>
 <td><a href="messaging.html#moduleevent"><code>ModuleEvent</code></a></td>
 <td>event</td>
-<td>♻ A module-owned event matched by name (one add-on to another, <code>&lt;id&gt;.&lt;what&gt;</code>): <code>ctx.publish_named</code> / <code>subscribe_named</code> / <code>unsubscribe</code>, no restart for a new one</td>
+<td>♻ A module-owned event matched by name (one add-on to another, <code>&lt;id&gt;.&lt;what&gt;</code>): <code>ctx.publish_named</code> / <code>subscribe_named</code> / <code>unsubscribe</code>, no restart for a new one; with <code>event_name_ok</code> and <code>SubscriptionHandle</code></td>
 </tr>
 <tr>
 <td><a href="messaging.html#snip-constants"><code>MAX_SNIPS</code>, <code>PASTED_FILE</code></a></td>
@@ -184,7 +194,7 @@
 <tr>
 <td><a href="messaging.html#ivoice"><code>IVoice</code></a></td>
 <td>contract</td>
-<td>♻ The voice contract: <code>listen(session_id, destination)</code>, <code>finish(session_id)</code>; <code>voice_in</code> provides it</td>
+<td>♻ The voice contract: <code>listen(session_id, destination)</code>, <code>finish(session_id)</code>, with <code>VoiceDestination</code>; <code>voice_in</code> provides it</td>
 </tr>
 <tr>
 <td><a href="messaging.html#startlistening"><code>StartListening</code></a></td>
@@ -212,14 +222,14 @@
 <td>♻ Live and final voice text, for any subscriber</td>
 </tr>
 <tr>
-<td><a href="messaging.html#the-voice-service-protocol">Voice service protocol</a></td>
-<td>models</td>
-<td>♻ <code>/ws/listen</code> messages shared by <code>voice_service</code> and <code>voice_in</code> (<code>from voice_service.protocol import ...</code>)</td>
+<td><a href="../modules/voice_in/voice-service.html#the-protocol">Voice service protocol</a></td>
+<td>pointer</td>
+<td>Not in the contracts: the <code>/ws/listen</code> messages are the voice module's own, on its page</td>
 </tr>
 <tr>
-<td><a href="messaging.html#the-voice-services-parts">Voice service parts</a></td>
-<td>classes</td>
-<td>♻ Inside the service app: <code>SttEngine</code> / <code>SttStream</code> (<code>live_partials</code>, <code>set_prompt</code>, <code>cancel</code>; <code>ZipformerEngine</code>, <code>WhisperEngine</code>), <code>PieceCutter</code> (two passes), <code>AudioSource</code> (<code>MicSource</code>, <code>FileSource</code>, <code>FakeSource</code>), <code>transcribe</code> / <code>transcribe_file</code>, <code>create_app</code>, <code>load_engine</code>, <code>load_service_config</code>, <code>download_model</code></td>
+<td><a href="../modules/voice_in/voice-service.html#the-voice-service-files-and-classes">Voice service parts</a></td>
+<td>pointer</td>
+<td>Not in the core: the service's engines, audio sources and server are on the voice module's page</td>
 </tr>
 </tbody>
 </table>
@@ -262,7 +272,7 @@
 <tr>
 <td><a href="tools.html#tools-offered-today">Tools offered today</a></td>
 <td>list</td>
-<td>Each module's tools are on its own tools page, built from its menu (<a href="../architecture/module-library.html">module library</a>)</td>
+<td>The core's items and a few core modules'; each module's tools are on its own tools page, built from its menu (<a href="../architecture/module-library.html">module library</a>)</td>
 </tr>
 </tbody>
 </table>
@@ -290,12 +300,12 @@
 <tr>
 <td><a href="control.html#the-cores-menu">The core's menu</a></td>
 <td>menu</td>
-<td><code>modules.list / menu / docs / on / off / reload / add / remove</code>, the risky ones (<code>add</code>, <code>remove</code>, <code>reload</code>, <code>off</code> with dependents) asking on a confirm card, Auto too; <code>permissions.grants / grant / request / revoke</code></td>
+<td><code>modules.list / menu / docs / stats / on / off / reload / add / remove</code> (<code>stats</code>: the core's counters, no card), the risky ones (<code>add</code>, <code>remove</code>, <code>reload</code>, <code>off</code> with dependents) asking on a confirm card, Auto too; <code>permissions.grants / grant / request / revoke</code>, a card only for an agent in Manual</td>
 </tr>
 <tr>
 <td><a href="control.html#activatemodule"><code>ActivateModule</code></a></td>
 <td>command</td>
-<td>Turn a module on, with the providers it requires</td>
+<td>Turn a module on, with the providers it requires and the modules it needs</td>
 </tr>
 <tr>
 <td><a href="control.html#startprovider"><code>StartProvider</code></a></td>
@@ -305,7 +315,7 @@
 <tr>
 <td><a href="control.html#deactivatemodule"><code>DeactivateModule</code></a></td>
 <td>command</td>
-<td>Turn a module off, respecting dependents</td>
+<td>Turn a module off; never refused, the result names the modules left on that need it</td>
 </tr>
 <tr>
 <td><a href="control.html#reloadmodule"><code>ReloadModule</code></a></td>
@@ -325,7 +335,7 @@
 <tr>
 <td><a href="control.html#moduleinfo"><code>ModuleInfo</code></a></td>
 <td>data</td>
-<td>A module's id, state, and contracts</td>
+<td>A module's id, state, description and contracts</td>
 </tr>
 <tr>
 <td><a href="control.html#modulestate"><code>ModuleState</code></a></td>
@@ -376,6 +386,16 @@
 <td>An agent's id, description, capabilities, <code>state</code> (<code>AgentState</code>; <code>.active</code>), <code>permission_mode</code>, <code>write_folders</code>, <code>named_only</code> (a free pick skips it)</td>
 </tr>
 <tr>
+<td><a href="agents.html#permissionmode"><code>PermissionMode</code></a></td>
+<td>enum</td>
+<td>♻ <code>manual</code> (asks outside its rules; every launch) or <code>auto</code> (no tool prompts, <code>git push</code> blocked; confirm cards still show, so a reload or an add of code asks in Auto too)</td>
+</tr>
+<tr>
+<td><a href="agents.html#taskstate"><code>TaskState</code></a></td>
+<td>enum</td>
+<td><code>active</code>, <code>idle</code> (stopped, holding its agent's question, or ended waiting), <code>done</code>, <code>failed</code>, <code>cancelled</code></td>
+</tr>
+<tr>
 <td><a href="agents.html#taskinfo"><code>TaskInfo</code></a></td>
 <td>data</td>
 <td>A task as the Hub knows it, with its recent activity and its question's kind</td>
@@ -384,16 +404,6 @@
 <td><a href="agents.html#questionkind"><code>QuestionKind</code></a></td>
 <td>enum</td>
 <td>♻ What a task's open question is: <code>permission</code>, <code>risky</code>, <code>need</code>, <code>wait</code> (it ended waiting) or none; set by the Hub, so nobody parses the text</td>
-</tr>
-<tr>
-<td><a href="agents.html#taskstate"><code>TaskState</code></a></td>
-<td>enum</td>
-<td><code>active</code>, <code>idle</code> (stopped, or holding its agent's question), <code>done</code>, <code>failed</code>, <code>cancelled</code></td>
-</tr>
-<tr>
-<td><a href="agents.html#permissionmode"><code>PermissionMode</code></a></td>
-<td>enum</td>
-<td>♻ <code>manual</code> (asks outside its rules; every launch) or <code>auto</code> (no tool prompts, <code>git push</code> blocked; confirm cards and <code>RELOAD:</code> / <code>ADD_MODULE:</code> cards still show)</td>
 </tr>
 <tr>
 <td><a href="agents.html#listagents"><code>ListAgents</code></a></td>
@@ -408,7 +418,7 @@
 <tr>
 <td><a href="agents.html#delivermessage"><code>DeliverMessage</code></a></td>
 <td>command</td>
-<td>♻ A message for an agent, never into a turn: its open task, a new task, or <code>pending</code> until it's free</td>
+<td>♻ A message for an agent, never into a turn: its open task, a new task, or <code>pending</code> until it's free; one that waits survives an app restart</td>
 </tr>
 <tr>
 <td><a href="agents.html#gettaskstatus"><code>GetTaskStatus</code></a></td>
@@ -444,6 +454,11 @@
 <td><a href="agents.html#taskupdated"><code>TaskUpdated</code></a></td>
 <td>event</td>
 <td>A task's report or state changed (for the Talker); <code>held</code> when its question waits behind the <strong>!</strong></td>
+</tr>
+<tr>
+<td><a href="agents.html#the-focus">The focus</a></td>
+<td>section</td>
+<td>The agent you talk to, kept by the Hub; what the others say is held until you focus them</td>
 </tr>
 <tr>
 <td><a href="agents.html#setfocus"><code>SetFocus</code></a></td>
@@ -529,9 +544,24 @@
 <td>♻ One log file of a <code>LogSession</code>: held in memory until the folder exists</td>
 </tr>
 <tr>
+<td><a href="infra.html#write_line"><code>write_line</code></a></td>
+<td>function</td>
+<td>♻ Append one line to a launch log file (a <code>LogSink</code> or a path)</td>
+</tr>
+<tr>
 <td><a href="infra.html#theme_slug"><code>theme_slug</code></a></td>
 <td>function</td>
 <td>♻ Make a theme folder-safe: lowercase, hyphens, at most five words</td>
+</tr>
+<tr>
+<td><a href="infra.html#write_atomic"><code>write_atomic</code></a></td>
+<td>function</td>
+<td>♻ Write a file whole: into <code>&lt;name&gt;.tmp</code> beside it, then replace</td>
+</tr>
+<tr>
+<td><a href="infra.html#versioned"><code>versioned</code></a></td>
+<td>module</td>
+<td>♻ A saved JSON file with a top-level <code>version</code> key: <code>load</code>, <code>save</code>, <code>loads</code>, <code>dumps</code>, a migrate table up from older shapes, <code>NewerVersion</code> for a newer file</td>
 </tr>
 <tr>
 <td><a href="infra.html#claudesession"><code>ClaudeSession</code></a></td>
@@ -556,7 +586,7 @@
 <tr>
 <td><a href="infra.html#agentprofile"><code>AgentProfile</code></a></td>
 <td>class</td>
-<td>♻ One task agent's setup: folders, rules, command, prompt with the shared <code>STATUS:</code> / <code>NEED:</code> block; <code>repo_claude_md = false</code> skips the repo's CLAUDE.md for the short developer rules</td>
+<td>♻ One task agent's setup: folders, rules, command, prompt with the shared <code>STATUS:</code> / <code>NEED:</code> block; in Auto the <code>git push</code> launch rules and hook; <code>repo_claude_md = false</code> skips the repo's CLAUDE.md for the short developer rules</td>
 </tr>
 <tr>
 <td><a href="infra.html#profileagent"><code>ProfileAgent</code></a></td>
@@ -581,7 +611,7 @@
 <tr>
 <td><a href="infra.html#usageledger"><code>UsageLedger</code></a></td>
 <td>class</td>
-<td>♻ Every agent's usage since launch, sub-agents nested under their parent (the <code>usage</code> module's tally)</td>
+<td>♻ Every agent's usage since launch, sub-agents nested under their parent (the <code>usage</code> module's tally; <code>task_records</code>' tokens per task)</td>
 </tr>
 <tr>
 <td><a href="infra.html#contextwatch"><code>ContextWatch</code></a></td>
@@ -606,7 +636,12 @@
 <tr>
 <td><a href="infra.html#permissiongate"><code>PermissionGate</code></a></td>
 <td>class</td>
-<td>♻ A task agent's one open question: tool requests, approvals (<code>ask(always=True)</code>: a card in Auto too), the Auto policy, the <code>git push</code> block</td>
+<td>♻ A task agent's one open question: tool requests, approvals (a helper launch; run at once in Auto), the Auto policy, the <code>git push</code> block</td>
+</tr>
+<tr>
+<td><a href="infra.html#git_push"><code>git_push</code></a></td>
+<td>module</td>
+<td>♻ The one <code>git push</code> check (<code>runs_git_push</code>, <code>GIT_PUSH</code>, <code>GIT_PUSH_BLOCKED</code>), and the Auto sessions' hook setting (<code>push_hook</code>, <code>PUSH_HOOK</code>)</td>
 </tr>
 <tr>
 <td><a href="infra.html#handoffkeeper"><code>HandoffKeeper</code></a></td>
@@ -616,7 +651,7 @@
 <tr>
 <td><a href="infra.html#lastlinetags"><code>LastLineTags</code></a></td>
 <td>class</td>
-<td>♻ A table of last-line tags to handlers</td>
+<td>♻ A table of last-line tags to handlers (<code>NEED:</code>, <code>HANDOFF:</code>)</td>
 </tr>
 <tr>
 <td><a href="infra.html#usagemeter"><code>UsageMeter</code></a></td>
@@ -728,26 +763,6 @@
 <td>Wires the core together and runs the enabled modules</td>
 </tr>
 <tr>
-<td><a href="core.html#startuperror"><code>StartupError</code></a></td>
-<td>exception</td>
-<td>The configured modules can't start together</td>
-</tr>
-<tr>
-<td><a href="core.html#resolve_modules"><code>resolve_modules</code></a></td>
-<td>function</td>
-<td>Select enabled modules, validate dependencies, return start order</td>
-</tr>
-<tr>
-<td><a href="core.html#lifecyclemanager"><code>LifecycleManager</code></a></td>
-<td>class</td>
-<td>Init, start, and stop modules in dependency order; activate, deactivate, reload, and add at runtime</td>
-</tr>
-<tr>
-<td><a href="core.html#loader"><code>loader</code></a></td>
-<td>functions</td>
-<td>Find the modules by folder (<code>find_modules</code>), in the repo and in the outside folders <code>[core] module_folders</code> names (<code>add_module_folders</code>); every module's <code>app/</code> folder on the import path (<code>add_app_folders</code>); fresh import of a module's package; what may be reloaded</td>
-</tr>
-<tr>
 <td><a href="core.html#callers"><code>Callers</code></a></td>
 <td>class</td>
 <td>♻ The Callers port: agent names, each agent's mode, who is you and who relays your answers; provided as <code>IAgentNames</code></td>
@@ -756,6 +771,26 @@
 <td><a href="core.html#coredoor-moduledoor"><code>CoreDoor</code>, <code>ModuleDoor</code></a></td>
 <td>classes</td>
 <td>♻ The module door hosted by the core (<code>CORE_LINE</code> too); each module's <code>ModuleDoor</code> answers only for itself or the agents it claimed</td>
+</tr>
+<tr>
+<td><a href="core.html#startuperror"><code>StartupError</code></a></td>
+<td>exception</td>
+<td>The configured modules can't start together</td>
+</tr>
+<tr>
+<td><a href="core.html#resolve_modules"><code>resolve_modules</code></a></td>
+<td>function</td>
+<td>Select enabled modules (and the ones they need), validate dependencies, return start order; a module asking for newer contracts is left off alone</td>
+</tr>
+<tr>
+<td><a href="core.html#lifecyclemanager"><code>LifecycleManager</code></a></td>
+<td>class</td>
+<td>Init, start, and stop modules in dependency order; activate, deactivate, reload, add and remove at runtime</td>
+</tr>
+<tr>
+<td><a href="core.html#loader"><code>loader</code></a></td>
+<td>functions</td>
+<td>Find the modules by folder (<code>find_modules</code>), in the repo and in the outside folders <code>[core] module_folders</code> names (<code>add_module_folders</code>); every module's <code>app/</code> folder on the import path (<code>add_app_folders</code>); fresh import of a module's package; what may be reloaded; <code>LoadError</code>; the contracts check (<code>CONTRACTS_KEY</code>, <code>check_contracts</code>, <code>NeedsNewerContracts</code>)</td>
 </tr>
 <tr>
 <td><a href="core.html#scopedcontext"><code>ScopedContext</code></a></td>
@@ -768,14 +803,24 @@
 <td>The <code>ctx.logs</code> port, backed by the launch's <code>LogSession</code></td>
 </tr>
 <tr>
+<td><a href="core.html#statestore"><code>StateStore</code></a></td>
+<td>class</td>
+<td>♻ The store port's files: one JSON file per module in <code>[core] state_dir</code>, versioned and written whole; a bad file is set aside</td>
+</tr>
+<tr>
+<td><a href="core.html#storeport"><code>StorePort</code></a></td>
+<td>class</td>
+<td>Each module's <code>ctx.store</code>, bound to its id, forwarding to the <code>StateStore</code></td>
+</tr>
+<tr>
 <td><a href="core.html#generatedfiles"><code>GeneratedFiles</code></a></td>
 <td>class</td>
-<td>Writes <code>generated/</code> (module list, directory, dependencies) at start and on every module state change</td>
+<td>Writes <code>generated/</code> (module list, directory, dependencies, counters) at start and on every module state change; <code>stats.json</code> once more at shutdown (<code>write_stats</code>)</td>
 </tr>
 <tr>
 <td><a href="core.html#permissionshandler"><code>PermissionsHandler</code></a></td>
 <td>class</td>
-<td>The permissions handler, part of the core and always on: access lists, saved grants, cards (<code>confirm</code> among them), the review (asked with <code>ReviewAccessList</code>, answered by <code>AddCardNotes</code>), grant calls</td>
+<td>The permissions handler, part of the core and always on: access lists, saved grants, cards (<code>confirm</code> among them; Auto skips all but <code>confirm</code>), the review (asked with <code>ReviewAccessList</code>, answered by <code>AddCardNotes</code>), grant calls</td>
 </tr>
 <tr>
 <td><a href="core.html#permissionsport"><code>PermissionsPort</code></a></td>
@@ -790,12 +835,22 @@
 <tr>
 <td><a href="core.html#commandrouter"><code>CommandRouter</code></a></td>
 <td>class</td>
-<td>One handler per command; timeouts, cancellation, <code>Result</code>s</td>
+<td>One handler per command; timeouts, cancellation, <code>Result</code>s; counts every outcome, and writes a trace line when given a <code>Trace</code></td>
 </tr>
 <tr>
 <td><a href="core.html#eventbus"><code>EventBus</code></a></td>
 <td>class</td>
-<td>Non-blocking publish with isolated, bounded subscribers</td>
+<td>Non-blocking publish (<code>publish(event, publisher)</code>) with isolated, bounded subscribers; counts published and dropped events, handler timeouts and errors, and writes a trace line when given a <code>Trace</code></td>
+</tr>
+<tr>
+<td><a href="core.html#counters"><code>Counters</code></a></td>
+<td>class</td>
+<td>The core's counts since the app started: <code>zero</code>, <code>add</code>, <code>get</code>, <code>report</code>; shown by <code>modules.stats</code> and <code>generated/stats.json</code></td>
+</tr>
+<tr>
+<td><a href="core.html#trace"><code>Trace</code></a></td>
+<td>class</td>
+<td>The launch's trace, only with <code>[core] trace = true</code>: one line per command delivered and event published in <code>trace.jsonl</code> (<code>TRACE_FILE</code>); types, senders and ids only</td>
 </tr>
 <tr>
 <td><a href="core.html#container"><code>Container</code></a></td>
@@ -825,7 +880,7 @@
 <tr>
 <td><a href="core.html#coremenu"><code>CoreMenu</code></a></td>
 <td>class</td>
-<td>The core's own menu (<code>modules.*</code>), id <code>core</code></td>
+<td>The core's own menu (<code>modules.*</code>, <code>modules.stats</code> among them), id <code>core</code>; refuses an agent's <code>now</code> reload of its own module</td>
 </tr>
 </tbody>
 </table>

@@ -26,7 +26,7 @@ A module's tests import shared helpers from `assistant.testkit` only, never from
 
 ## Left out on purpose
 
-- **HTTP servers:** the temp UI (raw asyncio), the viewer (stdlib), and voice (FastAPI) each serve differently. The temp UI is throwaway and the viewer works. **Companion apps still to come use FastAPI**; nothing gets migrated.
+- **HTTP servers:** the temp UI (raw asyncio), the viewer and the CV Tool (stdlib `ThreadingHTTPServer`), and voice (FastAPI) each serve differently. The temp UI is throwaway and the viewer works. **Companion apps still to come use FastAPI**; nothing gets migrated.
 - **Agent prompts:** the SHOW instructions appear in both agent prompts. Modules can't share text without importing each other; this goes away once agents call tools directly. Turning a SHOW tag into a page opened is shared ([`show_page`](../api/infra.md#show_page)).
 - **SSE writing and the in-app page server** (viewer app, temp UI, voice notes): `voice_notes` copies the temp UI's page server. Left until the UI handler is designed, since the temp UI is a stand-in; the long-lived user is the viewer app.
 - **Viewer events** are html_viewer's named events (`html_viewer.tabs_changed`, `html_viewer.clip`), heard by name, not contract classes; only the shared snip limits (`MAX_SNIPS`, `PASTED_FILE`) are in the contracts.

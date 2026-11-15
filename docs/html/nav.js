@@ -23,6 +23,8 @@
         "agents/index.html",
         "agents/runtime.html",
         "agents/self-improvement.html",
+        "agents/prompt-only-rules.html",
+        "agents/measuring.html",
         "agents/spike.html",
         "api/index.html",
         "api/reusable.html",
@@ -113,6 +115,14 @@
             {
               "name": "Self-improvement",
               "href": "agents/self-improvement.html"
+            },
+            {
+              "name": "Rules only a prompt enforces",
+              "href": "agents/prompt-only-rules.html"
+            },
+            {
+              "name": "Measuring the agents",
+              "href": "agents/measuring.html"
             },
             {
               "name": "Two-Claude spike",
@@ -354,7 +364,8 @@
         "modules/console_io/tools.html",
         "modules/temp_ui/index.html",
         "modules/temp_ui/architecture.html",
-        "modules/temp_ui/tools.html"
+        "modules/temp_ui/tools.html",
+        "modules/temp_ui/behaviour.html"
       ],
       "sep": false,
       "groups": [
@@ -406,6 +417,10 @@
             {
               "name": "Tools",
               "href": "modules/temp_ui/tools.html"
+            },
+            {
+              "name": "temp_ui: behaviour",
+              "href": "modules/temp_ui/behaviour.html"
             }
           ]
         },
@@ -423,6 +438,65 @@
             {
               "name": "AgentActivity (API)",
               "href": "api/agents.html#agentactivity"
+            }
+          ]
+        },
+        {
+          "label": "App-wide",
+          "pages": [
+            {
+              "name": "Architecture overview",
+              "href": "architecture/index.html"
+            },
+            {
+              "name": "Module library",
+              "href": "architecture/module-library.html"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "task_records",
+      "href": "modules/task_records/index.html",
+      "home": [
+        "modules/task_records/index.html",
+        "modules/task_records/architecture.html",
+        "modules/task_records/tools.html"
+      ],
+      "sep": false,
+      "groups": [
+        {
+          "label": "task_records",
+          "pages": [
+            {
+              "name": "Overview",
+              "href": "modules/task_records/index.html"
+            },
+            {
+              "name": "Architecture",
+              "href": "modules/task_records/architecture.html"
+            },
+            {
+              "name": "Tools",
+              "href": "modules/task_records/tools.html"
+            }
+          ]
+        },
+        {
+          "label": "Related",
+          "pages": [
+            {
+              "name": "TaskUpdated (API)",
+              "href": "api/agents.html#taskupdated"
+            },
+            {
+              "name": "SessionUsage (API)",
+              "href": "api/agents.html#sessionusage"
+            },
+            {
+              "name": "UsageLedger (API)",
+              "href": "api/infra.html#usageledger"
             }
           ]
         },

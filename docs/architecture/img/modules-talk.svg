@@ -52,10 +52,10 @@
     <text x="512" y="118">finds the one module offering cv.task</text>
     <text x="512" y="136">off and start_on_use: starts it first</text>
     <text x="512" y="154">checks the arguments + the item's callers</text>
-    <text x="512" y="172">risky item: asks you on a card (D6)</text>
+    <text x="512" y="172">ask item: asks you on a card (D6)</text>
     <text x="512" y="194" fill="#0f7c7a" font-weight="600">then calls the item as that caller</text>
     <rect x="500" y="222" width="295" height="40" rx="8" fill="#fff" stroke="#6b4fa0" stroke-width="2"/>
-    <text x="512" y="247">Cards · D6: a risky call runs after your Allow</text>
+    <text x="512" y="247">Cards · D6: an ask call runs after your Allow</text>
     <rect x="305" y="392" width="490" height="84" rx="8" fill="#fff" stroke="#2f6f9f" stroke-width="2"/>
     <text x="317" y="414" font-size="14" font-weight="700">Bus · D5</text>
     <text x="390" y="414" fill="#0f7c7a" font-weight="600">✓ a typed event must be in manifest publishes</text>
@@ -74,13 +74,13 @@
     <text x="847" y="194" fill="#6f6d66">to it by name, through the same Bus</text>
     <rect x="835" y="222" width="250" height="100" rx="10" fill="#f1f0ec" stroke="#55534d" stroke-width="2"/>
     <text x="847" y="244" font-size="15" font-weight="700">agent_hub (core module)</text>
-    <text x="847" y="264" font-family="Consolas, monospace" font-size="11.5">start(): ctx.handle(</text>
+    <text x="847" y="264" font-family="Consolas, monospace" font-size="11.5">init(): ctx.handle(</text>
     <text x="847" y="280" font-family="Consolas, monospace" font-size="11.5">  DeliverMessage, deliver)</text>
     <text x="847" y="300">manifest: handles = DeliverMessage</text>
     <rect x="835" y="338" width="250" height="92" rx="10" fill="#fff" stroke="#8a877c" stroke-width="2" stroke-dasharray="6 4"/>
     <text x="847" y="360" font-size="15" font-weight="700">voice_notes (add-on)</text>
     <text x="847" y="378">manifest: listens = VoiceTranscript</text>
-    <text x="847" y="398" font-family="Consolas, monospace" font-size="11.5">start(): ctx.subscribe(</text>
+    <text x="847" y="398" font-family="Consolas, monospace" font-size="11.5">init(): ctx.subscribe(</text>
     <text x="847" y="414" font-family="Consolas, monospace" font-size="11.5">  VoiceTranscript, on_text)</text>
     <rect x="835" y="440" width="250" height="40" rx="10" fill="#fff" stroke="#8a877c" stroke-width="2" stroke-dasharray="6 4"/>
     <text x="847" y="464">any other listener: its own copy</text>

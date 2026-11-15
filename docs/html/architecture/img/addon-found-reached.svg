@@ -80,11 +80,11 @@
     <rect x="635" y="100" width="245" height="60" rx="8" fill="#fff" stroke="#0f7c7a" stroke-width="2"/>
     <text x="647" y="117" font-size="14" font-weight="700">Core menu (core/directory.py)</text>
     <text x="647" y="135" font-size="12">modules.list · menu · docs · on · off</text>
-    <text x="647" y="152" font-size="12" fill="#0f7c7a" font-weight="600">✓ add · remove · off+deps: risky items</text>
+    <text x="647" y="152" font-size="12" fill="#0f7c7a" font-weight="600">✓ add · remove · off+deps: ask items</text>
     <rect x="635" y="190" width="245" height="72" rx="8" fill="#e3f4f3" stroke="#0f7c7a" stroke-width="2.5"/>
     <text x="647" y="208" font-size="14" font-weight="700">One gate: dispatch_tool · D4</text>
     <text x="647" y="225" font-size="12" fill="#0f7c7a" font-weight="600">✓ caller proved · item callers</text>
-    <text x="647" y="241" font-size="12" fill="#0f7c7a" font-weight="600">✓ risky item: asks the handler (P13)</text>
+    <text x="647" y="241" font-size="12" fill="#0f7c7a" font-weight="600">✓ ask item: asks the handler (P13)</text>
     <text x="647" y="257" font-size="12">starts an off start_on_use module</text>
     <rect x="635" y="300" width="245" height="76" rx="8" fill="#fff" stroke="#6b4fa0" stroke-width="2"/>
     <text x="647" y="318" font-size="14" font-weight="700">Permissions handler · D6</text>
@@ -159,7 +159,7 @@
       <line x1="880" y1="435" x2="936" y2="272" marker-end="url(#bi)"/>
       <path d="M635 490 L608 490 L608 620 L633 620" marker-end="url(#bi)"/>
     </g>
-    <!-- questions (purple, solid): P1 the agent asks its gate, P7 a module's access list, P8 the caller's mode, P13 a risky item -->
+    <!-- questions (purple, solid): P1 the agent asks its gate, P7 a module's access list, P8 the caller's mode, P13 an ask item -->
     <g stroke="#6b4fa0" stroke-width="2.5" fill="none">
       <line x1="70" y1="168" x2="70" y2="198" marker-end="url(#bp)"/>
       <line x1="700" y1="420" x2="700" y2="379" marker-end="url(#bp)"/>

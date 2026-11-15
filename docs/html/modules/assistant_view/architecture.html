@@ -33,12 +33,55 @@
 </table>
 <h2 id="owns-and-launches">Owns and launches</h2>
 <ul>
-<li><strong>A new console window</strong> running <code>viewer.py</code>, fed text lines on its stdin. Closing the window only stops the view; deactivating the module closes it.</li>
+<li><strong>A new console window</strong> running <code>viewer.py</code> (<code>python -m assistant.modules.assistant_view.viewer</code>, started with <code>CREATE_NEW_CONSOLE</code>), fed text lines on its stdin. Closing the window only stops the view; deactivating the module closes it (stdin closed, 2 s to exit, then killed). Windows only: <code>start</code> raises on another system.</li>
 </ul>
 <h2 id="inner-workings">Inner workings</h2>
-<pre><code class="language-mermaid">flowchart LR
-    Core[&quot;core events&quot;] --&gt; Mod[&quot;assistant_view&quot;] -- &quot;text lines (stdin)&quot; --&gt; Win[&quot;console window&lt;br/&gt;viewer.py&quot;]
+<pre><code class="language-mermaid">classDiagram
+    direction LR
+    class AssistantViewModule {
+        &lt;&lt;module&gt;&gt;
+        in module.py
+        +start() opens the console window
+        +stop() closes it
+        -_on_activity(AgentActivity)
+        -_on_state(AgentStateChanged)
+        -_on_task(TaskUpdated)
+        -_show(text) writes one line to the window
+    }
+    class viewer {
+        &lt;&lt;own process&gt;&gt;
+        in viewer.py
+        +main() prints stdin to its own console
+    }
+    AssistantViewModule --&gt; viewer : text lines on stdin
 </code></pre>
+<pre><code class="language-mermaid">flowchart LR
+    Core[&quot;core events&quot;] --&gt; Mod[&quot;AssistantViewModule&quot;] -- &quot;text lines (stdin)&quot; --&gt; Win[&quot;console window&lt;br/&gt;viewer.py&quot;]
+</code></pre>
+<p>What each event becomes:</p>
+<table>
+<thead>
+<tr>
+<th>Event</th>
+<th>Line</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AgentActivity</code></td>
+<td><code>[&lt;agent_id&gt;] &lt;text&gt;</code></td>
+</tr>
+<tr>
+<td><code>AgentStateChanged</code></td>
+<td><code>--- &lt;agent_id&gt;: &lt;state&gt;</code></td>
+</tr>
+<tr>
+<td><code>TaskUpdated</code></td>
+<td><code>=== task &lt;task_id&gt; &lt;kind or state&gt;: &lt;text&gt;</code>, only when the update has a <code>kind</code>, its state is final, or its text is <code>started</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>viewer.py</code> sets the window title, writes to its own console (<code>CONOUT$</code>, since its stdout is inherited from terminal 1) and ends when stdin closes. If the window was closed, the next write fails, the module logs "Terminal 2 was closed" and stops writing.</p>
 <h2 id="planned">Planned</h2>
 <p>Nothing specific. A core module: part of the main app.</p>
 <footer>Generated from <code>src/assistant/modules/assistant_view/docs/architecture.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>

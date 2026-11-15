@@ -91,7 +91,7 @@
 <td>none</td>
 <td>provides <code>ITaskAgent</code>; uses <code>IModuleDoor</code>, <code>IAgentNames</code>, <code>IPageOpener</code></td>
 <td>none</td>
-<td><code>ReportTask</code>, <code>StartProvider</code>, <code>ReloadModule</code>, <code>AddModule</code></td>
+<td><code>ReportTask</code>, <code>StartProvider</code></td>
 <td><code>AgentActivity</code>, <code>AgentStateChanged</code>, <code>SessionUsage</code>, <code>PermissionModeChanged</code></td>
 <td><code>ModuleStateChanged</code></td>
 </tr>
@@ -140,6 +140,17 @@
 <td><code>SessionUsage</code>, <code>AgentStateChanged</code>, <code>ModuleStateChanged</code></td>
 </tr>
 <tr>
+<td><a href="../modules/task_records/index.html"><code>task_records</code></a></td>
+<td>One line per finished task in the launch's log folder: how it ended, seconds, tokens, questions</td>
+<td>yes</td>
+<td><code>task_records.recent</code></td>
+<td>none</td>
+<td>none</td>
+<td>none</td>
+<td>none</td>
+<td><code>TaskUpdated</code>, <code>SessionUsage</code></td>
+</tr>
+<tr>
 <td><a href="../modules/assistant_view/index.html"><code>assistant_view</code></a></td>
 <td>Terminal 2: view-only agent activity</td>
 <td>no</td>
@@ -157,7 +168,7 @@
 <td><code>agents.kinds</code>, <code>agents.launch</code>, <code>agents.close</code></td>
 <td>provides <code>ITaskAgent</code>; uses <code>IModuleDoor</code>, <code>IAgentNames</code>, <code>IPageOpener</code>, <code>ITaskAgent</code></td>
 <td>none</td>
-<td><code>ReportTask</code>, <code>StartProvider</code>, <code>ReloadModule</code>, <code>AddModule</code>, <code>StartTask</code>, <code>GetTaskStatus</code></td>
+<td><code>ReportTask</code>, <code>StartProvider</code>, <code>StartTask</code>, <code>GetTaskStatus</code></td>
 <td><code>AgentActivity</code>, <code>AgentStateChanged</code>, <code>SessionUsage</code>, <code>PermissionModeChanged</code></td>
 <td><code>ModuleStateChanged</code>, <code>PermissionChanged</code></td>
 </tr>
@@ -186,7 +197,7 @@
 <td><code>rezi.sign_in</code>, <code>rezi.status</code>, <code>rezi.list_resumes</code>, <code>rezi.read_resume</code>, <code>rezi.get_resume_format</code>, <code>rezi.write_resume</code>, <code>rezi.generate_keywords</code>, <code>rezi.search_jobs</code>, <code>rezi.get_job_details</code>, <code>cv.task</code>, <code>cv.read_result</code>, <code>cv.open_tool</code>, <code>cv.tool_status</code>, <code>cv.tool_round</code>, <code>cv.tool_draft</code>, <code>cv.tool_internal_round</code>, <code>cv.check_fonts</code>, <code>cv.tool_result</code>, <code>cv.read</code>, <code>cv.build</code>, <code>cv.compare</code>, <code>cv.report</code></td>
 <td>provides <code>ITaskAgent</code>; uses <code>IModuleDoor</code>, <code>IAgentNames</code>, <code>IPageOpener</code></td>
 <td>none</td>
-<td><code>ReportTask</code>, <code>StartProvider</code>, <code>ReloadModule</code>, <code>AddModule</code>, <code>StartTask</code>, <code>GetTaskStatus</code>, <code>DeliverMessage</code>, <code>AgentNotice</code></td>
+<td><code>ReportTask</code>, <code>StartProvider</code>, <code>StartTask</code>, <code>GetTaskStatus</code>, <code>DeliverMessage</code>, <code>AgentNotice</code></td>
 <td><code>AgentActivity</code>, <code>AgentStateChanged</code>, <code>SessionUsage</code>, <code>PermissionModeChanged</code>, <code>ResponseReady</code>, <code>cv.job_finished</code>, <code>cv.job_submitted</code></td>
 <td><code>ModuleStateChanged</code>, <code>PermissionChanged</code>, <code>TaskUpdated</code></td>
 </tr>
@@ -219,7 +230,7 @@
 <td><code>job.open_ui</code>, <code>job.search</code>, <code>job.tailor_cv</code></td>
 <td>provides <code>ITaskAgent</code>; uses <code>IModuleDoor</code>, <code>IAgentNames</code>, <code>IPageOpener</code></td>
 <td>none</td>
-<td><code>ReportTask</code>, <code>StartProvider</code>, <code>ReloadModule</code>, <code>AddModule</code>, <code>DeliverMessage</code>, <code>ActivateModule</code>, <code>InvokeTool</code>, <code>AgentNotice</code></td>
+<td><code>ReportTask</code>, <code>StartProvider</code>, <code>DeliverMessage</code>, <code>ActivateModule</code>, <code>InvokeTool</code>, <code>AgentNotice</code></td>
 <td><code>AgentActivity</code>, <code>AgentStateChanged</code>, <code>SessionUsage</code>, <code>PermissionModeChanged</code></td>
 <td><code>ModuleStateChanged</code>, <code>PermissionChanged</code>, <code>cv.job_finished</code>, <code>cv.job_submitted</code></td>
 </tr>
@@ -236,14 +247,10 @@
 </tr>
 </tbody>
 </table>
-<p><strong>The core</strong> (the host, not a module) handles <code>AnswerPermissionRequest</code>, <code>AddCardNotes</code>, <code>SetPermissionMode</code>, <code>InvokeTool</code>, <code>ListModules</code>, <code>GetMenu</code>, <code>ActivateModule</code>, <code>StartProvider</code>, <code>DeactivateModule</code>, <code>ReloadModule</code>, <code>AddModule</code>, <code>RemoveModule</code>, <code>ShutdownRequested</code> (the <a href="../api/control.html">module control</a> commands among them; <code>InvokeTool</code> goes to the module whose menu has the item). It provides <code>IAgentNames</code>, <code>IModuleDoor</code>, offers its own menu as <code>core</code> (<code>modules.list</code>, <code>modules.menu</code>, <code>modules.docs</code>, <code>modules.on</code>, <code>modules.off</code>, <code>modules.reload</code>, <code>modules.add</code>, <code>modules.remove</code>, <code>permissions.grants</code>, <code>permissions.grant</code>, <code>permissions.request</code>, <code>permissions.revoke</code>), and publishes <code>ModuleStateChanged</code>, <code>PermissionRequested</code>, <code>PermissionChanged</code>.</p>
+<p><strong>The core</strong> (the host, not a module) handles <code>AnswerPermissionRequest</code>, <code>AddCardNotes</code>, <code>SetPermissionMode</code>, <code>InvokeTool</code>, <code>ListModules</code>, <code>GetMenu</code>, <code>ActivateModule</code>, <code>StartProvider</code>, <code>DeactivateModule</code>, <code>ReloadModule</code>, <code>AddModule</code>, <code>RemoveModule</code>, <code>ShutdownRequested</code> (the <a href="../api/control.html">module control</a> commands among them; <code>InvokeTool</code> goes to the module whose menu has the item). It provides <code>IAgentNames</code>, <code>IModuleDoor</code>, offers its own menu as <code>core</code> (<code>modules.list</code>, <code>modules.menu</code>, <code>modules.docs</code>, <code>modules.stats</code>, <code>modules.on</code>, <code>modules.off</code>, <code>modules.reload</code>, <code>modules.add</code>, <code>modules.remove</code>, <code>permissions.grants</code>, <code>permissions.grant</code>, <code>permissions.request</code>, <code>permissions.revoke</code>), and publishes <code>ModuleStateChanged</code>, <code>PermissionRequested</code>, <code>PermissionChanged</code>.</p>
 <!-- library:end -->
 
-<p><strong>What the generated tables don't show yet:</strong></p>
-<ul>
-<li><strong>The core's own side.</strong> Besides the line above, the core handles <code>GetMenu</code>, <code>StartProvider</code>, <code>ShutdownRequested</code>, <code>SetPermissionMode</code>, <code>AnswerPermissionRequest</code> and <code>AddCardNotes</code>. Its menu, under the id <code>core</code>, holds <code>modules.list</code>, <code>modules.menu</code>, <code>modules.docs</code>, <code>modules.on</code>, <code>modules.off</code>, <code>modules.reload</code>, <code>modules.add</code> and <code>modules.remove</code>, plus <code>permissions.grants</code>, <code>permissions.grant</code>, <code>permissions.request</code> and <code>permissions.revoke</code>. It also publishes the cards, <code>PermissionRequested</code> and <code>PermissionChanged</code> (<a href="core.html">core</a>, <a href="modules.html#the-cores-menu">modules</a>). The generator doesn't write this yet.</li>
-<li><strong>job_search listens to <code>ModuleStateChanged</code> once.</strong> Its manifest lists the event twice (once through the agents' shared list), so the row shows it twice.</li>
-</ul>
+<p><strong>The core's line is generated too.</strong> The line under the tables (what the core handles, the contracts it provides, its own menu under the id <code>core</code>, and the events it publishes) is written by the same build from <code>App.offers()</code>, which reads the tables <code>App.start</code> registers. So it can't fall behind the code (<a href="core.html">core</a>, <a href="modules.html#the-cores-menu">modules</a>).</p>
 <h2 id="data-types">Data types</h2>
 <p>These are the types that travel between modules. The table gives the main fields; the API entry has them all.</p>
 <table>

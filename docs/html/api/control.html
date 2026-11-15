@@ -13,11 +13,10 @@
 <main>
 <h1 id="module-control">Module control</h1>
 <p>Turning modules on and off while the app runs. The core handles these commands. A module sends one only if its manifest lists it in <code>sends</code>, and its sender is stamped (<a href="messaging.html#command"><code>Command.sent_by</code></a>).</p>
-<p><strong>Control commands</strong> (<a href="../architecture/decisions.html#decided">D3</a>): <code>DeactivateModule</code>, <code>ReloadModule</code>, <code>AddModule</code> and <code>RemoveModule</code> here, plus the card answers <code>AnswerPermission</code> and <code>AnswerPermissionRequest</code>. Who may send them:</p>
+<p><strong>Control commands</strong> (control comes only from you: decision D3 in <a href="../architecture/decisions.html#decided">decisions</a>): <code>DeactivateModule</code>, <code>ReloadModule</code>, <code>AddModule</code> and <code>RemoveModule</code> here, plus the card answers <code>AnswerPermission</code> and <code>AnswerPermissionRequest</code>. Who may send them:</p>
 <ul>
-<li>the core, and a caller that is you (<code>[core.permissions] you</code>, <code>temp_ui</code>), may send any of them;</li>
-<li>a relay (<code>[core.permissions] relays</code>, the Talker) may send the two card answers;</li>
-<li>a module that provides <code>ITaskAgent</code> may send <code>ReloadModule</code> / <code>AddModule</code>, which it does after your Allow on its agent's own card (<a href="modules.html#modulecontextsend">the table</a>);</li>
+<li>the core, and a caller that is you (<code>[core.permissions] you</code>, <code>temp_ui</code> in the default config), may send any of them;</li>
+<li>a relay (<code>[core.permissions] relays</code>, the Talker in the default config) may send the two card answers;</li>
 <li>anyone else gets <code>failed</code>.</li>
 </ul>
 <p><code>ListModules</code>, <code>GetMenu</code>, <code>ActivateModule</code> and <code>StartProvider</code> aren't control commands. Agents reach all of them through <a href="#the-cores-menu">the core's menu</a>, whose risky items ask you first. The menu sends its command as the core, so through the menu the control-command check is not what guards a step: the item's card is. <code>modules.off</code> without dependents has no card, so any agent can turn a module off. All items: <code>from assistant.contracts import ...</code>. Back to the <a href="index.html">API index</a>. How it works: <a href="../architecture/core.html#runtime-module-control">runtime module control</a>.</p>
@@ -25,7 +24,7 @@
 <h2 id="listmodules"><code>ListModules</code></h2>
 <p><code>ListModules()</code> (command)</p>
 <p>The module directory: every available module, one line each (its id, one-line description and current state).</p>
-<p><strong>Returns:</strong> <code>Result.ok(list[ModuleInfo])</code>, in the order the modules were found (by folder name, <code>find_modules</code>).</p>
+<p><strong>Returns:</strong> <code>Result.ok(list[ModuleInfo])</code>, in the order the modules were found (by folder name, <code>find_modules</code>), then the ones added while the app runs.</p>
 <p><strong>Example</strong></p>
 <pre><code>result = await ctx.send(ListModules())
 active = [m.id for m in result.value if m.state is ModuleState.ACTIVE]
@@ -89,6 +88,12 @@ result = await ctx.send(InvokeTool(name=specs[0].name, args={"path": "docs/html/
 <td>no</td>
 </tr>
 <tr>
+<td><code>modules.stats</code></td>
+<td>none</td>
+<td>(the core's counters)</td>
+<td>no</td>
+</tr>
+<tr>
 <td><code>modules.on</code></td>
 <td><code>module_id</code></td>
 <td><code>ActivateModule</code></td>
@@ -145,15 +150,41 @@ result = await ctx.send(InvokeTool(name=specs[0].name, args={"path": "docs/html/
 </tbody>
 </table>
 <p><code>modules.docs</code> returns the module's own docs, on or off: a list of <code>{"title", "path"}</code>, one per page in its folder's <code>docs/</code> (order and titles from <a href="app_kit.html#module_docs"><code>module_docs</code></a>), <code>[]</code> if it ships none, <code>invalid_arguments</code> for an unknown id. An agent learns what a module does from the module itself: its menu, then these pages.</p>
+<p><code>modules.stats</code> returns the core's <a href="core.html#counters">counters</a> since the app started: <code>{"since": str, "counters": {name: int}}</code> (commands by result status, events published and dropped, event handler timeouts and errors, permission cards shown, allowed, denied and timed out). No arguments, no card, any caller.</p>
+<p><code>modules.on</code> has no card of its own, but the module it turns on may ask for its access list on a card (<a href="modules.html#modulecontextpermissions"><code>request_set</code></a>). The item notes its caller for that: when the caller is an agent in Auto, the list is allowed for this launch without a card, and nothing is saved.</p>
 <p>"Asks first" for <code>modules.*</code> is the core's <a href="tools.html#the-ask-first-gate">ask-first gate</a>. The items are marked <code>ask="always"</code>, so every agent caller, in Manual <strong>or Auto</strong>, gets a <code>confirm</code> card (<a href="messaging.html#permissionrequested"><code>PermissionRequested</code></a>, <code>action="confirm"</code>) naming the call and its arguments (<code>modules.remove (module_id: weather, settings: purge)</code>). A caller that is you (<code>temp_ui</code>) runs at once. The call answers at once: "Asked the user on a card (<id>) to confirm …; the answer reaches you as a note". On Allow the core runs it and the outcome reaches the caller as a note (<a href="agents.html#agentnotice"><code>AgentNotice</code></a>); on Deny nothing runs. The items' own code asks nothing. Through <code>InvokeTool</code> a call is capped by its timeout (30 s by default); a reload or add that takes longer still finishes, and <code>ModuleStateChanged</code> reports it.</p>
+<p><strong>An agent can't reload its own module with <code>now</code>.</strong> <code>modules.reload</code> with <code>now</code>, from an agent whose name was claimed by that module, is refused: <code>not_available</code>, "<id> is your own module: 'now' would end your session mid-turn. Call modules.reload without now as your last step; it runs when your task ends". The item's own code refuses, and for an agent it runs after your Allow, so the refusal reaches the agent as the outcome note. Without <code>now</code> the reload waits until its task ends (<a href="modules.html#moduleprotocolbusy"><code>busy</code></a>).</p>
 <p>The <code>permissions.*</code> items are the <a href="../architecture/permissions.html#managing-grants">permissions handler</a>'s grant calls (<a href="core.html#permissionsmenu"><code>PermissionsMenu</code></a>):</p>
 <ul>
 <li><code>permissions.grants</code> lists the saved grants per module and subject (the kind of agent): what was granted, the date, and whether the current list still matches.</li>
 <li><code>permissions.grant</code> widens a grant with asked-for items. A module that's off is turned on; one that's on takes it live (from its agents' next session, at once when idle).</li>
-<li><code>permissions.request</code> is an agent asking for more access for itself. Its module and subject come from its id, and folders are resolved. On Allow the items join its grant as added items, and a running agent takes them live. An agent with no access list (the Main Assistant) gets <code>not_available</code>.</li>
+<li><code>permissions.request</code> is an agent asking for more access for itself. Its module and subject come from its id, and folders are resolved. On Allow the items join its grant as added items, and they apply from the agent's next session (its next task or handoff). An agent with no access list (the Main Assistant) gets <code>not_available</code>.</li>
 <li><code>permissions.revoke</code> takes back all or some items. The module turns off right away and its running tasks are stopped, except for a revoke of only <code>message:</code> items, which leaves it on.</li>
 </ul>
-<p>From you (a UI you click in, <code>temp_ui</code> by default), or from an agent in Auto, they apply at once. From an agent in Manual they show you a card, and the answer reaches the agent as a note.</p>
+<p>Who gets a card is decided by the caller, in the handler's own code (<code>PermissionsHandler.grant</code>, <code>request</code>, <code>revoke</code>), not by an <code>ask</code> mark:</p>
+<table>
+<thead>
+<tr>
+<th>Caller</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>You (<code>[core.permissions] you</code>, a UI you click in; <code>temp_ui</code> in the default config)</td>
+<td><code>grant</code> and <code>revoke</code> apply at once</td>
+</tr>
+<tr>
+<td>An agent in Auto (the core's <a href="core.html#callers">Callers port</a> holds Auto for it; a helper tab's Talker <code>talker:&lt;agent&gt;</code> counts as that agent)</td>
+<td><code>grant</code>, <code>request</code> and <code>revoke</code> apply at once, with no card</td>
+</tr>
+<tr>
+<td>An agent in Manual, the main tab's Talker (<code>talker</code>, which has no mode of its own), or an unknown caller</td>
+<td>A card for you. The call answers at once ("Asked the user on a card (<id>); the answer reaches you as a note"), and your answer reaches the agent as a note (<a href="agents.html#agentnotice"><code>AgentNotice</code></a>)</td>
+</tr>
+</tbody>
+</table>
+<p>This differs from the <code>modules.*</code> confirm cards above, which Auto never skips.</p>
 <p><strong>Defined in:</strong> <code>src/assistant/core/directory.py</code>, <code>src/assistant/core/permissions/menu.py</code> · <strong>Tests:</strong> <code>tests/test_directory.py</code>, <code>tests/test_risky_steps_ask.py</code>, <code>tests/test_auto_skips_cards.py</code></p>
 <h2 id="activatemodule"><code>ActivateModule</code></h2>
 <p><code>ActivateModule(module_id: str)</code> (command)</p>
@@ -188,7 +219,7 @@ result = await ctx.send(InvokeTool(name=specs[0].name, args={"path": "docs/html/
 <tbody>
 <tr>
 <td><code>ok</code></td>
-<td>It's active (or already was). Any sole provider of a contract it <code>requires</code> was activated first</td>
+<td>It's active (or already was). Any sole provider of a contract it <code>requires</code>, and the modules it <code>needs</code>, were activated first</td>
 </tr>
 <tr>
 <td><code>invalid_arguments</code></td>
@@ -196,11 +227,11 @@ result = await ctx.send(InvokeTool(name=specs[0].name, args={"path": "docs/html/
 </tr>
 <tr>
 <td><code>not_available</code></td>
-<td>It requires a contract that no available module provides</td>
+<td>It requires a contract that no available module provides, or needs a module that doesn't exist</td>
 </tr>
 <tr>
 <td><code>failed</code></td>
-<td>Several modules could provide a required contract (the error lists them; activate one first), it would be a second provider of a single-provider contract, a required provider failed, a circle of <code>needs</code>, or its own <code>init</code>/<code>start</code> raised. In the last case its state is <code>failed</code> and it can be retried. A module it <code>needs</code> that fails doesn't fail it: that's logged, and it turns on anyway</td>
+<td>Several modules could provide a required contract (the error lists them; activate one first), it would be a second provider of a single-provider contract, a required provider failed, a circle of <code>needs</code>, its <code>module.toml</code> asks for newer contracts than the app has ("<id> needs contracts N, this app has M: update the app"; <a href="modules.html#contract-versions">contract versions</a>), or its own <code>init</code>/<code>start</code> raised. In the last case its state is <code>failed</code> and it can be retried. A module it <code>needs</code> that fails doesn't fail it: that's logged, and it turns on anyway</td>
 </tr>
 <tr>
 <td><code>timed_out</code></td>
@@ -291,7 +322,7 @@ if not result.is_ok:
 <p><strong>Defined in:</strong> <code>src/assistant/contracts/control.py</code></p>
 <h2 id="reloadmodule"><code>ReloadModule</code></h2>
 <p><code>ReloadModule(module_id: str, now: bool = False)</code> (command)</p>
-<p>Swap a module's code while the app runs: stop it, import its package fresh (with every submodule), re-read its config section, start the new code. Active modules that require something only it provides are stopped and started around it. If the module says it's <a href="modules.html#moduleprotocolbusy"><code>busy</code></a>, the reload waits until it isn't (up to <code>core.reload_idle_timeout</code>, 300 s), unless <code>now</code>, which cuts in. The old instance's <a href="modules.html#moduleprotocolexport_state"><code>export_state</code></a> reaches the new one as <code>ctx.handover</code>. How it works: <a href="../architecture/core.html#reloading-a-modules-code">reloading</a>.</p>
+<p>Swap a module's code while the app runs: stop it, import its package fresh (with every submodule), re-read its config section, start the new code. Active modules that need it (<code>needs</code>) or require something only it provides are stopped and started around it. If the module says it's <a href="modules.html#moduleprotocolbusy"><code>busy</code></a>, the reload waits until it isn't (up to <code>core.reload_idle_timeout</code>, 300 s), unless <code>now</code>, which cuts in. The old instance's <a href="modules.html#moduleprotocolexport_state"><code>export_state</code></a> reaches the new one as <code>ctx.handover</code>. An agent asks through the core's <code>modules.reload</code>, which asks you first and then sends this as the core; no module sends it itself unless it is a <code>you</code> caller. How it works: <a href="../architecture/core.html#reloading-a-modules-code">reloading</a>.</p>
 <p><strong>Returns</strong></p>
 <table>
 <thead>
@@ -311,7 +342,7 @@ if not result.is_ok:
 </tr>
 <tr>
 <td><code>failed</code></td>
-<td>Its code is shared (core, contracts, <code>infra</code>, <code>app_kit</code>) or not in its own package; it stayed busy past <code>core.reload_idle_timeout</code> (the error says why, and to use <code>now</code>); or the new code failed to import, <code>init</code>, or <code>start</code>. Then the old code is put back and started, and the error says so</td>
+<td>Its code is shared (core, contracts, <code>infra</code>, <code>testkit</code>, <code>app_kit</code>) or not in its own package; it stayed busy past <code>core.reload_idle_timeout</code> (the error says why, and to use <code>now</code>); or the new code failed to import, <code>init</code>, or <code>start</code>, or asks for newer contracts than the app has. Then the old code is put back and started, and the error says so</td>
 </tr>
 </tbody>
 </table>
@@ -321,7 +352,7 @@ if not result.is_ok:
 <p><strong>Defined in:</strong> <code>src/assistant/contracts/control.py</code></p>
 <h2 id="addmodule"><code>AddModule</code></h2>
 <p><code>AddModule(package: str, activate: bool = True)</code> (command)</p>
-<p>Load a module that wasn't there at launch, from its package, and activate it unless <code>activate</code> is false. Its package must export exactly one <code>ModuleProtocol</code> subclass; under <code>assistant.modules</code>, its folder must be named with its id, else it fails. The next launch finds it by folder; add it to <code>modules.enabled</code> to start it then.</p>
+<p>Load a module that wasn't there at launch, from its package, and activate it unless <code>activate</code> is false. Its package must export exactly one <code>ModuleProtocol</code> subclass; under <code>assistant.modules</code>, its folder must be named with its id, else it fails. The next launch finds it by folder; add it to <code>modules.enabled</code> to start it then. Its pip <code>packages</code> are not installed for it (<a href="modules.html#manifest"><code>Manifest.packages</code></a>). An agent asks through the core's <code>modules.add</code>, which asks you first and then sends this as the core.</p>
 <p><strong>Returns</strong></p>
 <table>
 <thead>
@@ -337,7 +368,7 @@ if not result.is_ok:
 </tr>
 <tr>
 <td><code>failed</code></td>
-<td>Already loaded (use <code>ReloadModule</code>), an id that's taken, an import error, or its code needs a contract the running app doesn't have: new contracts and port types need a restart</td>
+<td>Already loaded (use <code>ReloadModule</code>), an id that's taken, an import error, its <code>module.toml</code> asks for newer contracts than the app has (<a href="modules.html#contract-versions">contract versions</a>), or its code needs a contract the running app doesn't have: new contracts and port types need a restart. Also when it loaded but couldn't be activated (the activation's error)</td>
 </tr>
 </tbody>
 </table>
@@ -351,7 +382,7 @@ if not result.is_ok:
 <ul>
 <li><strong>Never refused while needed:</strong> the active modules that <code>need</code> it or require something only it provides stay on; the result lists them (<code>still_on</code>) and its message says "Still on, and needing it: …".</li>
 <li><strong><code>purge</code>:</strong> deletes <code>config/&lt;id&gt;.toml</code> and <code>config/&lt;id&gt;.local.toml</code> (in the app's config directory: <code>App(config_dir=...)</code>, else <code>ASSISTANT_CONFIG_DIR</code>, else <code>config/</code>), and nothing else. An id that names a shared file (<code>default</code>, <code>local</code>, <code>modules</code>, <code>permissions</code>, <code>voice_service</code>) has none to purge. Without <code>purge</code>, nothing is deleted.</li>
-<li><strong>Never:</strong> deletes the module's folder, or rewrites <code>config/modules.toml</code>. If it's in <code>enabled</code>, the result tells you to take it out, or it starts again at the next launch.</li>
+<li><strong>Never:</strong> deletes the module's folder or its saved state file (<a href="modules.html#modulecontextstore"><code>ctx.store</code></a>; with <code>purge</code> too), or rewrites <code>config/modules.toml</code>. If it's in <code>enabled</code>, the result tells you to take it out, or it starts again at the next launch.</li>
 </ul>
 <p><strong>Parameters</strong></p>
 <table>
@@ -389,15 +420,11 @@ if not result.is_ok:
 <tbody>
 <tr>
 <td><code>ok</code></td>
-<td>Value: <code>{"module_id", "still_on": [ids], "deleted": [paths], "kept": [paths], "folder": path or None, "enabled": bool, "message": str}</code>; <code>message</code> says what was deleted or kept, whether to edit <code>enabled</code>, and that the folder is yours to delete</td>
+<td>Value: <code>{"module_id", "still_on": [ids], "deleted": [paths], "kept": [paths], "folder": path or None, "enabled": bool, "message": str}</code>; <code>message</code> says what was deleted or kept, whether to edit <code>enabled</code>, and that the folder is yours to delete. A settings file that couldn't be deleted is listed under <code>kept</code></td>
 </tr>
 <tr>
 <td><code>invalid_arguments</code></td>
 <td>No module has that id</td>
-</tr>
-<tr>
-<td><code>failed</code></td>
-<td>It couldn't be turned off. Nothing is deleted</td>
 </tr>
 </tbody>
 </table>

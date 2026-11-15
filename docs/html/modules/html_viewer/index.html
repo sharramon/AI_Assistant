@@ -54,12 +54,54 @@
 </tbody>
 </table>
 <h2 id="config">Config</h2>
-<p>Its defaults are in its own <code>module.toml</code>: <code>host</code>, <code>port</code> (8766), <code>window</code>, <code>generated</code> (folders built from Markdown), <code>start_timeout</code>, <code>start_on_use</code> (true: opening a page turns the module on). A <code>[modules.html_viewer]</code> section in the app's config only overrides them, key by key.</p>
+<p>Its defaults are in its own <code>module.toml</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>host</code></td>
+<td><code>"127.0.0.1"</code></td>
+<td>where the viewer app listens</td>
+</tr>
+<tr>
+<td><code>port</code></td>
+<td><code>8766</code></td>
+<td>its port</td>
+</tr>
+<tr>
+<td><code>window</code></td>
+<td><code>"app"</code></td>
+<td><code>"app"</code> (own window, through Edge), <code>"browser"</code> (a tab) or <code>"none"</code></td>
+</tr>
+<tr>
+<td><code>generated</code></td>
+<td><code>["docs/html", "docs/html-next-steps"]</code></td>
+<td>folders built from Markdown: saving there writes text edits back to the Markdown source</td>
+</tr>
+<tr>
+<td><code>start_timeout</code></td>
+<td><code>10.0</code></td>
+<td>seconds to wait for the viewer to answer after starting it</td>
+</tr>
+<tr>
+<td><code>start_on_use</code></td>
+<td><code>true</code></td>
+<td>opening a page turns the module on if it's off</td>
+</tr>
+</tbody>
+</table>
+<p><code>window_profile</code> (the Edge profile folder for the window) is read too, with its default in the code (<code>window_profile("html_viewer")</code>). Your <code>config/html_viewer.toml</code>, or a <code>[modules.html_viewer]</code> section in the app's config, only overrides them, key by key.</p>
 <h2 id="running-the-viewer-app-by-hand">Running the viewer app by hand</h2>
 <p>The module launches it (<code>python -m html_viewer</code>, with its <code>app/</code> folder first on <code>PYTHONPATH</code>). To run it alone, from the repo folder:</p>
 <pre><code class="language-powershell">$env:PYTHONPATH = &quot;src\assistant\modules\html_viewer\app&quot;; .\.venv\Scripts\python -m html_viewer [files...]
 </code></pre>
-<p>There is no <code>html-viewer</code> script any more: the app lives in its module's folder, which an install doesn't put on the path. An optional <code>html_viewer.toml</code> beside the app (and its gitignored <code>.local.toml</code>) sets its defaults; none is committed.</p>
+<p>There is no <code>html-viewer</code> script: the app lives in its module's folder, which an install doesn't put on the path. Its flags are <code>--config</code>, <code>--host</code>, <code>--port</code>, <code>--window</code>, <code>--profile</code> and <code>--generated</code> (repeatable). An optional <code>html_viewer.toml</code> beside the app (and its gitignored <code>.local.toml</code>) sets its defaults; none is committed.</p>
 <h2 id="code-and-tests">Code and tests</h2>
 <ul>
 <li>Module: <code>src/assistant/modules/html_viewer/module.py</code>, defaults in <code>module.toml</code></li>

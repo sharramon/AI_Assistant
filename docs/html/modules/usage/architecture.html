@@ -46,15 +46,46 @@
 <h2 id="shown">Shown</h2>
 <p>The temp UI's header shows the selected tab's worker and Talker contexts and the tokens that pair used, plus the total; a dropdown lists each agent, its sub-agents nested under it, and the Talker as its own row (a throwaway stand-in; see <a href="../temp_ui/index.html">temp_ui</a>). A closed agent's rows are greyed and read "· closed"; the temp UI asks for the tally again when an agent leaves its tabs. The Talker's <code>[Usage]</code> line uses <code>usage.total</code>.</p>
 <h2 id="inner-workings">Inner workings</h2>
+<pre><code class="language-mermaid">classDiagram
+    direction LR
+    class UsageModule {
+        &lt;&lt;module&gt;&gt;
+        in module.py
+        +total() Result
+        +agents() Result
+        +mine(agent_id, caller) Result
+        +export_state() ledger and agents seen
+        -_on_usage(SessionUsage)
+        -_on_agents_changed(event)
+        -_listed() agents listed now
+        -_seen: every agent listed since launch
+    }
+    class UsageLedger {
+        in assistant.infra, usage_ledger.py
+        +add(usage)
+        +total() dict
+        +by_agent() list
+        +mine(agent_id) dict
+    }
+    class mark_closed {
+        &lt;&lt;function&gt;&gt;
+        in module.py
+        sets closed on rows and their children
+    }
+    UsageModule --&gt; UsageLedger : one, kept across a reload
+    UsageModule ..&gt; mark_closed : usage.agents
+</code></pre>
 <ul>
 <li>Each <code>SessionUsage</code> is a running total, so the ledger keeps each agent's latest numbers: a lost event costs nothing. Each event carries its <code>session</code> id, new for each fresh <code>ClaudeSession</code>: when the id changes (a reload, a new session), what the agent had is kept and the new numbers add to it, even if the new session's first numbers are already bigger. Without an id, falling numbers mean the same.</li>
 <li>A sub-agent comes from its parent's <code>claude</code> stream: the tool_result of an Agent call names it (<code>agentId</code>, <code>agentType</code>). Its tokens come from each turn's <code>result</code>: the turn's model usage (sub-agents included) less the parent's own calls, so every call the sub-agent made counts, not just its last one. Several sub-agents in one turn share it by their last-call sizes; with none named, it goes under <code>unnamed</code>. <a href="../../api/infra.html#claudesession"><code>ClaudeSession</code></a> keeps this per sub-agent, and <a href="../../api/infra.html#session_usage"><code>subagent_usage</code></a> publishes it with <code>parent</code> set and <code>kind = "subagent"</code>.</li>
 <li>A sub-agent's tokens are not in the parent's own numbers, so the parent's <code>total</code> adds them once.</li>
 <li>A reload hands the ledger to the new copy (<code>export_state</code>, with the agents seen), so the tally survives it.</li>
-<li><strong>A closed agent stays in the totals.</strong> An agent <code>ListAgents</code> listed before and doesn't now (its tab's ×, <code>agents.close</code>, its module turned off) is <em>closed</em>: in <code>usage.agents</code> its row and every row nested under it (its tab's Talker <code>talker:&lt;agent&gt;</code>, its sub-agents) get <code>"closed": true</code>. The numbers don't change, since the tokens were used. If the name comes back, the mark clears and its numbers carry on. The mark is worked out on each ask, in this module; <code>UsageLedger</code> stays plain.</li>
+<li><strong>The agents seen</strong> are noted from <code>ListAgents</code> at start, on every <code>AgentStateChanged</code> and <code>ModuleStateChanged</code>, and on each <code>usage.agents</code> ask (<code>_listed</code>).</li>
+<li><strong>A closed agent stays in the totals.</strong> An agent <code>ListAgents</code> listed before and doesn't now (its tab's ×, <code>agents.close</code>, its module turned off) is <em>closed</em>: in <code>usage.agents</code> its row and every row nested under it (its tab's Talker <code>talker:&lt;agent&gt;</code>, its sub-agents) get <code>"closed": true</code>. The numbers don't change, since the tokens were used. If the name comes back, the mark clears and its numbers carry on. The mark is worked out on each ask, in this module (<code>mark_closed</code>); <code>UsageLedger</code> stays plain. If <code>ListAgents</code> can't answer, no row is marked closed.</li>
+<li><strong><code>usage.mine</code></strong> takes the <code>agent_id</code> given, else the caller the door passes; an agent that hasn't reported gets a row of zeros.</li>
 </ul>
 <pre><code class="language-mermaid">flowchart LR
-    Agents[&quot;every agent&lt;br/&gt;SessionUsage&quot;] --&gt; Mod[&quot;usage&lt;br/&gt;UsageLedger&quot;]
+    Agents[&quot;every agent&lt;br/&gt;SessionUsage&quot;] --&gt; Mod[&quot;UsageModule&lt;br/&gt;UsageLedger&quot;]
     Mod -- &quot;ListAgents (closed?)&quot; --&gt; Hub[&quot;agent_hub&quot;]
     Ask[&quot;usage.total · agents · mine&quot;] --&gt; Mod
 </code></pre>

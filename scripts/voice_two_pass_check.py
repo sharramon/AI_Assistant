@@ -1,7 +1,8 @@
-r"""Real check for the two-pass voice flow (docs/next-steps/voice-two-pass.md, step 3).
+r"""Real check for the two-pass voice flow
+(src/assistant/modules/voice_in/docs/voice-service.md#two-passes-live-text-cleaned-piece-by-piece).
 
 Runs the voice service app in this process with the real models, feeds the Zipformer's test
-recordings at the speed of speech, and measures what the note's section 9 lists: CPU while
+recordings at the speed of speech, and measures: CPU while
 talking, each piece's whisper time, how many pieces wait, how late the live partials come
 compared with the live engine alone, the wait after stop, and the joined text against whisper on
 the whole recording. Config overrides stay in memory: no config file is read for them or changed.

@@ -28,9 +28,9 @@ Base for requests that exactly one handler carries out. Subclass it and add fiel
 **Fields**
 | Name | Type | Default | Description |
 |------|------|---------|-------------|
-| `sent_by` | `str` | `""` | Who sent it, stamped by the core: [`ModuleContext.send`](modules.md#modulecontextsend) always sets the sending module's id (whatever the module put there), and the router sets `"core"` when it's empty (the core's own sends, tests' `app.router.send`). Handlers may trust it. Not `sender`: [`DeliverMessage.sender`](agents.md#delivermessage) is the agent a message is from. Decision D3 ([decisions](../architecture/decisions.md)) |
+| `sent_by` | `str` | `""` | Who sent it, stamped by the core: [`ModuleContext.send`](modules.md#modulecontextsend) always sets the sending module's id (whatever the module put there), and the router sets `"core"` when it's empty (the core's own sends, tests' `app.router.send`). Handlers may trust it. Not `sender`: [`DeliverMessage.sender`](agents.md#delivermessage) is the agent a message is from. The rule that every command carries its sender is decision D3 in [decisions](../architecture/decisions.md) |
 
-**Commands, not events, for control** (decision D5): anything that makes a part act is a command, so it has one handler, a declared sender (`manifest.sends`) and a stamped `sent_by`, and with no handler the sender gets `not_available` at once. So [`ShutdownRequested`](#shutdownrequested) (the core handles it), [`AgentNotice`](agents.md#agentnotice) and [`ResetRequested`](agents.md#resetrequested) (the Agent Hub handles both) are commands. Who may send what: [communication](../architecture/communication.md#who-sent-it-and-what-may-control).
+**Commands, not events, for control** (decision D5 in [decisions](../architecture/decisions.md)): anything that makes a part act is a command, so it has one handler, a declared sender (`manifest.sends`) and a stamped `sent_by`, and with no handler the sender gets `not_available` at once. So [`ShutdownRequested`](#shutdownrequested) (the core handles it), [`AgentNotice`](agents.md#agentnotice) and [`ResetRequested`](agents.md#resetrequested) (the Agent Hub handles both) are commands. Who may send what: [communication](../architecture/communication.md#who-sent-it-and-what-may-control).
 
 **Example**
 
@@ -114,7 +114,7 @@ A reply to present. Set `correlation_id` to the `id` of the `InputReceived` it a
 
 `ShutdownRequested(reason: str = "", restart: bool = False)` (command)
 
-Asks the host to shut down cleanly. **A command the core handles** (`App._on_shutdown_requested`, decision D5): only a module that lists it in `manifest.sends` can send it; the handler logs the stamped `sent_by` and returns `ok` ("Shutting down", or "Shutting down to restart"). It isn't a [control command](modules.md#modulecontextsend): the strict `sends` check alone gates it, so the core names no add-on. With `restart`, `App.restart_requested` is set, the app exits with `core.restart_exit_code` (75), and the launcher (`python -m assistant`) starts it again. Senders: `console_io` (its exit words) and the Talker's `<<RESTART>>` ([Restart](../agents/runtime.md#the-talker-on-its-own)), with `restart`, after your Allow on its `confirm` card.
+Asks the host to shut down cleanly. **A command the core handles** (`App._on_shutdown_requested`; control is never an event, decision D5 in [decisions](../architecture/decisions.md)): only a module that lists it in `manifest.sends` can send it; the handler logs the stamped `sent_by` and returns `ok` ("Shutting down", or "Shutting down to restart"). It isn't a [control command](modules.md#modulecontextsend): the strict `sends` check alone gates it, so the core names no add-on. With `restart`, `App.restart_requested` is set, the app exits with `core.restart_exit_code` (75), and the launcher (`python -m assistant`) starts it again. Senders: `console_io` (its exit words) and the Talker's `<<RESTART>>` ([Restart](../agents/runtime.md#the-talker-on-its-own)), with `restart`, after your Allow on its `confirm` card.
 
     await ctx.send(ShutdownRequested(reason="user asked", restart=True))   # needs ShutdownRequested in manifest.sends
 
@@ -138,7 +138,7 @@ A **module-owned** event, matched by its name rather than its class, so a new on
 
 | Field | Description |
 |-------|-------------|
-| `name` | `<module_id>.<what>`, e.g. `cv.job_ready`; only that module may publish it |
+| `name` | `<module_id>.<what>`, e.g. `cv.job_finished`; only that module may publish it |
 | `source` | The publishing module's id |
 | `data` | Plain JSON values only |
 
@@ -157,7 +157,7 @@ A **module-owned** event, matched by its name rather than its class, so a new on
 
 The HTML viewer's two are documented on its module page ([html_viewer's events](../../src/assistant/modules/html_viewer/docs/architecture.md#events)).
 
-**Defined in:** `src/assistant/contracts/messages.py`
+**Defined in:** `src/assistant/contracts/messages.py` (`ModuleEvent`), `src/assistant/contracts/module.py` (`event_name_ok`, `SubscriptionHandle`)
 
 ## Snip constants
 
@@ -169,7 +169,7 @@ The HTML viewer's two are documented on its module page ([html_viewer's events](
 
 Access lists and the messages of the core's [permissions handler](../architecture/permissions.md#access-lists-built). A task-agent module asks for its whole list with [`ctx.permissions.request_set`](modules.md#modulecontextpermissions); the handler answers from a saved grant, or asks you on one card: `PermissionRequested` → `AnswerPermissionRequest` → `PermissionChanged`.
 
-**Reusable** · Used by: `job_search`, `task_agents` (lists, through [`request_access`](infra.md#agent_access)); the core's handler (sends the cards); `talker`, `temp_ui` (show and answer them)
+**Reusable** · Used by: `job_search`, `task_agents`, `cv` (lists, through [`request_access`](infra.md#agent_access)); the core's handler (sends the cards); `talker`, `temp_ui` (show and answer them)
 
 ### `AccessKind`
 
@@ -196,7 +196,7 @@ A line on the card about some items (their keys): a fixed rule warning, the revi
 
 ### `AccessDenied`, `AccessPending`
 
-Exceptions from `request_set`. `AccessDenied`: you denied the list, didn't answer in time, or the workspace was refused. `AccessPending`: the list waits on a card (`wait=False`); a module's `start` lets it through, so the start ends at once with this reason, and the handler turns the module on after your Allow.
+Exceptions from `request_set`. `AccessDenied`: you denied the list, didn't answer in time, or the workspace was refused (raised by [`granted_config`](infra.md#agent_access)). `AccessPending`: the list waits on a card (`wait=False`); a module's `start` lets it through, so the start ends at once with this reason, and the handler turns the module on after your Allow.
 
 ### `PermissionRequested`
 
@@ -204,17 +204,19 @@ Exceptions from `request_set`. `AccessDenied`: you denied the list, didn't answe
 
 A card for you. `action`: `access` (a module's list), `grant` / `revoke` (an agent's call, `caller`, waiting for your yes), `message` (agent `caller` wants to message the agent in its one `message:` item; answered Allow once, Always allow or Deny), or `confirm` (a risky step `caller` asks for: a reload, an add, a remove, `modules.off` with dependents, the Talker's restart; `reason` says what, e.g. `modules.add (package: x)`; no items; Allow or Deny; **Auto never skips it**, only a `you` caller runs at once; sent by [`ctx.permissions.confirm`](modules.md#modulecontextpermissions) and the core's [ask-first gate](tools.md#the-ask-first-gate)). `items`: the lines offered. `notes`: refused items, rule warnings, then the review's notes. `reviewed`: `True` or `False` for an access list (`False` shows "not reviewed"), `None` for no review step. `rules`: the fixed rules. Published by the handler; `temp_ui` shows it with tick boxes, the Talker says it.
 
+An `access`, `grant`, `revoke` or `message` card is not shown when the asking agent is in Auto: the handler applies the step without one ([`PermissionsHandler`](core.md#permissionshandler)).
+
 ### `AnswerPermissionRequest`
 
 `AnswerPermissionRequest(request_id: str, allow: bool, keep: tuple[str, ...] | None = None, remember: bool = True)` (command)
 
-Your answer to a card. `keep`: the keys of the ticked items (`None`: all of them); ignored on Deny. `remember`: for a `message` card, `False` is Allow once (this message only, nothing saved) and `True` is Always allow; other cards ignore it. The temp UI's buttons set it; the Talker's ALLOW sends `False`. Handled by the core. A control command: only a `you` caller or a relay (`[core.permissions] relays`, the Talker) may send it; anyone else gets `failed`. `invalid_arguments` if the card isn't open or a key isn't on it.
+Your answer to a card. `keep`: the keys of the ticked items (`None`: all of them); ignored on Deny. `remember`: for a `message` card, `False` is Allow once (this message only, nothing saved) and `True` is Always allow; other cards ignore it. The temp UI's buttons set it; the Talker's ALLOW sends `False`. Handled by the core. A control command: only a `you` caller or a relay (`[core.permissions] relays`, the Talker) may send it; anyone else gets `failed`. **Result:** `ok` (`"allowed"` or `"denied"`); `invalid_arguments` if the card isn't open or a key isn't on it.
 
 ### `PermissionChanged`
 
 `PermissionChanged(module_id, subject="", granted=(), request_id="", text="")` (event)
 
-A grant was saved, denied, widened or revoked. `request_id`: the card it closes, if any (UIs drop it). `granted`: what the module or subject holds now. `text`: what happened, for you.
+A grant was saved, denied, widened or revoked, or a card closed. `request_id`: the card it closes, if any (UIs drop it). `granted`: what the module or subject holds now. `text`: what happened, for you.
 
 ### `ReviewAccessList`
 
@@ -222,7 +224,7 @@ A grant was saved, denied, widened or revoked. `request_id`: the card it closes,
 
 `ReviewAccessList(request_id: str, reviewer: str, who: str, reason: str = "", items: tuple[str, ...] = (), warnings: tuple[str, ...] = (), timeout: float = 90.0)` (command)
 
-The core asks for a review of an access list before its card shows (decision D6: the reviewer is a listener; **the core never starts a task**). `reviewer`: the agent that reviews (`[core.permissions] reviewer`, passed in the command); `who`: how the card names the list; `items`: the items' labels; `warnings`: the notes already on the card. **Result:** only whether a review started (`ok`, value the review task's id); `not_available` when nothing handles it (no Hub) or the reviewer is busy, and the card shows "not reviewed" at once. The notes come back as `AddCardNotes` within `timeout` seconds; the handler waits `timeout` + 5 s (`REVIEW_GRACE`), then shows the card "not reviewed". A command, not an event, so that with no Hub the router answers at once instead of a 90 s wait.
+The core asks for a review of an access list before its card shows. The reviewer is a listener, and **the core never starts a task** (decision D6 in [decisions](../architecture/decisions.md)). `reviewer`: the agent that reviews (`[core.permissions] reviewer`, passed in the command); `who`: how the card names the list; `items`: the items' labels; `warnings`: the notes already on the card. **Result:** only whether a review started (`ok`, value the review task's id); `not_available` when nothing handles it (no Hub) or the reviewer is busy, and the card shows "not reviewed" at once. The notes come back as `AddCardNotes` within `timeout` seconds; the handler waits `timeout` + 5 s (`REVIEW_GRACE`), then shows the card "not reviewed". A command, not an event, so that with no Hub the router answers at once instead of a 90 s wait.
 
 ### `AddCardNotes`
 
@@ -273,7 +275,7 @@ Turn the mic on. With `send_as_input=False` (dictating into a text box, say) the
 
 `StopListening(discard: bool = False, agent_id: str | None = None)` (command)
 
-Turn the mic off. **`agent_id`:** the agent tab the stop was pressed in. `voice_in` keeps it on the session and publishes the final as `InputReceived(source="voice", agent_id=...)`, so the text reaches that tab's Talker even if you switch tabs while whisper finishes. `None` (another UI, or a stop by a long silence): the tab in focus when the text arrives. **Result:** `ok` after the final arrives, value `{"text", "latency_ms"}`; nothing listening: `ok` with `None`. `failed` if the mic was lost (its text is dropped), the service stopped, or no final came within `reply_timeout`.
+Turn the mic off. **`agent_id`:** the agent tab the stop was pressed in. `voice_in` keeps it on the session and publishes the final as `InputReceived(source="voice", agent_id=...)`, so the text reaches that tab's Talker even if you switch tabs while the text is still being cleaned. `None` (another UI, or a stop by a long silence): the tab in focus when the text arrives. **Result:** `ok` after the final arrives, value `{"text", "latency_ms"}`; nothing listening: `ok` with `None`. `failed` if the mic was lost (its text is dropped), the service stopped, or no final came in time (`reply_timeout`; `final_timeout_on_send` when the text comes only on send or is cleaned in pieces).
 
 **`discard=True`** (a clear button): throw the session away instead. `voice_in` closes the socket (the service aborts and sends no final), publishes an empty final `VoiceTranscript` (clears the line) and `VoiceState(idle, reason="cleared")`, and sends nothing to the Talker; a final that still arrives is ignored. **Result:** `ok`, value `{"text": "", "discarded": true}`; nothing listening: `ok` with `None`. To carry on, the UI sends `StartListening` next; a `busy` answer within 2 s of a clear is retried once.
 
@@ -303,61 +305,8 @@ The live text: each partial (`final=False`), then once the final text (`final=Tr
 
 ### The voice service protocol
 
-**Reusable** · Used by: `voice_service` server (`server.py`, `session.py`), `voice_in` client (`module.py`)
-
-`from voice_service.protocol import ...` (not `assistant.contracts`: the service never imports the assistant). The [`/ws/listen` protocol](../../src/assistant/modules/voice_in/docs/voice-service.md#the-protocol) as frozen pydantic models, one JSON object per text frame, so the service and its Python clients share one definition. `voice_service/__init__.py` is empty, so importing it doesn't pull in FastAPI or sherpa-onnx.
-
-| Item | Kind | Summary |
-|------|------|---------|
-| `Start(partials=True)`, `Stop` | app → service | `{"type": "start", "partials": true}`, `{"type": "stop"}`. `partials=False` asks for the text on send only |
-| `Started(partials=True, clean_pieces=False)` | service → app | The mic is open; `partials` says whether live text will come this session. `clean_pieces`: two passes, so `cleaned` and `refining` come and the final is the final engine's text. All fields are optional on the wire, so older clients and services still work |
-| `Partial(text)` | service → app | The text so far |
-| `Cleaned(piece, start, end, text="", fallback="")` | service → app | Piece `piece` is done: live words `[start, end)` (split on spaces, from the session's start) are replaced by `text`. `fallback` (`failed`, `empty`, `timed_out`): `text` is empty and the span keeps its live words. In piece order, spans back to back; only with `clean_pieces` and `partials` |
-| `Refining(text="", pending=0)` | service → app | After stop, with `clean_pieces`: the live engine's final text (empty with `partials` off) and how many pieces are still being cleaned; `final` follows |
-| `MicDropped(detail="", wait_seconds)` | service → app | The mic went away; the service tries to reopen it for `wait_seconds` |
-| `MicBack` | service → app | A mic opened again; the session carries on |
-| `Final(text, latency_ms, complete=True, ended_by="stop", parts=())` | service → app | The finished text; `ended_by` is `"stop"` or `"silence"`; `complete` is false after a mic that didn't come back. `parts` (two passes): one `FinalPart(text, cleaned=True, fallback="")` per piece, in order; `text` is them joined with spaces |
-| `Error(reason: ErrorCode, detail="")` | service → app | A fixed code and a sentence for the log |
-| `ErrorCode` | `StrEnum` | `busy`, `mic_unavailable`, `mic_lost`, `engine_failed`, `bad_message` |
-| `parse_client_message(raw)` | function | A frame from the app: `Start \| Stop`. Raises `ProtocolError` |
-| `parse_service_message(raw)` | function | A frame from the service: `Started \| Partial \| Cleaned \| Refining \| MicDropped \| MicBack \| Final \| Error`. Raises `ProtocolError` |
-| `dump(message)` | function | A message as one JSON text frame |
-| `ProtocolError` | exception (`ValueError`) | Not JSON, not an object, unknown `type`, a missing or bad field, or the wrong direction; the service answers `bad_message` |
-
-**Defined in:** `src/assistant/modules/voice_in/app/voice_service/protocol.py`
+Not part of `assistant.contracts`. The `/ws/listen` messages are the voice module's own (`voice_service.protocol`, in `voice_in`'s `app/` folder), shared only by the voice service and `voice_in`. They are documented on the voice module's page: [the protocol](../../src/assistant/modules/voice_in/docs/voice-service.md#the-protocol).
 
 ### The voice service's parts
 
-**Reusable** · Used by: `voice_service` (`server.py`, `session.py`, `transcribe.py`, `__main__.py`); `WhisperEngine` adds an `SttEngine`, `FileSource` an `AudioSource`; the Nemotron engine (step 7, planned) adds an `SttEngine` and reuses `transcribe` for the comparison; `RemoteSource` for `/ws/audio` (later) adds an `AudioSource`
-
-The service's own API, inside `voice_in/app/voice_service/` (its own app, in voice_in's folder: never imported by the assistant; `voice_in` uses only the protocol above). Design: [Voice: files and classes](../../src/assistant/modules/voice_in/docs/voice-service.md#the-voice-service-files-and-classes).
-
-| Item | Kind | Summary |
-|------|------|---------|
-| `SttEngine` | ABC (`engines`) | A speech engine: `name`, `live_partials: bool = True` (whether its streams give text while audio comes in; False: text only from `finish`, and the session sends no partials), `load()` (blocking, once, raises on failure; default no-op), `new_stream() -> SttStream` |
-| `SttStream` | ABC (`engines`) | One session's recognition: `accept(pcm: bytes)` (PCM16, 16 kHz mono), `partial() -> str` (never called when `live_partials` is False), `finish() -> str` (flush, final text). Optional, default no-ops: `set_prompt(text)` (the previous piece's text, so the next reads on; whisper's `initial_prompt`) and `cancel()` (throw the result away; whisper decodes its window in one call, so `cancel` can't cut it short, only drop its text) |
-| `load_engine(name, config) -> SttEngine` | function (`engines`) | The only place that knows engine names: `"zipformer"`, `"whisper"` or `"fake"`; configured, not loaded. Raises `EngineError` for an unknown name. Called once per role: the live engine (`[engine] name`) and the final engine (`final_engine_name(config)`: `[engine] final`, or `""` for one engine when it's empty or the same as `name`). `create_app(..., final_engine=...)` runs a live engine with no live text (whisper) alone, with a log line; `/health` adds `final`, `final_ready`, `final_error` |
-| `PieceCutter(*, chunk_ms, speech_rms, pause_seconds, min_seconds, max_seconds, cut_search_seconds)`, `.from_config(pieces, chunk_ms=, speech_rms=)` | class (`pieces`) | Two passes: where the audio is cut into pieces for the final engine. `feed(level)` per chunk returns `None` or how many of the piece's chunks the cut keeps (the rest starts the next piece): after `[pieces] pause_seconds` of quiet once the piece is `min_seconds` long, or at `max_seconds` at the quietest chunk of the last `cut_search_seconds`. Quiet with no speech never cuts. Pure, no threads |
-| `EngineError` | exception (`RuntimeError`) | The engine can't be used (unknown, model missing, sherpa-onnx or faster-whisper missing); the message is the `engine_failed` detail |
-| `WhisperEngine(model_dir, config)` | class (`engines.whisper`) | Whisper through faster-whisper (CTranslate2), `live_partials = False`. A stream buffers the audio; `finish` transcribes it all (`language="en"`, `vad_filter=True`, `[engine.whisper] beam_size`). Reads a local model folder only (`local_files_only`); faster-whisper and numpy are imported in `load` / `finish` |
-| `transcribe(engine, source, *, load=True, timings=None) -> str` | function (`transcribe`) | One stream of `engine` over all of `source`'s chunks; the final text. `timings` gets `audio_seconds`, `load_seconds`, `accept_seconds`, `finish_seconds`. No server, no mic, no session thread |
-| `transcribe_file(path, engine_name=None, config=None, *, timings=None) -> str` | function (`transcribe`) | The text of a 16 kHz mono WAV with the named engine (default: the config's). `python -m voice_service transcribe <file> [--engine E] [--model M]` prints it and the time taken |
-| `ZipformerEngine(model_dir, config)` | class (`engines.zipformer`) | Streaming Zipformer EN through sherpa-onnx; int8 or full-precision files per `[engine.zipformer] int8`; `model_files()` finds them, and a missing model names the `download` command. sherpa-onnx is imported only in `load` |
-| `FakeEngine(text, *, chunks_per_word=2, fail_on_load=False, fail_on_accept=False, load_gate=None)` | class (`engines.fake`) | For tests: one more word every `chunks_per_word` chunks; can fail on load, or once on accept; `load_gate` holds the load |
-| `AudioSource` | ABC (`audio`) | `start(on_chunk, on_lost)` (raises `MicUnavailable`), `stop()`; `on_chunk` comes from the source's thread and must not block |
-| `MicSource(device="", chunk_ms=32)` | class (`audio`) | The mic through a sounddevice `RawInputStream` (int16, 16 kHz, mono); a stream that ends without `stop` calls `on_lost`. sounddevice is imported only in `start`. After a lost mic, or one stopped while it had gone quiet, the next `start` reloads PortAudio's device list (`MicSource.stale_devices`) |
-| `run_check(config, seconds=3.0, model=True, out=print) -> bool`, `level(samples)`, `mic_privacy()` | functions (`check`) | `python -m voice_service check`: voice_in's packages, Windows' mic privacy values (read only), the input devices, the model's load time, and a real-mic level check through `MicSource`, transcribing what it heard. True if sound arrived (and the model loaded) |
-| `FileSource(path, *, chunk_ms=32, realtime=False)` | class (`audio`) | A 16 kHz mono 16-bit WAV in chunks: read whole (`chunks`, `seconds`) or `start`ed like a mic, at the speed of speech with `realtime=True`. Any other format raises `ValueError` |
-| `FakeSource(chunks=(), *, interval=0, fail_on_open=False, lose_after=None)`, `FakeSource.from_wav(path, *, chunk_ms=32, realtime=True)` | class (`audio`) | Chunks from a list or a 16 kHz mono WAV (read by `FileSource`), for tests and offline checks; can fail to open or "unplug" after N chunks |
-| `rms(pcm) -> float` | function (`session`) | A PCM16 chunk's level (0 to 32768); the silence stop's speech test without live text, against `[audio] speech_rms` |
-| `MicUnavailable` | exception (`RuntimeError`) | The source couldn't open; the message names the device and the reason |
-| `create_app(config, engine, source_factory, *, config_path=None, watch_seconds=2.0) -> FastAPI` | function (`server`) | `GET /health`, `POST /quit`, `WS /ws/listen`, one listener at a time; loads the engine on a background thread at startup. With `config_path`, watches that file and its `.local` override and quits (through `app.state.on_quit`) once the `[engine]` section changed and nothing is listening. Set `app.state.on_quit` to what ends the server |
-| `ServiceConfig`, `load_service_config(path=None, *, host=None, port=None)`, `models_dir(config)` | model, functions (`config`) | Built-in defaults, then `voice_service.toml` (beside `config.py`) and its `.local.toml` through `load_layered`, then flags; the models folder (env `VOICE_SERVICE_MODELS`, `[engine] models_dir`, else `%LOCALAPPDATA%\AI_Assistant\voice_models`) |
-| `download_model(engine, config, *, fetch=None) -> Path` | function (`download`) | Fetch and extract a model once (tarfile's safe `data` filter); does nothing if it's there. `python -m voice_service download zipformer`, or `download whisper [--model small.en]` (a CTranslate2 model from Hugging Face into `faster-whisper-<model>`) |
-
-**Examples** (an offline check on a recording, the whole service path, no mic; and a file straight through an engine, no server):
-
-    app = create_app(config, load_engine("zipformer", config), lambda: FakeSource.from_wav("0.wav"))
-    text = transcribe_file("talk.wav", "whisper")
-
-**Defined in:** `src/assistant/modules/voice_in/app/voice_service/` (`engines/`, `audio.py`, `transcribe.py`, `server.py`, `config.py`, `download.py`)
+Not part of the core either. The service's engines, audio sources, piece cutter, server, config and model download live inside `voice_in/app/voice_service/` and are never imported by the assistant. They are documented on the voice module's page: [the voice service: files and classes](../../src/assistant/modules/voice_in/docs/voice-service.md#the-voice-service-files-and-classes).

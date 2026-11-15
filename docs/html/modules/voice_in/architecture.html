@@ -23,11 +23,15 @@
 <tbody>
 <tr>
 <td>Tools</td>
-<td>none (its menu is empty)</td>
+<td>none (it has no menu)</td>
+</tr>
+<tr>
+<td>Provides</td>
+<td><a href="../../api/messaging.html#ivoice"><code>IVoice</code></a> (<code>_Voice</code>): <code>listen(session_id, destination)</code> and <code>finish(session_id, discard)</code>, the same sessions as the commands, each ended only by its id</td>
 </tr>
 <tr>
 <td>Handles</td>
-<td><a href="../../api/messaging.html#startlistening"><code>StartListening</code></a> (<code>send_as_input</code>), <a href="../../api/messaging.html#stoplistening"><code>StopListening</code></a> (<code>discard</code>); the result has the final text</td>
+<td><a href="../../api/messaging.html#startlistening"><code>StartListening</code></a> (<code>send_as_input</code>), <a href="../../api/messaging.html#stoplistening"><code>StopListening</code></a> (<code>discard</code>, <code>agent_id</code>); the result has the final text</td>
 </tr>
 <tr>
 <td>Calls</td>
@@ -43,24 +47,104 @@
 </tr>
 <tr>
 <td>To the service</td>
-<td>the <a href="../../api/messaging.html#the-voice-service-protocol"><code>/ws/listen</code> protocol</a>, from <code>voice_service.protocol</code> (the only import from the service)</td>
+<td>the <a href="voice-service.html#the-protocol"><code>/ws/listen</code> protocol</a>, from <code>voice_service.protocol</code> (the only import from the service)</td>
 </tr>
 </tbody>
 </table>
 <h2 id="owns-and-launches">Owns and launches</h2>
 <ul>
-<li><strong>Launches the voice service</strong> on the first mic click, through <a href="../../api/app_kit.html#companionapp"><code>CompanionApp</code></a> (<code>python -m voice_service</code>, port 8767), and quits it when the module stops. A service you started yourself is left running. <strong>On a reload</strong> the running service is handed to the new copy (no model reload), unless the service's own code changed: then it's quit, and the next mic click launches the new code.</li>
-<li><strong>One mic session at a time</strong>, one WebSocket each. The second press wins: a new <code>StartListening</code> ends the open one with <code>VoiceState(idle, reason="taken_over")</code> and an empty final.</li>
-<li><strong>The service owns</strong> the mic (<code>MicSource</code>, or <code>FileSource</code> / <code>FakeSource</code>), the engines (Zipformer for live text, whisper for the sent text, or two passes cleaned piece by piece by <code>PieceCutter</code>), and mic-drop recovery. Its defaults are <code>app/voice_service/voice_service.toml</code>, beside its code.</li>
+<li><strong>Launches the voice service</strong> on the first mic click, through <a href="../../api/app_kit.html#companionapp"><code>CompanionApp</code></a> (<code>python -m voice_service</code>, port 8767, ping <code>/health</code>, quit <code>/quit</code>), and quits it when the module stops. A service you started yourself is left running. <strong>On a reload</strong> the running service is handed to the new copy (no model reload; <code>CompanionHandover</code>), unless the service's own code changed: then it's quit, and the next mic click launches the new code.</li>
+<li><strong>One mic session at a time</strong>, one WebSocket each. The second press wins: a new <code>StartListening</code> (or <code>IVoice.listen</code>) ends the open one with <code>VoiceState(idle, reason="taken_over")</code> and an empty final.</li>
+<li><strong>The service owns</strong> the mic (<code>MicSource</code>, or <code>FileSource</code> / <code>FakeSource</code>), the engines (Zipformer for live text, whisper for the sent text, or two passes cleaned piece by piece: <code>PieceCutter</code> cuts, the <code>voice-clean</code> thread cleans), and mic-drop recovery. Its defaults are <code>app/voice_service/voice_service.toml</code>, beside its code.</li>
 </ul>
 <h2 id="inner-workings">Inner workings</h2>
+<pre><code class="language-mermaid">classDiagram
+    direction LR
+    class VoiceInModule {
+        &lt;&lt;module&gt;&gt;
+        in module.py
+        +init(ctx) handles, provides IVoice
+        +stop() aborts the session, stops the companion
+        +export_state() the running service
+        -_begin(session_id, send_as_input) Result
+        -_finish_session(session_id, discard, agent_id) Result
+        -_discard(session, reason, detail) Result
+        -_open(session) Result
+        -_ensure_service() model error or None
+        -_send_start(session)
+        -_read(session) the reader task
+        -_publish_line(session)
+        -_finish(session, final)
+        -_fail(session, reason, detail, result)
+        -_end(session, state, reason, detail, result)
+        -_lock, _session, _cleared_at
+    }
+    class Voice {
+        &lt;&lt;IVoice&gt;&gt;
+        in module.py
+        +listen(session_id, destination) Result
+        +finish(session_id, discard) Result
+    }
+    class Session {
+        &lt;&lt;dataclass&gt;&gt;
+        in module.py
+        id, send_as_input, agent_id
+        ws, reader, ended
+        partials, clean_pieces
+        line: LiveLine
+        result: Future
+    }
+    class LiveLine {
+        in line.py
+        +set_live(text)
+        +settle(start, end, text, fallback)
+        +segments() list~Segment~
+    }
+    class Segment {
+        in line.py
+        text, settled
+    }
+    class render {
+        &lt;&lt;function&gt;&gt;
+        in line.py
+        segments, terms → text, settled_chars
+    }
+    class clean_text {
+        &lt;&lt;function&gt;&gt;
+        in cleanup.py
+        raw, terms, final, capitalize → text
+    }
+    class CompanionHandover {
+        in app_kit
+        +app: CompanionApp
+        +export()
+        +stop()
+    }
+    class protocol {
+        in voice_service.protocol
+        Start, Stop
+        Started, Partial, Cleaned, Refining
+        MicDropped, MicBack, Final, Error
+        +dump(message)
+        +parse_service_message(raw)
+    }
+    Voice --&gt; VoiceInModule : _begin · _finish_session
+    VoiceInModule --&gt; Session : one at a time
+    Session --&gt; LiveLine
+    LiveLine --&gt; Segment
+    VoiceInModule ..&gt; render : each line and the final
+    render ..&gt; clean_text : per segment
+    VoiceInModule --&gt; CompanionHandover : launch · reload
+    VoiceInModule ..&gt; protocol : every frame
+</code></pre>
+<p>In the diagram, <code>Voice</code> is the code's <code>_Voice</code> and <code>Session</code> is the code's <code>_Session</code>: the leading underscore is left out of a class's name there.</p>
 <pre><code class="language-mermaid">flowchart LR
     Btn[&quot;&lt;b&gt;Mic button&lt;/b&gt;&lt;br/&gt;temp UI&quot;]
     Rec[&quot;&lt;b&gt;Record button&lt;/b&gt;&lt;br/&gt;voice_notes&quot;]
     subgraph VI[&quot;voice_in (thin module)&quot;]
-        Cmd[&quot;StartListening /&lt;br/&gt;StopListening&quot;]
+        Cmd[&quot;StartListening / StopListening&lt;br/&gt;IVoice.listen / finish&quot;]
         Line[&quot;LiveLine&lt;br/&gt;settled + live text&quot;]
-        Clean[&quot;cleanup&lt;br/&gt;case, terms, end mark&quot;]
+        Clean[&quot;render · clean_text&lt;br/&gt;case, terms, end mark&quot;]
     end
     subgraph VS[&quot;voice service (own app, port 8767)&quot;]
         Ws[&quot;WebSocket&lt;br/&gt;ws/listen&quot;]
@@ -70,17 +154,17 @@
     Talker[&quot;&lt;b&gt;Talker&lt;/b&gt;&quot;]
     Subs[&quot;temp UI · voice_notes&quot;]
 
-    Btn -- StartListening --&gt; Cmd
-    Rec -- &quot;StartListening&lt;br/&gt;send_as_input=False&quot; --&gt; Cmd
+    Btn -- &quot;StartListening · StopListening&quot; --&gt; Cmd
+    Rec -- &quot;IVoice.listen(id, CALLER)&lt;br/&gt;IVoice.finish(id)&quot; --&gt; Cmd
     Cmd -- &quot;launch (CompanionApp)&lt;br/&gt;start · stop&quot; --&gt; Ws
     Mic --&gt; Eng --&gt; Ws
-    Ws -- &quot;partial · cleaned · final&quot; --&gt; Line --&gt; Clean
+    Ws -- &quot;partial · cleaned · refining · final&quot; --&gt; Line --&gt; Clean
     Clean -- &quot;VoiceState · VoiceTranscript&quot; --&gt; Subs
     Clean -- &quot;InputReceived&lt;br/&gt;(send_as_input)&quot; --&gt; Talker
 </code></pre>
-<p>A session: <code>StartListening</code> launches the service if needed and opens a socket; the service streams live text, which <code>LiveLine</code> keeps as a settled (cleaned) start and a live rest; <code>StopListening</code> asks for the final, which is cleaned and published, and sent to the Talker only if the session asked for it. Details: <a href="voice-service.html#the-voice_in-module">the voice_in module</a>, <a href="voice-service.html#the-voice-service-threads-and-audio-flow">threads and audio flow</a>.</p>
+<p>A session: <code>StartListening</code> (or <code>IVoice.listen</code>) goes to <code>_begin</code>, which ends any open session, asks for the <code>microphone</code> permission, launches the service if needed and opens a socket (<code>_open</code>). The reader task (<code>_read</code>) maps the service's frames: live text goes into <code>LiveLine</code>, which keeps a settled (cleaned) start and a live rest, and each change is published as a <code>VoiceTranscript</code>. <code>StopListening</code> (or <code>IVoice.finish</code>) goes to <code>_finish_session</code>, which sends <code>stop</code> and waits for the session's <code>result</code>; the final is cleaned and published (<code>_finish</code>), and sent to the Talker only if the session asked for it. Every session ends once, in <code>_end</code>. Details: <a href="voice-service.html#the-voice_in-module">the voice_in module</a>, <a href="voice-service.html#the-voice_in-module-how-errors-reach-the-button">how errors reach the button</a>, <a href="voice-service.html#the-voice-service-threads-and-audio-flow">threads and audio flow</a>.</p>
 <h2 id="planned">Planned</h2>
-<p>Built 2026-11-05: <code>voice_in</code> provides the voice contract <code>IVoice</code>, sessions each owned by their caller with a destination. Still later: the service taking several listeners at once, so two sessions could run together.</p>
+<p>Later: the service taking several listeners at once, so two sessions could run together.</p>
 <footer>Generated from <code>src/assistant/modules/voice_in/docs/architecture.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
 </main>
 </div>

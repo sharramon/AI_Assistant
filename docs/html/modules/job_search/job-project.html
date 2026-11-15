@@ -12,9 +12,9 @@
 <nav data-root="../../" data-page="modules/job_search/job-project.html"></nav>
 <main>
 <h1 id="job-project">Job project</h1>
-<p>The job project is a Claude Code project: a <code>CLAUDE.md</code>, six skills in its <code>.claude</code> folder, scripts, and files that hold all its state. It applies to jobs, one per Claude session, and runs job searches. This page describes how it's shaped (read 2026-11-04; the move below 2026-11-13).</p>
-<h2 id="where-it-lives-since-2026-11-13">Where it lives (since 2026-11-13)</h2>
-<p>The job agent works in the module's own folder, <code>src/assistant/modules/job_search/workspace/</code> (gitignored, never committed; pytest skips it). It was <strong>copied</strong> there from <code>C:\Jobs\CV</code> (module folders item 18), and the old folder was left as it was:</p>
+<p>The job project is a Claude Code project: a <code>CLAUDE.md</code>, six skills in its <code>.claude</code> folder, scripts, and files that hold all its state. It applies to jobs, one per Claude session, and runs job searches. This page says where it lives in the app and how it's shaped (its shape was checked 2026-11-04).</p>
+<h2 id="where-it-lives">Where it lives</h2>
+<p>The job agent works in the module's own folder, <code>src/assistant/modules/job_search/workspace/</code> (the <code>workspace</code> key's default; gitignored, never committed; pytest skips it). With <code>data_folder</code> set in the gitignored <code>config/job_search.toml</code>, a folder outside the repo is its workspace instead, and the module's workspace is copied into it at its first use (<a href="index.html#config">Config</a>). The workspace is a copy of the job project; your documents folder (<code>C:\Jobs\CV</code> in this page's examples) keeps the rest:</p>
 <table>
 <thead>
 <tr>
@@ -30,14 +30,14 @@
 </tbody>
 </table>
 <ul>
-<li><strong>One paths file.</strong> Every copied script reads the folders outside the workspace from <code>workspace/job_paths.json</code> through a small helper beside it, <code>job_paths.py</code> (<code>documents</code>: your CV folder; <code>jobs</code>; <code>jobradar</code> and <code>jobradar_python</code>: JobRadar and its Python; <code>cv_output</code>: the tailored CV PDFs the job UI shows, by default <code>../../cv/workspace/out</code>, the cv module's own output folder, where cv writes new CV PDFs when its <code>output_dir</code> is unset). A relative path is from the workspace. Any key may point anywhere, outside the repo too: put it in <code>job_paths.local.json</code> beside the file (gitignored), which overrides it. Paths inside the workspace (<code>Recruiters/docs</code>, the scripts) come from the helper's own place. Change a path there, never in a script.</li>
-<li><strong>Your documents</strong> stay outside the repo (decision 5): job_search's <code>documents</code> key names the folder, read and write, set in the gitignored <code>config/local.toml</code>.</li>
-<li><strong>JobRadar's Python</strong> still runs the scripts (decision 6); nothing new is installed.</li>
-<li><strong>The job UI:</strong> <code>job.open_ui</code> runs the workspace's <code>Recruiters/scripts/job_ui.py</code> (<code>ui.py</code>'s default).</li>
-<li><strong><code>cv.task</code>:</strong> the job descriptions saved by <code>save_jd.py</code> now sit in the workspace, which cv doesn't read, so the apply-session skill sends <code>jd_text</code> rather than <code>jd_file</code>.</li>
-<li><strong>Memory:</strong> the job agent's memory notes were copied to the workspace's own key (<code>~/.claude/projects/C--Projects-AI-Assistant-src-assistant-modules-job-search-workspace/memory</code>).</li>
+<li><strong>One paths file.</strong> Every script in the workspace reads the folders outside it from <code>workspace/job_paths.json</code> through a small helper beside it, <code>job_paths.py</code> (<code>documents</code>: your CV folder; <code>jobs</code>; <code>jobradar</code> and <code>jobradar_python</code>: JobRadar and its Python; <code>cv_output</code>: the tailored CV PDFs the job UI shows, by default <code>../../cv/workspace/out</code>, the cv module's own output folder, where cv writes new CV PDFs when its <code>output_dir</code> is unset). A relative path is from the workspace. Any key may point anywhere, outside the repo too: put it in <code>job_paths.local.json</code> beside the file (gitignored), which overrides it. Paths inside the workspace (<code>Recruiters/docs</code>, the scripts) come from the helper's own place. Change a path there, never in a script.</li>
+<li><strong>Your documents</strong> stay outside the repo: job_search's <code>documents</code> key names the folder, read and write, set in a gitignored config file (<code>config/job_search.toml</code> or <code>config/local.toml</code>).</li>
+<li><strong>JobRadar's Python</strong> runs the scripts (the <code>python</code> key); nothing new is installed.</li>
+<li><strong>The job UI:</strong> <code>job.open_ui</code> runs the workspace's <code>Recruiters/scripts/job_ui.py</code> (<code>ui_settings</code>' default in <code>ui.py</code>).</li>
+<li><strong>The CV for a job:</strong> the agent calls <code>job.tailor_cv</code>, and the module sends <code>cv.task</code> for it. The job descriptions saved by <code>save_jd.py</code> sit in the workspace, which cv doesn't read, so the agent sends <code>jd_text</code> rather than <code>jd_file</code>.</li>
+<li><strong>Memory:</strong> the job agent's memory notes are under the workspace's own key in <code>~/.claude/projects/</code> (Claude Code derives the key from the workspace's path).</li>
 </ul>
-<p>The sections below describe the project as it ran from <code>C:\Jobs\CV</code>, before the module ran it; inside the app, the job prompt replaces <code>handoff.ps1</code> with a final report (or a <code>HANDOFF:</code> line).</p>
+<p>The sections below describe the project as it runs on its own from <code>C:\Jobs\CV</code>, outside the app. Inside the app, the job prompt (<code>JOB_PROMPT</code>) replaces <code>handoff.ps1</code> with a final report (or a <code>HANDOFF:</code> line), and the Hub starts each session instead of <code>next_job.ps1</code>.</p>
 <h2 id="the-project-in-one-picture">The project in one picture</h2>
 <pre><code class="language-mermaid">flowchart TD
     You([&quot;&lt;b&gt;You&lt;/b&gt;&lt;br/&gt;double-click start_job.cmd&lt;br/&gt;or type in a Claude window&quot;])
@@ -101,7 +101,7 @@
 <tbody>
 <tr>
 <td><strong>Inputs</strong></td>
-<td>The first prompt (<code>next_prompt.txt</code>); the top row of <code>QUEUE.md</code> and its "Next session" note (38 jobs waiting on 2026-11-04, ExampleCorp next); the job's own <code>.md</code> if it's half done; the form defaults in <code>auto_apply.md</code>; <code>answer_bank.md</code>; the CV made for that company (<code>.odt</code> for the text, <code>.pdf</code> to upload); the posting in your logged-in Chrome; the cap of 3 applications per company, from the log and the Sheet</td>
+<td>The first prompt (<code>next_prompt.txt</code>); the top row of <code>QUEUE.md</code> and its "Next session" note; the job's own <code>.md</code> if it's half done; the form defaults in <code>auto_apply.md</code>; <code>answer_bank.md</code>; the CV made for that company (<code>.pdf</code> to upload); the posting in your logged-in Chrome; the cap of 3 applications per company, from the log and the Sheet</td>
 </tr>
 <tr>
 <td><strong>Work</strong></td>

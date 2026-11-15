@@ -18,7 +18,18 @@ View, edit, highlight and snip HTML files in tabs. `html_viewer` is the thin mod
 
 ## Config
 
-Its defaults are in its own `module.toml`: `host`, `port` (8766), `window`, `generated` (folders built from Markdown), `start_timeout`, `start_on_use` (true: opening a page turns the module on). A `[modules.html_viewer]` section in the app's config only overrides them, key by key.
+Its defaults are in its own `module.toml`:
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `host` | `"127.0.0.1"` | where the viewer app listens |
+| `port` | `8766` | its port |
+| `window` | `"app"` | `"app"` (own window, through Edge), `"browser"` (a tab) or `"none"` |
+| `generated` | `["docs/html", "docs/html-next-steps"]` | folders built from Markdown: saving there writes text edits back to the Markdown source |
+| `start_timeout` | `10.0` | seconds to wait for the viewer to answer after starting it |
+| `start_on_use` | `true` | opening a page turns the module on if it's off |
+
+`window_profile` (the Edge profile folder for the window) is read too, with its default in the code (`window_profile("html_viewer")`). Your `config/html_viewer.toml`, or a `[modules.html_viewer]` section in the app's config, only overrides them, key by key.
 
 ## Running the viewer app by hand
 
@@ -28,7 +39,7 @@ The module launches it (`python -m html_viewer`, with its `app/` folder first on
 $env:PYTHONPATH = "src\assistant\modules\html_viewer\app"; .\.venv\Scripts\python -m html_viewer [files...]
 ```
 
-There is no `html-viewer` script any more: the app lives in its module's folder, which an install doesn't put on the path. An optional `html_viewer.toml` beside the app (and its gitignored `.local.toml`) sets its defaults; none is committed.
+There is no `html-viewer` script: the app lives in its module's folder, which an install doesn't put on the path. Its flags are `--config`, `--host`, `--port`, `--window`, `--profile` and `--generated` (repeatable). An optional `html_viewer.toml` beside the app (and its gitignored `.local.toml`) sets its defaults; none is committed.
 
 ## Code and tests
 

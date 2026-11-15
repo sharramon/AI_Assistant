@@ -5,7 +5,7 @@ first letter and the word "I" (with I'm, I'll, I've, I'd), restores the configur
 a final text one end mark. It doesn't split sentences or add commas.
 Text that already has lowercase letters (whisper writes its own case and punctuation) is kept as it
 is: only the spaces are collapsed and the terms restored.
-Design: docs/next-steps/voice-text-cleanup.md, docs/next-steps/voice-layers-whisper.md.
+Design: src/assistant/modules/voice_in/docs/voice-service.md#the-voice_in-module.
 """
 
 from __future__ import annotations

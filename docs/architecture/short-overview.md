@@ -8,7 +8,7 @@ A modular personal AI assistant, built as a long-term experimental platform: a s
 
 ## The core line
 
-- **The core** is what the app can't start without: the host (`src/assistant/core/`), the core modules (each module's `docs/docs.toml` says `group = "core"`), the one module door with its one gate (`dispatch_tool`), and seven ports (lifecycle, commands, events, contracts, directory, permissions, callers).
+- **The core** is what the app can't start without: the host (`src/assistant/core/`), the core modules (each module's `docs/docs.toml` says `group = "core"`), the one module door with its one gate (`dispatch_tool`), and eight ports (lifecycle, commands, events, contracts, directory, permissions, callers, store).
 - **Add-ons** are every other module. Each is one folder, `src/assistant/modules/<id>/` or in an outside folder named in `[core] module_folders`: its code, `module.toml` (defaults, `needs`, `packages`), `app/` (a companion app, if any), `tests/`, `docs/`, and an agent's `workspace/` (gitignored).
 - **Modules talk only through tools, events and contracts** (`assistant.contracts`), never by importing each other's code. Shared helpers are `assistant.infra` and `app_kit`; tests use `assistant.testkit`.
 - **Arrows point one way:** an add-on may need the core or another add-on; the core never names an add-on. `tests/test_boundaries.py`, `tests/test_module_folders.py` and `tests/test_module_layout.py` check it.

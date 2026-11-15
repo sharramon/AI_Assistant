@@ -7,7 +7,7 @@ needs = []
 # The pip packages cv needs beyond the app's own (Manifest.packages): pymupdf for the CV Tool app's
 # PDF text, sizes and page images; pypdf for reading a CV PDF (pdf.py, pdf_read.py); mcp for the Rezi
 # connection (mcp.py) and its test server; httpx2 (comes with mcp) because mcp.py and the Rezi tests
-# import it directly. Nothing installs them: install them by hand with pip from this list.
+# import it directly. scripts/install_module_packages.py installs them (run by hand, and by CI).
 # tests/test_packages.py checks every package cv's code imports is listed here.
 packages = ["pymupdf>=1.24", "pypdf>=7", "mcp>=2.3", "httpx2>=2.10"]
 
@@ -81,7 +81,7 @@ permission_mode = "acceptEdits"
 permission_timeout = 600.0
 transcript = "cv_agent.jsonl"
 # cv's own agent skips the repo's CLAUDE.md (claudeMdExcludes) and gets the short developer rules in
-# its prompt instead, with this module's folder and docs named (docs/next-steps/agent-claude-md-options.md).
+# its prompt instead, with this module's folder and docs named (docs/next-steps/archive/agent-claude-md-options.md).
 repo_claude_md = false
 # A free pick (hub.start with no agent_id) never lands on cv_agent: its jobs come from cv.task,
 # which starts it itself. Anyone may still name it.

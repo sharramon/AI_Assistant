@@ -1,5 +1,5 @@
 """Named module events (`ModuleEvent`): `ctx.publish_named`, `ctx.subscribe_named`, `ctx.unsubscribe`,
-and the manifest's `publishes_named` / `listens_named` (docs/next-steps/named-module-events.md)."""
+and the manifest's `publishes_named` / `listens_named` (docs/next-steps/archive/named-module-events.md)."""
 
 from __future__ import annotations
 

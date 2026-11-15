@@ -14,11 +14,11 @@
 <h1 id="test-kit">Test kit</h1>
 <p>The fakes and helpers every test may use: the central tests in <code>tests/</code> and each module's own tests in <code>src/assistant/modules/&lt;id&gt;/tests/</code>. All items: <code>from assistant.testkit import ...</code>. Every item is reusable and listed in the <a href="reusable.html">reusable parts index</a>. Back to the <a href="index.html">API index</a>.</p>
 <blockquote>
-<p><strong>Status: built (2026-11-13).</strong> A module's tests import shared helpers from here only, never from <code>tests.*</code>, so a module's folder carries its tests whole. <strong>For tests only:</strong> nothing in the app imports it, and the core treats it as shared code (it can't be reloaded). Checked by <code>tests/test_module_folders.py</code> (<code>test_module_tests_use_only_the_testkit</code>, <code>test_only_tests_import_the_testkit</code>, <code>test_no_module_only_test_file_is_central</code> for the core group, and <code>test_nothing_of_an_add_on_is_outside_its_folder</code> for each add-on).</p>
+<p><strong>Status: built.</strong> A module's tests import shared helpers from here only, never from <code>tests.*</code>, so a module's folder carries its tests whole. <strong>For tests only:</strong> nothing in the app imports it, and the core treats it as shared code (it can't be reloaded). Checked by <code>tests/test_module_folders.py</code> (<code>test_module_tests_use_only_the_testkit</code>, <code>test_only_tests_import_the_testkit</code>, <code>test_no_module_only_test_file_is_central</code> for the core group, and <code>test_nothing_of_an_add_on_is_outside_its_folder</code> for each add-on).</p>
 </blockquote>
 <p>It may import <code>assistant.*</code>; the builders that need a module (<code>start_hub</code>, <code>pre_grant_kinds</code>) import it when called. It needs no pytest: fixtures stay in the test files (<code>tests/test_agents.py</code>'s <code>hub</code> wraps <code>start_hub</code>).</p>
 <h2 id="helpers">Helpers</h2>
-<p><strong>Reusable</strong> · Used by: almost every central test; <code>cv</code> (<code>test_worker.py</code>: <code>pre_grant</code>, <code>wait_until</code>), <code>agent_hub</code> (<code>test_gate.py</code>: <code>wait_until</code>), <code>echo_orchestrator</code> (<code>test_echo.py</code>: <code>make_config</code>), <code>agent_hub</code>, <code>main_assistant</code>, <code>task_agents</code>, <code>console_io</code>, <code>temp_ui</code> and <code>usage</code> (their defaults tests: <code>module_config</code>), <code>console_io</code> (<code>test_console_io.py</code>: <code>make_config</code>, <code>wait_until</code>), <code>temp_ui</code> (<code>test_taskbar_flash.py</code>: <code>sample_card</code>, <code>wait_until</code>), <code>job_search</code> (<code>test_job_search.py</code>: <code>pre_grant</code>, <code>module_config</code>, <code>stand_in</code>, <code>free_port</code>, <code>wait_until</code>), <code>voice_in</code> (<code>test_voice_in.py</code>: <code>free_port</code>, <code>wait_until</code>), <code>test_companion_reload</code>, <code>test_swap_every_module</code> (<code>free_port</code>); <code>module_config</code> and <code>stand_in</code> also <code>test_access_cards</code>, <code>test_agent_names</code>, <code>test_agent_tabs</code>; <code>sample_card</code> also <code>test_access_cards</code></p>
+<p><strong>Reusable</strong> · Used by: almost every central test (<code>make_config</code>, <code>wait_until</code>; <code>Speaker</code> and <code>Calculator</code> only there); <code>make_config</code>: <code>console_io</code>, <code>echo_orchestrator</code>; <code>wait_until</code>: <code>agent_hub</code> (<code>test_gate.py</code>, <code>test_review.py</code>), <code>console_io</code>, <code>cv</code>, <code>job_search</code>, <code>task_agents</code>, <code>temp_ui</code>, <code>usage</code>, <code>voice_in</code>; <code>pre_grant</code>: <code>cv</code> (<code>test_worker.py</code>), <code>job_search</code>, <code>test_access_cards</code>, <code>test_agent_names</code>, <code>test_agent_tabs</code>; <code>pre_grant_kinds</code>: <code>task_agents</code> only; <code>module_config</code>: <code>agent_hub</code>, <code>console_io</code>, <code>job_search</code>, <code>main_assistant</code>, <code>task_agents</code>, <code>temp_ui</code>, <code>usage</code>, <code>voice_notes</code>, <code>test_access_cards</code>, <code>test_agent_names</code>, <code>test_agent_tabs</code>, <code>test_module_folders</code>; <code>stand_in</code>: <code>voice_notes</code>, <code>test_generated</code>; <code>free_port</code>: <code>html_viewer</code>, <code>job_search</code>, <code>voice_in</code>, <code>test_companion_reload</code>, <code>test_swap_every_module</code>; <code>sample_card</code>: <code>temp_ui</code> (<code>test_taskbar_flash.py</code>), <code>test_access_cards</code></p>
 <table>
 <thead>
 <tr>
@@ -71,7 +71,7 @@
 </table>
 <p><strong>Defined in:</strong> <code>src/assistant/testkit/support.py</code></p>
 <h2 id="pages-and-a-voice_in-stand-in">Pages and a voice_in stand-in</h2>
-<p><strong>Reusable</strong> · Used by: <code>temp_ui</code> (<code>test_temp_ui.py</code>, <code>test_temp_ui_snips.py</code>), <code>voice_notes</code> (<code>test_voice_notes.py</code>); <code>post</code>, <code>request</code>, <code>ui_port</code> and <code>read_events</code> also <code>test_access_cards</code>, <code>test_agent_tabs</code>, <code>test_permission_mode</code>; <code>clip_event</code> and <code>dropped_event</code>: <code>talker</code> (<code>test_talker_snips.py</code>), <code>temp_ui</code> (<code>test_temp_ui_snips.py</code>)</p>
+<p><strong>Reusable</strong> · Used by: <code>temp_ui</code> (<code>test_temp_ui.py</code>, <code>test_temp_ui_snips.py</code>), <code>voice_notes</code> (<code>test_voice_notes.py</code>); <code>post</code>, <code>request</code>, <code>ui_port</code> and <code>read_events</code> also <code>test_access_cards</code>, <code>test_agent_tabs</code>, <code>test_permission_mode</code>; <code>clip_event</code>: <code>talker</code> (<code>test_talker_snips.py</code>), <code>temp_ui</code> (<code>test_temp_ui_snips.py</code>); <code>dropped_event</code>: <code>talker</code> (<code>test_talker_snips.py</code>) only</p>
 <table>
 <thead>
 <tr>
@@ -82,7 +82,7 @@
 <tbody>
 <tr>
 <td><code>await request(port, raw) -&gt; (reader, writer)</code></td>
-<td>Send raw HTTP bytes to <code>127.0.0.1:port</code>; the open stream. A request without a <code>Host</code> header gets <code>Host: 127.0.0.1:&lt;port&gt;</code>, as a browser sends it: the pages refuse one without (<code>local_request</code>, since 2026-11-13)</td>
+<td>Send raw HTTP bytes to <code>127.0.0.1:port</code>; the open stream. A request without a <code>Host</code> header gets <code>Host: 127.0.0.1:&lt;port&gt;</code>, as a browser sends it: the pages refuse one without (<code>local_request</code>)</td>
 </tr>
 <tr>
 <td><code>await post(port, path, body) -&gt; dict</code></td>
@@ -110,13 +110,13 @@
 </tr>
 <tr>
 <td><code>FakeVoiceIn</code></td>
-<td>A module with id <code>voice_in</code> that answers <code>StartListening</code> / <code>StopListening</code> and <code>IVoice</code> with the events voice_in publishes (no voice service); <code>fail</code> makes the next start fail</td>
+<td>A module with id <code>voice_in</code> that answers <code>StartListening</code> / <code>StopListening</code> and <code>IVoice</code> with the events voice_in publishes (no voice service); <code>fail</code> (a reason and a detail) makes the next start fail; <code>commands</code> records what it got</td>
 </tr>
 </tbody>
 </table>
 <p><strong>Defined in:</strong> <code>src/assistant/testkit/pages.py</code></p>
 <h2 id="the-fake-claude-and-agent-fakes">The fake <code>claude</code> and agent fakes</h2>
-<p><strong>Reusable</strong> · Used by: the central agent tests (<code>test_agents</code>, <code>test_multi_agent</code>, <code>test_permission_mode</code>, ...); <code>task_agents</code> (<code>test_task_agents.py</code>), <code>talker</code> (<code>test_talker.py</code>: <code>FAKE</code>, <code>next_matching</code>), <code>cv</code> (<code>test_worker.py</code>: <code>FAKE</code>), <code>agent_hub</code> (<code>test_end_waiting.py</code>, <code>test_end_report_race.py</code>: <code>StubSession</code>, <code>StubContext</code>; <code>test_gate.py</code>: <code>FakeAgent</code>)</p>
+<p><strong>Reusable</strong> · Used by: the central agent tests (<code>test_agents</code>, <code>test_multi_agent</code>, <code>test_permission_mode</code>, ...); <code>FAKE</code>: <code>cv</code> (<code>test_worker.py</code>), <code>job_search</code>, <code>talker</code>, <code>task_agents</code>; <code>FAKE_JOB_UI</code>: <code>job_search</code>, <code>test_app_kit</code>, <code>test_module_folders</code>; <code>TIMEOUT</code>, <code>next_matching</code>: <code>talker</code> (<code>test_talker.py</code>); <code>status</code>, <code>agent_module</code>: <code>task_agents</code> (<code>test_task_agents.py</code>); <code>StubSession</code>, <code>StubContext</code>: <code>agent_hub</code> (<code>test_end_waiting.py</code>, <code>test_end_report_race.py</code>); <code>FakeAgent</code>: <code>agent_hub</code> (<code>test_gate.py</code>), <code>job_search</code>; <code>start_hub</code>, <code>report</code>: central tests only</p>
 <table>
 <thead>
 <tr>
@@ -151,11 +151,11 @@
 </tr>
 <tr>
 <td><code>StubSession</code>, <code>StubContext</code></td>
-<td>Just enough of a <code>ClaudeSession</code> and a <code>ModuleContext</code> to drive a <code>SessionTaskAgent</code> by hand; <code>StubContext.provided</code> (<code>{IPageOpener: a_fake}</code>) answers <code>get_one</code></td>
+<td>Just enough of a <code>ClaudeSession</code> and a <code>ModuleContext</code> to drive a <code>SessionTaskAgent</code> by hand: <code>StubSession.sent</code> and <code>interrupts</code> record what it got; <code>StubContext.provided</code> (<code>{IPageOpener: a_fake}</code>) answers <code>get_one</code>; <code>StubContext.store</code> is a store port that keeps its state in memory</td>
 </tr>
 <tr>
 <td><code>FakeAgent(agent_id, folders)</code></td>
-<td>An <code>ITaskAgent</code> that only records what the Hub asks of it (<code>calls</code>, <code>notes</code>); <code>busy</code> and <code>working</code> set by the test</td>
+<td>An <code>ITaskAgent</code> that only records what the Hub asks of it (<code>calls</code>, <code>notes</code>); <code>busy</code> (it holds a task) and <code>working</code> (it's in a turn) are set by the test, and <code>assign</code> sets <code>busy</code></td>
 </tr>
 <tr>
 <td><code>agent_module(agent_id, folders) -&gt; (module_class, agent)</code></td>

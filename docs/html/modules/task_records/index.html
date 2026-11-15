@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>task_records: one line per finished task</title>
+<!-- Generated from src/assistant/modules/task_records/docs/README.md by scripts/build_docs.py. Edit the Markdown, not this file. -->
+<link rel="stylesheet" href="../../site.css">
+</head>
+<body>
+<div class="layout">
+<nav data-root="../../" data-page="modules/task_records/index.html"></nav>
+<main>
+<h1 id="task_records-one-line-per-finished-task">task_records: one line per finished task</h1>
+<h2 id="purpose">Purpose</h2>
+<p>Keeps a record of how the agents' tasks went, so a change to a prompt can be judged by numbers and not by feeling. When a task ends (done, failed or cancelled) it appends one JSON line to <code>tasks.jsonl</code> in the launch's log folder: the task, its agent and parent task, how it ended, how long it took, the tokens its agent used on it, and how many questions, permission cards and milestones it had. A task still open has no line. It listens to <a href="../../api/agents.html#taskupdated"><code>TaskUpdated</code></a> and <a href="../../api/agents.html#sessionusage"><code>SessionUsage</code></a> and nothing depends on it: turned off, only the lines are lost. On at launch.</p>
+<p><code>scripts/task_report.py</code> prints a small table from one launch's file or from every launch under <code>logs/</code>: tasks, the share that ended done, median seconds, median tokens and questions per task, for all agents and for each one.</p>
+<h2 id="wrapper">Wrapper</h2>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>id</td>
+<td><code>task_records</code></td>
+</tr>
+<tr>
+<td>provides</td>
+<td>nothing</td>
+</tr>
+<tr>
+<td>requires / optional</td>
+<td>none</td>
+</tr>
+<tr>
+<td>permissions</td>
+<td>none</td>
+</tr>
+<tr>
+<td>needs</td>
+<td>none (<a href="../../api/modules.html#manifest"><code>Manifest.needs</code></a>, from its <code>module.toml</code>): it needs no other module by id. With no Agent Hub running there are no tasks, and it writes nothing</td>
+</tr>
+<tr>
+<td>packages</td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<h2 id="config">Config</h2>
+<p>None: its <code>module.toml</code> holds only <code>needs = []</code> and <code>packages = []</code>. The file's place is the core's: the launch's log folder, through <a href="../../api/modules.html#modulecontextlogs"><code>ctx.logs</code></a>.</p>
+<h2 id="code-and-tests">Code and tests</h2>
+<ul>
+<li><code>src/assistant/modules/task_records/module.py</code> (the module: the two listeners, the menu, the reload handover), <code>records.py</code> (a task's record and its line, plain functions), <code>module.toml</code></li>
+<li>In this folder's <code>tests/</code> (on the <a href="../../api/testkit.html">test kit</a>): <code>test_task_records.py</code> (a line at a task's end with its counts and tokens, nothing for an open task, the reload, the menu, and one run with the Agent Hub and the Main Assistant on the fake <code>claude</code>)</li>
+<li>Centrally: <code>tests/test_task_report.py</code> (the report script on a sample file)</li>
+<li><code>docs/</code>: this overview, <a href="architecture.html">Architecture</a>, <a href="tools.html">Tools</a> (generated from its menu), and <code>docs.toml</code> (its docs tab and group)</li>
+</ul>
+<footer>Generated from <code>src/assistant/modules/task_records/docs/README.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
+</main>
+</div>
+<script src="../../nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script src="../../site.js"></script>
+</body>
+</html>

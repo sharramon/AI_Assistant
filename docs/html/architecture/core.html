@@ -14,7 +14,7 @@
 <h1 id="core-host">Core host</h1>
 <p>The application core (<code>src/assistant/core/</code>): the host, its lifecycle, the six parts every call and card passes through, and how modules talk through it. For where it sits in the whole system, see the <a href="index.html">overview</a>. Commands, events and results in detail are on <a href="communication.html">communication</a>; cards and modes on <a href="permissions.html">permissions</a>; module folders, <code>needs</code> and the three core-line rules on <a href="modules.html">modules</a>. Signatures: the API pages for the <a href="../api/core.html">core host</a>, <a href="../api/modules.html">modules</a>, <a href="../api/messaging.html">messaging</a> and <a href="../api/tools.html">tools</a>.</p>
 <h2 id="responsibility">Responsibility</h2>
-<p>The core controls communication and lifecycle: it checks which modules can run together, starts and stops them in dependency order, routes commands, delivers events, resolves contracts, and gates every tool call. It has seven ports: lifecycle, commands, events, contracts, the directory with the agents' door, permissions, and <a href="#callers">Callers</a>.</p>
+<p>The core controls communication and lifecycle: it checks which modules can run together, starts and stops them in dependency order, routes commands, delivers events, resolves contracts, and gates every tool call. It has eight ports: lifecycle, commands, events, contracts, the directory with the agents' door, permissions, <a href="#callers">Callers</a>, and the store (<code>ctx.store</code>): a module's small state across a restart.</p>
 <p>Inside, six parts carry every call and every card (the D numbers are the <a href="decisions.html">decisions</a> behind them):</p>
 <table>
 <thead>
@@ -42,7 +42,7 @@
 </tr>
 <tr>
 <td>D4 <a href="#the-ask-first-gate">One gate</a></td>
-<td><code>dispatch_tool</code>, the handler of every <code>InvokeTool</code>: finds the item, checks it, asks you first for a risky one</td>
+<td><code>dispatch_tool</code>, the handler of every <code>InvokeTool</code>: finds the item, checks it, asks you first for an item marked <code>ask</code></td>
 <td><code>tools.py</code></td>
 </tr>
 <tr>
@@ -57,21 +57,22 @@
 </tr>
 </tbody>
 </table>
-<p><strong>The permissions handler is part of the core</strong> (<code>core/permissions/</code>), so no module or agent can turn it off or reload it. It uses only the core's generic parts (the router's <code>send</code>, the bus's <code>publish</code>, the container's <code>get_one</code>, the Callers port's modes) and the shared contracts, and knows no module by code; only its config defaults name agents. Each module's <code>ctx.permissions</code> is a <code>PermissionsPort</code> bound to its id. Design: <a href="permissions.html#part-of-the-core">permissions</a>.</p>
+<p><strong>The permissions handler is part of the core</strong> (<code>core/permissions/</code>), so no module or agent can turn it off or reload it. It uses only the core's generic parts (the router's <code>send</code>, the bus's <code>publish</code>, the container's <code>get_one</code>, the Callers port's modes) and the shared contracts, and imports no module; which agent reviews and who is "you" come from config. Each module's <code>ctx.permissions</code> is a <code>PermissionsPort</code> bound to its id. Design: <a href="permissions.html#part-of-the-core">permissions</a>.</p>
+<p><strong>The store port</strong> (<code>core/store.py</code>, <code>App.state</code>): each module's <code>ctx.store</code> is a <code>StorePort</code> bound to its id, so a module reaches only its own state. <code>save(state)</code> takes a dict of plain JSON values, <code>load()</code> gives the last one back (or nothing), <code>clear()</code> forgets it. One <code>StateStore</code> serves the whole app: one file per module, <code>&lt;module id&gt;.json</code> in <code>[core] state_dir</code>, written whole through a temp file (<code>infra</code>'s <code>versioned.save</code>, which calls <code>write_atomic</code>). A file that can't be read, was written by a newer version or names another module is logged, moved to <code>&lt;module id&gt;.json.bad</code> and read as nothing. A failed write is logged, never raised. The code has no default folder: with no <code>state_dir</code> the state is kept in memory only, and <code>data/state</code> is what <code>config/default.toml</code> ships. Removing a module, with <code>purge</code> too, leaves its state file. The Agent Hub is the one user today.</p>
 <p><strong>The Agent Hub does agent coordination only</strong> (the task board, the focus, held questions, message delivery). The door, the agent names and the modes are the core's, so they work with the Hub off (<a href="agents.html">agents</a>).</p>
-<p>The core is <strong>not</strong> responsible for any capability: no input, output, AI or tool logic, and it never imports anything from <code>assistant.modules</code>. It never starts an agent's task either: the access-list review is asked of a listener (<a href="#the-access-list-review">the review</a>). The only place that names concrete modules is the composition root, <code>src/assistant/__main__.py</code>.</p>
+<p>The core is <strong>not</strong> responsible for any capability: no input, output, AI or tool logic, and it never imports anything from <code>assistant.modules</code>. It never starts an agent's task either: the access-list review is asked of a listener (<a href="#the-access-list-review">the review</a>). No code names a concrete module to start it: the composition root, <code>src/assistant/__main__.py</code>, finds the modules by folder (<code>find_modules</code>), and <code>modules.enabled</code> in config says which start.</p>
 <h2 id="how-modules-talk-through-the-core">How modules talk through the core</h2>
 <p><a href="img/modules-talk.svg"><img alt="How modules talk through the core: a tool call, a command and an event, each through the core" src="img/modules-talk.svg" /></a></p>
 <p>Three ways one module reaches another, each through the core. Teal T1 to T4: a tool call. Grey C1 to C3: a command. Blue E1, E2: an event. Dashed with a hollow head: the answer coming back. Red ✗: never. Boxes: grey is the core, a core module or an agent; dashed is an add-on.</p>
 <ul>
-<li><strong>T, a tool call</strong> ("do this and tell me the result"). job_search runs <code>ctx.send(InvokeTool(name="cv.task", args=…))</code> (T1). An agent does the same through the door D1, which proves the caller by its token. The send is checked (<code>InvokeTool</code> is in job_search's <code>sends</code>), <code>job_search</code> is stamped as the caller, and the router hands it to the one handler for <code>InvokeTool</code>: the gate D4 (T2). The gate finds the one module offering <code>cv.task</code>, starts cv first if it's off and <code>start_on_use</code>, checks the arguments and the item's callers, asks you on a card if the item asks, and calls cv's item (T3). The <code>Result</code> goes back the same way (T4).</li>
-<li><strong>C, a command</strong> (one message to the one module that handles it). job_search runs <code>ctx.send(DeliverMessage(…))</code> (C1). The send is checked and stamped, and the router passes it to the one handler registered for its type (C2): the Agent Hub's, which it registered in <code>start</code> with <code>ctx.handle(DeliverMessage, …)</code> and lists in its manifest's <code>handles</code>. The <code>Result</code> goes back to the sender (C3).</li>
-<li><strong>E, an event</strong> ("this happened", to whoever listens). voice_notes calls <code>ctx.subscribe(VoiceTranscript, on_text)</code> in its <code>start()</code> and lists it in <code>listens</code>; job_search calls <code>ctx.subscribe_named("cv.job_finished", …)</code> and lists it in <code>listens_named</code>. voice_in calls <code>ctx.publish(VoiceTranscript(…))</code> (E1); cv calls <code>ctx.publish_named("cv.job_finished", data)</code>, whose name starts with cv's own id and whose data is plain JSON. The bus returns at once and gives every listener its own copy, on its own worker and queue (E2). The publisher gets nothing back; for a reply, the replying module publishes its own event with the same correlation id.</li>
+<li><strong>T, a tool call</strong> ("do this and tell me the result"). job_search runs <code>ctx.send(InvokeTool(name="cv.task", args=…))</code> (T1). An agent does the same through the door D1, which proves the caller by its token. The send is checked (<code>InvokeTool</code> is in job_search's <code>sends</code>), <code>job_search</code> is stamped as the caller, and the router hands it to the one handler for <code>InvokeTool</code>: the gate D4 (T2). The gate finds the one module offering <code>cv.task</code>, starts the module first if it's off and has <code>start_on_use</code>, checks the arguments and the item's callers, asks you on a card if the item asks, and calls cv's item (T3). The <code>Result</code> goes back the same way (T4).</li>
+<li><strong>C, a command</strong> (one message to the one module that handles it). job_search runs <code>ctx.send(DeliverMessage(…))</code> (C1). The send is checked and stamped, and the router passes it to the one handler registered for its type (C2): the Agent Hub's, which it registered in <code>init</code> with <code>ctx.handle(DeliverMessage, …)</code> and lists in its manifest's <code>handles</code>. The <code>Result</code> goes back to the sender (C3).</li>
+<li><strong>E, an event</strong> ("this happened", to whoever listens). voice_notes calls <code>ctx.subscribe(VoiceTranscript, …)</code> in its <code>init</code> and lists it in <code>listens</code>; job_search calls <code>ctx.subscribe_named("cv.job_finished", …)</code> and lists it in <code>listens_named</code>. voice_in calls <code>ctx.publish(VoiceTranscript(…))</code> (E1); cv calls <code>ctx.publish_named("cv.job_finished", data)</code>, whose name starts with cv's own id and whose data is plain JSON. The bus returns at once and gives every listener its own copy, on its own worker and queue (E2). The publisher gets nothing back; for a reply, the replying module publishes its own event with the same correlation id.</li>
 </ul>
 <p><strong>Good to know:</strong></p>
 <ul>
 <li>The router box in the picture also holds the module's own checks: <code>sends</code>, the stamp and the control table run in the module's context (<code>ScopedContext.send</code>) before the router; the router delivers and stamps <code>core</code> on a send with no sender.</li>
-<li>The door sends <code>InvokeTool</code> through the router, not straight to the gate (<code>DoorServer.call</code> uses <code>router.send</code>), so agents and module code share one path: router, then gate. The picture below draws it short, as door → gate.</li>
+<li>The door sends <code>InvokeTool</code> through the router, not straight to the gate (<code>DoorServer.call</code> uses the router's <code>send</code>), so agents and module code share one path: router, then gate. The picture below draws it short, as door → gate.</li>
 <li>Listening is loose: a subscription or named event the manifest doesn't list still works and is logged once. <code>sends</code>, the typed <code>publishes</code>, <code>handles</code> and <code>provides</code> are strict (<a href="communication.html#who-sent-it-and-what-may-control">communication</a>).</li>
 </ul>
 <h2 id="inside-the-core">Inside the core</h2>
@@ -132,8 +133,8 @@
 <tr>
 <td>8</td>
 <td>Permissions handler → gate</td>
-<td>answer: allow, deny, or "asked on a card"</td>
-<td>a <code>risky</code> item for a caller in Auto: allow with no card (≠1); the gate doesn't wait (≠2)</td>
+<td>answer: the step's result, or "asked on a card"</td>
+<td>an <code>ask="risky"</code> item for a caller in Auto runs with no card; an <code>ask="always"</code> item cards in Auto too (≠1); the gate doesn't wait (≠2)</td>
 </tr>
 <tr>
 <td>9, 10</td>
@@ -172,7 +173,7 @@
 <li><strong>≠1</strong> The core menu's risky items (<code>modules.add</code>, <code>remove</code>, <code>reload</code>, and <code>off</code> with dependents) are <code>ask="always"</code>: they card even for a caller in Auto. Only a <code>you</code> caller runs them at once.</li>
 <li><strong>≠2</strong> The gate doesn't wait for your answer: it answers "Asked the user on a card" at once, and after your Allow the permissions handler runs the step itself. Why: the router's timeout would cut a waiting call.</li>
 <li><strong>≠3</strong> The access-list review is a task the Agent Hub starts; its notes come back onto the card by <code>AddCardNotes</code> (<a href="#the-access-list-review">the review</a>).</li>
-<li><strong>≠4</strong> The Talker is a relay (<code>[core.permissions] relays</code>), so it may send card answers too. Whether those count as yours is an open decision (<a href="decisions.html">decisions</a>).</li>
+<li><strong>≠4</strong> The Talker is a relay (<code>[core.permissions] relays</code>), so it may send card answers too. They count only on your turn: the Talker passes an ALLOW / DENY on only in a turn your message started, for a card that was already open when the message arrived (<a href="permissions.html#two-card-roads">permissions</a>).</li>
 <li><strong>≠5</strong> <code>modules.off</code> without <code>with_dependents</code> shows no card, and the core menu sends every control command as <code>core</code>, so an agent's <code>modules.off</code> isn't held to "control commands only from you".</li>
 <li><strong>≠6</strong> The gate starts an off <code>start_on_use</code> module before it checks the item's <code>callers</code>, so a caller who may not use the item can still switch the module on.</li>
 </ul>
@@ -183,23 +184,38 @@
         +router: CommandRouter
         +bus: EventBus
         +container: Container
+        +menus: MenuTable
+        +state: StateStore
+        +counters: Counters
+        +trace: Trace or None
         +callers: Callers
         +door: CoreDoor
-        +menus: MenuTable
         +permissions: PermissionsHandler
+        +core_menu: CoreMenu
+        +generated: GeneratedFiles
+        +logs: SessionLogs
+        +restart_requested: bool
+        +PUBLISHES
         +run()
         +start()
         +stop()
         +request_shutdown()
+        +core_specs() list~ToolSpec~
+        +offers() dict
+        -_handlers: command type to handler
+        -_make_context(manifest, handover) ScopedContext
+        -_config_of(module_id) dict
     }
     class LifecycleManager {
         +start()
         +stop()
         +modules() list~ModuleInfo~
+        +module_class(module_id) type
+        +menu(module_id) Menu
         +activate(module_id) Result
         +deactivate(module_id, with_dependents) Result
-        +reload(module_id) Result
-        +add(package) Result
+        +reload(module_id, now, idle_timeout) Result
+        +add(package, activate) Result
         +remove(module_id) Result
     }
     class CommandRouter {
@@ -213,48 +229,156 @@
     class EventBus {
         +subscribe(type, handler, owner) Subscription
         +unsubscribe(sub)
-        +publish(event)
+        +publish(event, publisher)
         +close()
     }
     class Subscription {
+        +event_type
+        +owner
+        +task (one worker)
         +offer(event) bool
-        -queue (bounded)
-        -task (one worker)
+        -_queue (bounded)
     }
     class Container {
         +provide(contract, impl, owner)
+        +remove(contract, impl, owner)
         +remove_owner(owner)
         +get_all(contract) list
         +get_one(contract)
     }
     class Callers {
         &lt;&lt;implements IAgentNames&gt;&gt;
+        +you: tuple
+        +relays: tuple
+        +claims: agent id to module
+        +modes: agent id to mode
+        +check(agent_id, owner) str
         +claim(agent_id, owner) Result
         +release(agent_id, owner)
+        +taken() dict
         +mode(agent_id) PermissionMode
+        +set_mode(agent_id, mode)
         +is_you(caller) bool
         +may_set_auto(sender) bool
     }
     class CoreDoor {
         &lt;&lt;implements IModuleDoor&gt;&gt;
-        +mcp_config(caller)
+        +server: DoorServer
+        +mcp_config(caller) dict
         +may_ask(module_id, caller) bool
         +for_module(module_id) ModuleDoor
+    }
+    class ModuleDoor {
+        &lt;&lt;implements IModuleDoor&gt;&gt;
+        +module_id
+        +mcp_config(caller) dict
+    }
+    class DoorServer {
+        in infra.mcp_door
+        +url
+        +start()
+        +stop()
+        +mcp_config(caller) dict
+        +call(tool, arguments, caller)
     }
     class MenuTable {
         +add(tools)
         +remove(tools)
-        +all() list
+        +all() list~MenuTools~
+    }
+    class MenuTools {
+        &lt;&lt;implements IToolProvider&gt;&gt;
+        +tools() list~ToolSpec~
+        +invoke(name, args) Result
+        +invoke_as(name, args, caller) Result
+        +item(name) MenuItem
+    }
+    class CoreMenu {
+        +menu: Menu (modules.*)
+        +list_modules() / get_menu() / docs() / stats()
+        +on() / off() / reload() / add() / remove()
+        +reload(module_id, now, caller) refuses now on its own module
+        -_owner_of(agent_id) the module that claimed the name
     }
     class ScopedContext {
         &lt;&lt;implements ModuleContext&gt;&gt;
+        +module_id, config, log, logs, permissions, store, handover
+        +subscribe() / subscribe_named() / unsubscribe()
+        +publish() / publish_named()
+        +handle(type, handler)
+        +send(command, timeout) Result
+        +cancel(correlation_id) int
+        +provide() / withdraw()
+        +get_one() / get_all()
+        +link_menu(module)
         +close()
+    }
+    class PermissionsHandler {
+        +confirm() / request_set() / ask()
+        +answer() / add_notes()
+        +close()
+    }
+    class PermissionsPort {
+        &lt;&lt;implements ModulePermissions&gt;&gt;
+        +module_id
+    }
+    class GeneratedFiles {
+        +write()
+        +write_stats()
+        +stats() dict
+        +contents() dict
+    }
+    class StateStore {
+        in store.py
+        +folder: Path or None
+        +from_config(state_dir) StateStore
+        +path(module_id) Path
+        +load(module_id) dict
+        +save(module_id, state)
+        +clear(module_id)
+    }
+    class StorePort {
+        in store.py
+        +module_id
+        +load() dict
+        +save(state)
+        +clear()
+    }
+    class ModuleStore {
+        &lt;&lt;contract&gt;&gt;
+        +load() dict
+        +save(state)
+        +clear()
+    }
+    class Counters {
+        in counters.py
+        +since
+        +zero(names)
+        +add(name, by)
+        +get(name) int
+        +report() dict
+    }
+    class Trace {
+        in trace.py
+        +command(command, status, ms)
+        +event(event, publisher, offered, dropped)
+    }
+    class write_atomic {
+        &lt;&lt;function&gt;&gt;
+        in infra.files
+    }
+    class SessionLogs {
+        &lt;&lt;implements ModuleLogs&gt;&gt;
+        +folder() Path
+        +sink(name)
     }
     class resolve_modules {
         &lt;&lt;function&gt;&gt;
+        in registry.py
     }
     class dispatch_tool {
         &lt;&lt;function&gt;&gt;
+        in tools.py
     }
 
     App --&gt; resolve_modules : validates at construction
@@ -265,15 +389,50 @@
     App *-- Callers
     App *-- CoreDoor
     App *-- MenuTable
+    App *-- PermissionsHandler
+    App *-- CoreMenu
+    App *-- GeneratedFiles
+    App *-- SessionLogs
+    App --&gt; StateStore : state
+    App *-- Counters
+    App o-- Trace : only with core.trace
     App ..&gt; dispatch_tool : handles InvokeTool
     App ..&gt; LifecycleManager : handles the control commands
-    dispatch_tool --&gt; MenuTable : finds the item
+    App ..&gt; ScopedContext : _make_context builds it
+    CoreDoor *-- DoorServer
     CoreDoor --&gt; Callers : claims
-    LifecycleManager --&gt; ScopedContext : one per module
+    CoreDoor ..&gt; ModuleDoor : for_module
+    DoorServer --&gt; CommandRouter : ListModules, GetMenu, InvokeTool
+    dispatch_tool --&gt; MenuTable : finds the item
+    dispatch_tool --&gt; Container : IToolProvider providers
+    dispatch_tool ..&gt; PermissionsHandler : confirm (items marked ask)
+    MenuTable o-- MenuTools
+    CoreMenu --&gt; CommandRouter : sends the control commands
+    CoreMenu --&gt; Counters : report
+    CoreMenu --&gt; Callers : owner_of reads the claims
+    CommandRouter --&gt; Counters : commands by status
+    CommandRouter ..&gt; Trace : one line per command
+    EventBus --&gt; Counters : published, dropped, handler timeouts and errors
+    EventBus ..&gt; Trace : one line per event
+    Trace --&gt; SessionLogs : sink trace.jsonl
+    PermissionsHandler --&gt; Counters : cards
+    PermissionsHandler --&gt; CommandRouter : send
+    PermissionsHandler --&gt; EventBus : publish
+    PermissionsHandler --&gt; Callers : mode_of
+    PermissionsPort --&gt; PermissionsHandler : forwards with the module id
+    LifecycleManager --&gt; ScopedContext : one per module (make_context)
     ScopedContext --&gt; CommandRouter
     ScopedContext --&gt; EventBus
     ScopedContext --&gt; Container
     ScopedContext --&gt; MenuTable : links its menu
+    ScopedContext *-- PermissionsPort
+    ScopedContext --&gt; StorePort : store
+    StorePort --&gt; StateStore : forwards with the module id
+    StorePort ..|&gt; ModuleStore
+    StateStore ..&gt; write_atomic : through infra.versioned
+    ScopedContext ..&gt; CoreDoor : get_one(IModuleDoor) gives a ModuleDoor
+    GeneratedFiles --&gt; LifecycleManager : reads modules and menus
+    GeneratedFiles --&gt; Counters : report
     EventBus *-- Subscription
 </code></pre>
 <table>
@@ -285,8 +444,12 @@
 </thead>
 <tbody>
 <tr>
+<td><code>__init__.py</code></td>
+<td>Exports <code>App</code>, <code>StartupError</code>, <code>LoadError</code>, <code>find_modules</code>, <code>configured_module_folders</code>, <code>add_app_folders</code></td>
+</tr>
+<tr>
 <td><code>app.py</code></td>
-<td><code>App</code>: builds the parts, owns startup and shutdown order; handles <code>InvokeTool</code> (the gate), <code>ListModules</code>, <code>GetMenu</code>, <code>StartProvider</code>, the control commands, <code>ShutdownRequested</code>, <code>SetPermissionMode</code>, <code>AnswerPermissionRequest</code> and <code>AddCardNotes</code></td>
+<td><code>App</code>: builds the parts, owns startup and shutdown order; handles <code>InvokeTool</code> (the gate), <code>ListModules</code>, <code>GetMenu</code>, <code>StartProvider</code>, the control commands, <code>ShutdownRequested</code>, <code>SetPermissionMode</code>, <code>AnswerPermissionRequest</code> and <code>AddCardNotes</code>; <code>offers()</code> says what the core handles, provides, has on its menu and publishes</td>
 </tr>
 <tr>
 <td><code>registry.py</code></td>
@@ -298,7 +461,7 @@
 </tr>
 <tr>
 <td><code>loader.py</code></td>
-<td>Finding modules by folder, the outside module folders, fresh import of a module's package, what may be reloaded, rollback</td>
+<td>Finding modules by folder (<code>find_modules</code>, <code>find_module_class</code>, <code>check_folder</code>), the outside module folders (<code>configured_module_folders</code>, <code>add_module_folders</code>), the <code>app/</code> folders (<code>add_app_folders</code>), a module's folder and <code>module.toml</code> (<code>module_folder</code>, <code>module_defaults</code>, <code>apply_module_toml</code>), fresh import and rollback (<code>check_reloadable</code>, <code>drop</code>, <code>import_fresh</code>, <code>restore</code>), the contracts version a module asks for (<code>CONTRACTS_KEY</code>, <code>check_contracts</code>, <code>NeedsNewerContracts</code>), <code>LoadError</code></td>
 </tr>
 <tr>
 <td><code>context.py</code></td>
@@ -306,15 +469,27 @@
 </tr>
 <tr>
 <td><code>router.py</code></td>
-<td><code>CommandRouter</code>: commands, results, timeouts, cancellation, holding sends during a reload</td>
+<td><code>CommandRouter</code>: commands, results, timeouts, cancellation, holding sends during a reload; counts every outcome; writes a trace line when given a <code>Trace</code></td>
 </tr>
 <tr>
 <td><code>bus.py</code></td>
-<td><code>EventBus</code>, <code>Subscription</code>: event delivery</td>
+<td><code>EventBus</code>, <code>Subscription</code>: event delivery; counts every outcome; writes a trace line when given a <code>Trace</code></td>
+</tr>
+<tr>
+<td><code>counters.py</code></td>
+<td><code>Counters</code>: the core's counts since the app started</td>
+</tr>
+<tr>
+<td><code>trace.py</code></td>
+<td><code>Trace</code>, <code>TRACE_FILE</code>: the launch's trace</td>
+</tr>
+<tr>
+<td><code>store.py</code></td>
+<td><code>StateStore</code>, <code>StorePort</code>: the store port, each module's <code>ctx.store</code></td>
 </tr>
 <tr>
 <td><code>container.py</code></td>
-<td><code>Container</code>, <code>is_shared_contract</code>: DI restricted to shared contracts</td>
+<td><code>Container</code>, <code>is_shared_contract</code>, <code>allows_another</code>: DI restricted to shared contracts, and the single-provider rule</td>
 </tr>
 <tr>
 <td><code>callers.py</code></td>
@@ -326,11 +501,11 @@
 </tr>
 <tr>
 <td><code>tools.py</code></td>
-<td><code>MenuTable</code> (the menus, core-private) and <code>dispatch_tool</code>: the <code>InvokeTool</code> handler and the one gate</td>
+<td><code>MenuTools</code> (a module's menu as a tool provider), <code>MenuTable</code> (the menus, core-private), <code>dispatch_tool</code> (the <code>InvokeTool</code> handler and the one gate), <code>module_off_text</code></td>
 </tr>
 <tr>
 <td><code>directory.py</code></td>
-<td><code>CoreMenu</code>: the core's own menu (<code>modules.*</code>), id <code>core</code></td>
+<td><code>CoreMenu</code>: the core's own menu (<code>modules.*</code>, with <code>modules.stats</code>); <code>CORE_ID</code> (<code>"core"</code>)</td>
 </tr>
 <tr>
 <td><code>generated.py</code></td>
@@ -342,48 +517,54 @@
 </tr>
 <tr>
 <td><code>permissions/</code></td>
-<td>The permissions handler: <code>PermissionsHandler</code> (<code>handler.py</code>: access lists, grant and revoke cards, confirm cards before risky steps, one-item <code>message</code> cards through <code>kind_of</code> / <code>granted</code> / <code>ask</code>, Allow once or Always, a review's notes through <code>add_notes</code>), <code>PermissionsPort</code> (<code>port.py</code>, each module's <code>ctx.permissions</code>), <code>PermissionsMenu</code> (<code>menu.py</code>, <code>permissions.*</code>), the saved grants (<code>store.py</code>) and the guardrails (<code>rules.py</code>). In the protected zone</td>
+<td>The permissions handler: <code>PermissionsHandler</code>, <code>Card</code>, <code>CardAction</code> (<code>handler.py</code>: access lists, grant and revoke cards, confirm cards before risky steps, one-item <code>message</code> cards through <code>kind_of</code> / <code>granted</code> / <code>ask</code>, Allow once or Always, a review's notes through <code>add_notes</code>), <code>PermissionsPort</code> (<code>port.py</code>, each module's <code>ctx.permissions</code>), <code>PermissionsMenu</code> (<code>menu.py</code>, <code>permissions.*</code>), the saved grants (<code>store.py</code>: <code>Grant</code>, <code>GrantStore</code>) and the guardrails (<code>rules.py</code>: <code>PROTECTED</code>, <code>refusals</code>, <code>rule_warnings</code>). In the protected zone</td>
 </tr>
 </tbody>
 </table>
 <p>Modules only ever see the <code>ModuleContext</code> interface (defined in <code>assistant.contracts</code>), never <code>App</code> or these classes.</p>
 <h2 id="lifecycle">Lifecycle</h2>
 <pre><code class="language-mermaid">flowchart TD
+    L[&quot;__main__.run_app(): load_config(), a LogSession, setup_logging()&quot;] --&gt; M
     M[&quot;add_module_folders()&lt;br/&gt;[core] module_folders on the modules package's path&lt;br/&gt;(none by default; an id in two folders: Startup failed)&quot;] --&gt; P
     P[&quot;add_app_folders()&lt;br/&gt;every module's app/ folder on the import path&quot;] --&gt; S
-    S[&quot;find_modules()&lt;br/&gt;one module per folder in src/assistant/modules/&lt;br/&gt;and in each outside module folder&quot;] --&gt; A[&quot;App(modules, config)&quot;]
-    A --&gt; B[&quot;resolve_modules&lt;br/&gt;select modules.enabled, validate graph&quot;]
-    B -- invalid --&gt; X[StartupError, nothing runs]
-    B --&gt; C[&quot;start(): register the core's handlers&lt;br/&gt;(InvokeTool, ListModules, GetMenu, StartProvider,&lt;br/&gt;control, ShutdownRequested, SetPermissionMode,&lt;br/&gt;AnswerPermissionRequest, AddCardNotes);&lt;br/&gt;link the core's menus; provide IAgentNames and IModuleDoor&quot;]
-    C --&gt; O[&quot;open the module door&quot;]
-    O --&gt; D[&quot;init(ctx) each module, in dependency order,&lt;br/&gt;then link its menu&quot;]
+    S[&quot;find_modules()&lt;br/&gt;one module per folder in src/assistant/modules/&lt;br/&gt;and in each outside module folder&quot;] --&gt; A[&quot;App(modules, config, load_config, logs)&quot;]
+    A --&gt; B[&quot;resolve_modules&lt;br/&gt;select modules.enabled and what they need, validate graph&quot;]
+    B -- invalid --&gt; X[&quot;StartupError: Startup failed, exit code 1, nothing runs&quot;]
+    B --&gt; C[&quot;App.start(): register the core's handlers&lt;br/&gt;(InvokeTool, ListModules, GetMenu, StartProvider,&lt;br/&gt;control, ShutdownRequested, SetPermissionMode,&lt;br/&gt;AnswerPermissionRequest, AddCardNotes);&lt;br/&gt;link the core's menus; provide IAgentNames and IModuleDoor&quot;]
+    C --&gt; O[&quot;open the module door (DoorServer.start)&quot;]
+    O --&gt; D[&quot;LifecycleManager.start(): init(ctx) each module,&lt;br/&gt;in dependency order, then link its menu&quot;]
     D --&gt; E[&quot;start() each module, same order&quot;]
-    E --&gt; F[Running]
-    F -- &quot;ShutdownRequested / request_shutdown() / Ctrl+C&quot; --&gt; G[&quot;stop(): cancel all in-flight commands,&lt;br/&gt;close the permissions handler (open cards: denied)&quot;]
+    E --&gt; W[&quot;write generated/&quot;]
+    W --&gt; F[Running]
+    F -- &quot;ShutdownRequested / request_shutdown() / Ctrl+C&quot; --&gt; G[&quot;App.stop(): cancel all in-flight commands,&lt;br/&gt;close the permissions handler (open cards: denied)&quot;]
     G --&gt; H[&quot;stop() each active module, reverse order,&lt;br/&gt;then ctx.close() removes its registrations&quot;]
-    H --&gt; I[Close the door, unregister the handlers, close the bus]
-    I -- &quot;ShutdownRequested(restart=True)&quot; --&gt; R[&quot;exit code 75: the launcher&lt;br/&gt;starts a new app process&quot;]
+    H --&gt; I[&quot;Close the door, unregister the handlers,&lt;br/&gt;take back the core's contracts and menus, close the bus,&lt;br/&gt;write stats.json once more&quot;]
+    I --&gt; J[&quot;LogSession.finish()&quot;]
+    J -- &quot;ShutdownRequested(restart=True)&quot; --&gt; R[&quot;exit code 75: the launcher&lt;br/&gt;starts a new app process&quot;]
 </code></pre>
 <p><strong>Companion apps on the path.</strong> A module's companion app lives in its folder as <code>app/&lt;its package&gt;/</code> (<code>cv/app/cv_tool/</code>); <code>app/</code> is no package, so the app keeps its own import name and never imports the module. Before importing any module, <code>find_modules</code> puts every module's <code>app/</code> folder on <code>sys.path</code> (<a href="../api/core.html#loader"><code>add_app_folders</code></a>, found by folder, no names), and so do a reload and <code>AddModule</code> (<code>import_fresh</code>) and the test setup (the root <code>conftest.py</code>). <code>CompanionApp</code> launches the app with that folder first on <code>PYTHONPATH</code> (<a href="../api/app_kit.html#companionapp"><code>launch_env</code></a>). A new <code>app/</code> folder is found without a restart; an app already running keeps the path it started with.</p>
 <p><strong>Module folders outside the repo.</strong> <code>[core] module_folders</code> (absolute folders, <code>[]</code> by default) names more folders holding module folders. At startup <code>find_modules</code> appends them to the <code>assistant.modules</code> package's path, after the repo's (<a href="../api/core.html#loader"><code>add_module_folders</code></a>), so a module there keeps its import name and is found, started and reached the same way. A module id in two folders stops the startup, never shadowed. That check runs only at startup: a module loaded later with <code>AddModule</code> isn't checked for a twin. Changing the list needs a restart. How it works and its known gaps: <a href="modules.html">modules</a>.</p>
 <p><strong>Shutdown is a command.</strong> <code>ShutdownRequested</code> is a command the core handles, so it has one handler and a known sender (<a href="decisions.html">decisions</a>). Only modules that list it in <code>sends</code> can send it: <code>console_io</code> (its <code>exit</code> line) and the Talker's restart. The core logs who sent it (<code>sent_by</code>).</p>
-<p><strong>Restart.</strong> <code>python -m assistant</code> is a small launcher. It runs the app as a child process in the same console and starts it again whenever the app exits with <code>core.restart_exit_code</code> (75). The app exits with 75 after a <code>ShutdownRequested(restart=True)</code> (<code>App.restart_requested</code>). A new process loads all new code, the core's included. The Talker triggers a restart when you ask for one, with reset instructions for the next launch (<a href="../agents/runtime.html#the-talker-on-its-own">Restart</a>); it asks you on a confirm card first, in Auto too, and sends the command on your Allow.</p>
+<p><strong>Restart.</strong> <code>python -m assistant</code> is a small launcher (<code>__main__.launch</code>). It runs the app as a child process in the same console and starts it again whenever the app exits with <code>core.restart_exit_code</code> (75). The app exits with 75 after a <code>ShutdownRequested(restart=True)</code> (<code>App.restart_requested</code>). A new process loads all new code, the core's included. The Talker triggers a restart when you ask for one, with reset instructions for the next launch (<a href="../agents/runtime.html#the-talker-on-its-own">Restart</a>); it asks you on a confirm card first, in Auto too, and sends the command on your Allow.</p>
 <p><strong>Validation before anything runs</strong> (<code>resolve_modules</code>). Startup fails for:</p>
 <ul>
 <li>an id in <code>modules.enabled</code> that isn't in the module list, or two modules with the same id</li>
 <li>a manifest listing a type that isn't a contract from <code>assistant.contracts</code></li>
 <li>a <code>requires</code> contract that no enabled module provides</li>
-<li>a module id in a <code>needs</code> list that doesn't exist (the error names it); a bad <code>needs</code> value in a <code>module.toml</code></li>
+<li>a module id in a <code>needs</code> list that doesn't exist (the error names it); a bad <code>needs</code> or <code>packages</code> value in a <code>module.toml</code></li>
 <li>a single-provider contract (<code>multiple = False</code>) provided by more than one module</li>
 <li>circular dependencies</li>
+<li>a <code>contracts</code> value in a <code>module.toml</code> that isn't a whole number of 1 or more</li>
 </ul>
-<p>A module a selected module <code>needs</code> (<a href="../api/modules.html#manifest"><code>Manifest.needs</code></a>, read from its <code>module.toml</code>) is started too, even if <code>modules.enabled</code> doesn't list it. Order: a module comes after every provider of the contracts it <code>requires</code> or lists as <code>optional</code>, and after every module it <code>needs</code>. Otherwise it keeps its position from <code>modules.enabled</code>.</p>
-<p><strong>Failures while starting</strong> (<code>LifecycleManager</code>):</p>
+<p><strong>A module written for newer contracts</strong> (<code>contracts = N</code> in its <code>module.toml</code>, above <code>assistant.contracts.VERSION</code>; <code>check_contracts</code>) doesn't stop the startup. It is logged as an error and left off (listed as inactive), and everything else starts; a module that only <code>needs</code> it starts without it. At run time <code>ActivateModule</code> and <code>AddModule</code> refuse it with the same message (<code>&lt;id&gt; needs contracts N, this app has M: update the app</code>), and a reload to code that asks for more rolls back to the old code. A missing <code>contracts</code> line means 1 (<a href="modules.html#dependencies">modules</a>).</p>
+<p>A module a selected module <code>needs</code> (<a href="../api/modules.html#manifest"><code>Manifest.needs</code></a>, read from its <code>module.toml</code>) is started too, even if <code>modules.enabled</code> doesn't list it. Order: a module comes after every provider of the contracts it <code>requires</code> or lists as <code>optional</code>, and after every module it <code>needs</code>. The order is built in rounds (<code>resolve_modules</code>): each round takes every module whose providers and needed modules are already placed, in the order of <code>modules.enabled</code> (modules added through <code>needs</code> come after the listed ones). So a module with a dependency doesn't keep its place in the list: it starts after every module that was ready a round earlier. The Agent Hub lists <code>ITaskAgent</code> as <code>optional</code>, so it starts after every agent module, and after every module with no dependencies, wherever <code>modules.enabled</code> puts it.</p>
+<p><strong>Failures while starting</strong> (<code>LifecycleManager.start</code>):</p>
 <ul>
-<li>If <code>init</code> or <code>start</code> raises, that module's registrations are removed and it is skipped.</li>
+<li>If <code>init</code> or <code>start</code> raises, that module's registrations are removed, its state is <code>failed</code>, and it is skipped.</li>
+<li>A module that waits for its access card, or was denied one, is skipped the same way, with one info line instead of an error.</li>
 <li>A module whose needed module didn't come up still starts (a warning is logged): <code>needs</code> is start order only, and the module copes with the other being off.</li>
 <li>Startup is aborted with <code>StartupError</code> only if the failed module provides a contract that another module <code>requires</code> and no other healthy module provides.</li>
-<li><code>stop()</code> is called for every module whose <code>init</code> succeeded, even if its <code>start</code> never ran.</li>
+<li><code>stop()</code> is called for every module whose <code>init</code> succeeded, even if its <code>start</code> raised.</li>
 </ul>
 <p><strong>Shutdown:</strong></p>
 <ul>
@@ -392,27 +573,31 @@
 <li>Events still queued for a stopped module are dropped.</li>
 </ul>
 <h3 id="runtime-module-control">Runtime module control</h3>
-<p>Turning modules on and off while the app runs. <strong>The core owns the transitions; each module owns its resources.</strong> Every module found is <em>available</em>; <code>modules.enabled</code> only says which are active at startup. The lifecycle manager tracks every available module's state:</p>
+<p>Turning modules on and off while the app runs. <strong>The core owns the transitions; each module owns its resources.</strong> Every module found is <em>available</em>; <code>modules.enabled</code> only says which are active at startup. The lifecycle manager tracks every available module's state (<code>ModuleState</code>: <code>inactive</code>, <code>starting</code>, <code>active</code>, <code>stopping</code>, <code>reloading</code>, <code>failed</code>):</p>
 <pre><code class="language-mermaid">stateDiagram-v2
-    [*] --&gt; Inactive
+    [*] --&gt; Inactive: found by folder, or added
     Inactive --&gt; Starting: activate
     Starting --&gt; Active
-    Starting --&gt; Failed
-    Active --&gt; Stopping: deactivate
+    Starting --&gt; Failed: init or start raised
+    Active --&gt; Stopping: deactivate, remove, shutdown
     Stopping --&gt; Inactive
     Active --&gt; Reloading: reload
     Reloading --&gt; Starting: new code, or the old code back
+    Inactive --&gt; Reloading: reload while off
+    Failed --&gt; Reloading: reload while failed
+    Reloading --&gt; Inactive: it was off
     Failed --&gt; Starting: retry
+    Inactive --&gt; [*]: remove
 </code></pre>
 <ul>
 <li><strong>Control interface:</strong> core commands, <a href="../api/control.html"><code>ListModules</code>, <code>ActivateModule</code>, <code>DeactivateModule</code>, <code>ReloadModule</code>, <code>AddModule</code>, <code>RemoveModule</code></a>, plus a <code>ModuleStateChanged</code> event on every transition. The core stays generic: it doesn't know what any module does.</li>
 <li><strong>Who calls it:</strong> you, through temp_ui, and the agents (the Talker when you say "turn the viewer on"), through the core's menu (<code>modules.*</code>). There is no separate control panel module. <code>DeactivateModule</code>, <code>RemoveModule</code>, <code>ReloadModule</code> and <code>AddModule</code> come only from the core and you (<a href="communication.html#who-sent-it-and-what-may-control">who may send what</a>); an agent reaches them through the menu, where the risky ones ask you first (<a href="#the-ask-first-gate">the gate</a>).</li>
 <li><strong>Activating</strong> a module first activates the provider of each contract it <code>requires</code>, if exactly one module could provide it; if several could, it refuses and asks which. It refuses if the module would be a second provider of a single-provider contract. It then activates each module it <code>needs</code>, by id (<code>not_available</code> naming an id that doesn't exist); if a needed one fails, it's logged and the module turns on anyway.</li>
 <li><strong>Deactivating</strong> is never refused: the modules that require something only this one provides, or need this one, stay on, and the result names them ("voice_in is off; voice_notes needs it and stays on"). With <code>with_dependents</code>, those are deactivated first. Taking a module's grant back turns off only that module.</li>
-<li><strong>A call to a module that's off:</strong> <code>InvokeTool</code> for an item on the menu of a module that's off (and not started on use) answers <code>not_available</code> with "The X module isn't on, so 'tool' can't run. Ask the user whether to turn X on; on their yes, use modules.on …". Every agent's prompt says to ask the user (a NEED line) and, on their yes, turn it on with <code>modules.on</code> and carry on. Nothing turns on by itself unless its config has <code>start_on_use</code>, or a module turns on the add-on it chains to when it needs it (<a href="modules.html#dependencies">on-demand chaining</a>).</li>
-<li><strong>Fresh instance per activation.</strong> Deactivating stops the module and removes everything it registered; activating creates a new instance and runs <code>init</code> and <code>start</code> again. So <code>stop</code> must release everything, and in-memory state doesn't survive (persist it if it must).</li>
+<li><strong>A call to a module that's off:</strong> <code>InvokeTool</code> for an item on the menu of a module that's off (and not started on use) answers <code>not_available</code> with "The X module isn't on, so 'tool' can't run. Ask the user whether to turn X on; on their yes, use modules.on …" (<code>module_off_text</code>). Every agent's prompt says to ask the user (a NEED line) and, on their yes, turn it on with <code>modules.on</code> and carry on. Nothing turns on by itself unless its config has <code>start_on_use</code>, or a module turns on the add-on it chains to when it needs it (<a href="modules.html#dependencies">on-demand chaining</a>).</li>
+<li><strong>Fresh instance per activation.</strong> Deactivating stops the module and removes everything it registered; activating creates a new instance and runs <code>init</code> and <code>start</code> again. So <code>stop</code> must release everything, and in-memory state doesn't survive (a module keeps what must survive in <code>ctx.store</code>, which also outlives an app restart).</li>
 <li><strong>Failures:</strong> a module that fails to activate is marked <code>failed</code> and can be retried; nothing else is affected.</li>
-<li><strong>Transitions finish:</strong> one at a time, and a transition finishes even if the command that asked for it times out. Shutdown waits for it, then stops everything.</li>
+<li><strong>Transitions finish:</strong> one at a time (the lifecycle's lock), and a transition finishes even if the command that asked for it times out (the handlers shield it). Shutdown waits for it, then stops everything.</li>
 <li><strong>Modules load expensive things lazily:</strong> a <code>claude</code> process, a speech model, or a window starts when the module is activated or first used, not at app start.</li>
 <li><strong>Agents adapt automatically:</strong> tools are looked up at call time, so a deactivated module's tools disappear from what the agents can use.</li>
 <li><strong>Reloading a module:</strong> <code>ReloadModule</code> swaps its code and <code>AddModule</code> loads a module that wasn't loaded at launch, both while the app runs (<a href="#reloading-a-modules-code">below</a>).</li>
@@ -422,24 +607,24 @@
 </ul>
 <h4 id="reloading-a-modules-code">Reloading a module's code</h4>
 <ul>
-<li><strong><code>ReloadModule(module_id)</code>:</strong> the module stops as in a deactivation, and so does any active module that requires something only it provides. Its package (the one its class lives in, e.g. <code>assistant.modules.voice_in</code>, with every submodule) is dropped from <code>sys.modules</code>, its <code>__pycache__</code> too, and imported fresh. The new class goes through the same checks as an activation, a fresh instance starts, and the modules stopped with it start again. States: <code>reloading</code>, then <code>starting</code>, <code>active</code>.</li>
+<li><strong><code>ReloadModule(module_id)</code>:</strong> the module stops as in a deactivation, and so does any active module that needs it or requires something only it provides. Its package (the one its class lives in, e.g. <code>assistant.modules.voice_in</code>, with every submodule) is dropped from <code>sys.modules</code>, its <code>__pycache__</code> too, and imported fresh. The new class goes through the same checks as an activation, a fresh instance starts, and the modules stopped with it start again. States: <code>reloading</code>, then <code>starting</code>, <code>active</code>. A module that is off is reloaded too: its class is swapped and it stays off.</li>
 <li><strong>Rollback:</strong> if the new code fails to import, <code>init</code>, or <code>start</code>, the old package and class are put back and started. The result says what failed and that the old code runs again.</li>
-<li><strong>Config:</strong> <code>App</code>'s <code>config_loader</code> (given by <code>__main__</code>) re-reads the config before each reload or add, so the module gets its current settings.</li>
+<li><strong>Config:</strong> <code>App</code>'s <code>config_loader</code> (given by <code>__main__</code>) re-reads the config before each reload, add or remove, so the module gets its current settings.</li>
 <li><strong>During the swap:</strong> a command with no handler waits for one, up to its timeout (<code>CommandRouter.hold</code>), instead of failing. Events published meanwhile miss the module. Contracts are looked up at call time, so callers get the new instance; no module caches a provider. Agent names are claimed in the core, so a Hub reload keeps them.</li>
-<li><strong><code>AddModule(package)</code>:</strong> imports a package that wasn't loaded at launch, makes its module available, and activates it. Its folder must be named with its id. The next launch finds it by folder; to start it then, add it to <code>modules.enabled</code>. If its code needs a contract the running app doesn't have, it fails with "needs a restart".</li>
-<li><strong>Not reloadable:</strong> <code>assistant.core</code>, <code>assistant.contracts</code>, <code>assistant.infra</code>, <code>app_kit</code>, and a class that isn't in its own package. Why: every module holds their classes, so swapping them would break <code>isinstance</code> checks and contract identity.</li>
+<li><strong><code>AddModule(package)</code>:</strong> imports a package that wasn't loaded at launch, makes its module available, and activates it (unless <code>activate</code> is false). Its folder must be named with its id. A package that is already loaded, or an id that already exists, is refused. The next launch finds it by folder; to start it then, add it to <code>modules.enabled</code>. If its code needs a contract the running app doesn't have, it fails with "new contracts need a restart".</li>
+<li><strong>Not reloadable:</strong> <code>assistant.core</code>, <code>assistant.contracts</code>, <code>assistant.infra</code>, <code>assistant.testkit</code>, <code>app_kit</code> (<code>loader.SHARED</code>), and a class that isn't in its own package. Why: every module holds their classes, so swapping them would break <code>isinstance</code> checks and contract identity.</li>
 <li><strong>Old code left running:</strong> a thread the old copy didn't stop keeps running old code, muted by its closed context. <code>stop</code> must release everything.</li>
-<li><strong>Busy modules:</strong> before stopping, the core asks the module's <a href="../api/modules.html#moduleprotocolbusy"><code>busy()</code></a>. While it gives a reason, the reload waits (polling every 0.2 s, up to <code>core.reload_idle_timeout</code>, 300 s), then fails with that reason. <code>ReloadModule(now=True)</code> cuts in.</li>
+<li><strong>Busy modules:</strong> before stopping, the core asks the module's <a href="../api/modules.html#moduleprotocolbusy"><code>busy()</code></a>. While it gives a reason, the reload waits (polling every 0.2 s, up to <code>core.reload_idle_timeout</code>, 300 s), then fails with that reason. <code>ReloadModule(now=True)</code> cuts in. An agent reloading its own module waits for its task to end, since its module is busy while it works; <code>now</code> on its own module is refused ("your own module"). The refusal is in the menu item's own code, which for an agent runs after your Allow on the confirm card, so the agent gets it as the outcome note, not before the card.</li>
 <li><strong>Handover:</strong> just before stopping, the core calls <a href="../api/modules.html#moduleprotocolexport_state"><code>export_state()</code></a> and passes the result to the new instance as <code>ctx.handover</code>; on rollback it goes back to the old one. Only plain data and <code>infra</code> / <code>app_kit</code> objects, which are never reloaded. Who hands over: <code>voice_in</code> and <code>html_viewer</code> their <code>CompanionApp</code> (the voice app or the viewer keeps running; an open mic session still ends, and its words are dropped); the Talker its tabs' histories, focus and open tasks; the Agent Hub its focus, waiting messages and held questions; also <code>cv</code>, <code>job_search</code> and <code>usage</code>. The Main Assistant has none: a reload waits until its task ends and starts it clean.</li>
 <li><strong>Companion apps with new code:</strong> if the companion app's own source changed since the module started using it (<code>CompanionApp.code_changed()</code>), <code>export_state</code> hands nothing over and <code>stop</code> quits the app, even one it found running. The new copy launches the new code on its next use. Turning the module off quits the app only if it launched it, so a viewer you started yourself stays open.</li>
-<li><strong>Who triggers it:</strong> <code>modules.reload</code> and <code>modules.add</code> on the core's menu, which ask you on a confirm card first (<a href="#the-ask-first-gate">the gate</a>), and the Main Assistant's last line <code>RELOAD: &lt;id&gt; [now]</code> or <code>ADD_MODULE: &lt;package&gt;</code> after its tests pass. That line keeps the agent's own permission card, <strong>shown in Auto too</strong>; on your Allow its module sends the command, which the <code>CONTROL</code> table lets a task agent's module send. The outcome comes back to its session, and it can't reload itself (<a href="../agents/runtime.html#loading-new-code">runtime</a>). No file watcher: it would load half-written code.</li>
+<li><strong>Who triggers it:</strong> you, or an agent through <code>modules.reload</code> / <code>modules.add</code> on the core's menu, which ask you on a confirm card first, <strong>in Auto too</strong> (<a href="#the-ask-first-gate">the gate</a>). That is the one road: there is no last-line tag for it, and no module may send <code>ReloadModule</code> or <code>AddModule</code> itself. The call answers at once ("asked the user on a card"); the outcome reaches the agent as a <code>[permissions]</code> note with its next message, so its prompt tells it to make the call its last step (<a href="../agents/runtime.html#loading-new-code">runtime</a>). No file watcher: it would load half-written code.</li>
 </ul>
 <h2 id="callers">Callers</h2>
 <p><code>core/callers.py</code>, <code>App.callers</code> (<a href="decisions.html">decision D2</a>). The one list of who calls, as the core knows them.</p>
 <ul>
-<li><strong>Agent names.</strong> One claim per agent id (<a href="../api/agents.html#iagentnames"><code>IAgentNames</code></a>, provided by the core). The id rules are the shared <code>check_agent_id</code>; every module id and <code>core</code>, <code>hub</code>, <code>talker</code> are refused. A taken id gets a free one offered (<code>free_agent_id</code>). Claims live in the core, so a Hub reload keeps them.</li>
+<li><strong>Agent names.</strong> One claim per agent id (<a href="../api/agents.html#iagentnames"><code>IAgentNames</code></a>, provided by the core). The id rules are the shared <code>check_agent_id</code>; every module id and <code>core</code>, <code>hub</code>, <code>talker</code> (<code>RESERVED_AGENT_IDS</code>) are refused. A taken id gets a free one offered (<code>free_agent_id</code>). Claims live in the core, so a Hub reload keeps them.</li>
 <li><strong>Permission modes.</strong> Each agent's mode; only non-Manual modes are kept, and a released id goes back to Manual (a restarted agent starts in Manual). The core handles <a href="../api/agents.html#setpermissionmode"><code>SetPermissionMode</code></a> (<code>App._set_mode</code>): Auto only when <code>sent_by</code> is <code>core</code> or a <code>you</code> caller (<code>may_set_auto</code>), Manual from anyone. Callers records the mode first and goes back if the agent refuses. An agent's own <code>set_permission_mode(AUTO)</code> refuses unless Callers already holds Auto, so no module can put its agent in Auto by itself. The permissions handler reads the modes here (<code>mode_of</code>).</li>
-<li><strong>You.</strong> <code>[core.permissions] you</code> (<code>temp_ui</code> by default): callers that are you clicking in a UI. <code>relays</code> (the Talker by default): modules that pass on your answer to a card. A relay is never "you" for Auto, and never sets it.</li>
+<li><strong>You.</strong> <code>[core.permissions] you</code> (<code>temp_ui</code> in <code>config/default.toml</code>): callers that are you clicking in a UI. <code>relays</code> (the Talker in <code>config/default.toml</code>): modules that pass on your answer to a card. A relay is never "you" for Auto, and never sets it.</li>
 <li><strong>Who asks.</strong> <code>IAgentNames.mode(agent_id)</code> and <code>is_you(caller)</code> let a module check a caller without naming the core (task_agents' launch item, the Talker's <code>talker.reset</code>).</li>
 <li><strong>Known gap:</strong> "you" is trusted by module id, not by the folder the code came from. A module in an outside module folder named like a core module (<code>temp_ui</code>, say) would get your rights; only <code>tests/test_boundaries.py</code> catches it, when pytest runs.</li>
 </ul>
@@ -461,38 +646,39 @@
 </ol>
 <p><strong>Who skips the card:</strong> a <code>you</code> caller runs at once (you clicked it). <code>ask="always"</code> cards for everyone else, <strong>Auto included</strong>. <code>ask="risky"</code> runs at once for a caller Callers holds in Auto. The Talker is never in Auto, so a risky item cards for it too. Modes and cards: <a href="permissions.html#risky-steps-ask-even-in-auto">permissions</a>.</p>
 <p><strong>Marked:</strong> on the core's menu, <code>modules.add</code>, <code>modules.remove</code> and <code>modules.reload</code> (<code>ask="always"</code>), and <code>modules.off</code> (<code>ask="always"</code>, <code>ask_when="with_dependents"</code>). No item is marked <code>risky</code>: <code>rezi.write_resume</code> is already your yes (your Send to Rezi click), <code>hub.cancel</code> and <code>agents.close</code> are your word or can be undone, and <code>permissions.grant / revoke</code> card in their own code.</p>
-<p><strong>Outside the menu:</strong> the Talker's restart opens a confirm card itself (<code>ctx.permissions.confirm</code>), and the Main Assistant's <code>RELOAD:</code> / <code>ADD_MODULE:</code> line keeps its own permission card (<a href="#reloading-a-modules-code">above</a>). An outside <code>scripts/restart_app.ps1</code> run has no card.</p>
+<p><strong>Outside the menu:</strong> only the Talker's restart, which opens a confirm card itself (<code>ctx.permissions.confirm</code>). An outside <code>scripts/restart_app.ps1</code> run has no card.</p>
 <p><strong>Known gaps:</strong></p>
 <ul>
 <li>The microphone isn't asked: voice_in calls <code>ctx.permissions.request("microphone")</code> before each session, but a single-name request only logs and allows.</li>
 <li>The <code>modules.add</code> card shows the package, not the folder the code comes from.</li>
 </ul>
 <h3 id="the-access-list-review">The access-list review</h3>
-<p>Before an access card shows, the reviewer (<code>[core.permissions] reviewer</code>, <code>main_assistant</code>) may add notes to it. <strong>The core never starts that task:</strong> the permissions handler sends <a href="../api/messaging.html#reviewaccesslist"><code>ReviewAccessList</code></a>, the Agent Hub starts the review task, and the notes come back by <a href="../api/messaging.html#addcardnotes"><code>AddCardNotes</code></a>, which the core handles. With no Hub the card shows "not reviewed" at once. Flow and timeouts: <a href="permissions.html">permissions</a>.</p>
+<p>Before an access card shows, the reviewer (<code>[core.permissions] reviewer</code>, <code>main_assistant</code> in <code>config/default.toml</code>) may add notes to it. <strong>The core never starts that task:</strong> the permissions handler sends <a href="../api/messaging.html#reviewaccesslist"><code>ReviewAccessList</code></a>, the Agent Hub starts the review task, and the notes come back by <a href="../api/messaging.html#addcardnotes"><code>AddCardNotes</code></a>, which the core handles. With no Hub the card shows "not reviewed" at once. Flow and timeouts: <a href="permissions.html">permissions</a>.</p>
 <p>The handler does send <code>GetTaskStatus</code> / <code>CancelTask</code> when a revoke turns a module off (<code>_stop_tasks</code>). That's on purpose: it cancels tasks, it never starts one.</p>
 <h2 id="communication-internals">Communication internals</h2>
 <p>How commands and events are delivered, the results, timeouts, and who may send what: <a href="communication.html">communication</a>. Here only the core's side.</p>
 <h3 id="who-may-send-what">Who may send what</h3>
-<p>Every command a module sends is checked in its context (<code>core/context.py</code>, <a href="decisions.html">decision D3</a>): its type must be in <code>manifest.sends</code>, its sender is stamped (<code>sent_by</code>), and a control command (the <code>CONTROL</code> table: <code>DeactivateModule</code>, <code>RemoveModule</code>, <code>ReloadModule</code>, <code>AddModule</code>, the card answers) comes only from the core, a <code>you</code> caller, or the others each one names. Anything that makes a part act is a command, never an event (<a href="decisions.html">decision D5</a>). The table and the reasons for what's left out of it: <a href="communication.html#who-sent-it-and-what-may-control">communication</a>.</p>
+<p>Every command a module sends is checked in its context (<code>ScopedContext.send</code>, <a href="decisions.html">decision D3</a>): its type must be in <code>manifest.sends</code>, its sender is stamped (<code>sent_by</code>), and a control command (the <code>CONTROL</code> table: <code>DeactivateModule</code>, <code>RemoveModule</code>, <code>ReloadModule</code>, <code>AddModule</code>, the card answers) comes only from the core, a <code>you</code> caller, or the others each one names. Anything that makes a part act is a command, never an event (<a href="decisions.html">decision D5</a>). The table and the reasons for what's left out of it: <a href="communication.html#who-sent-it-and-what-may-control">communication</a>.</p>
 <h3 id="contracts">Contracts</h3>
 <p><code>Container</code>:</p>
 <ul>
-<li>Only <code>Contract</code> subclasses defined under <code>assistant.contracts</code> are accepted, so modules can't resolve each other's concrete types.</li>
-<li>A module can only <code>provide</code> contracts declared in its manifest's <code>provides</code>.</li>
-<li>Single-provider contracts reject a second provider at runtime too, not just at startup.</li>
+<li>Only <code>Contract</code> subclasses defined under <code>assistant.contracts</code> are accepted (<code>is_shared_contract</code>), so modules can't resolve each other's concrete types.</li>
+<li>A module can only <code>provide</code> contracts declared in its manifest's <code>provides</code>; <code>withdraw</code> takes one provider back without stopping the module.</li>
+<li>Single-provider contracts reject a second provider at runtime too, not just at startup (<code>allows_another</code>).</li>
 <li>The core provides <code>IAgentNames</code> (Callers) and <code>IModuleDoor</code> (the door) in its own name.</li>
 </ul>
 <h3 id="tools">Tools</h3>
 <p><code>dispatch_tool</code>:</p>
 <ul>
 <li>Handles <code>InvokeTool</code> by looking in the <code>MenuTable</code> and at every module that provides <code>IToolProvider</code> itself, <em>at call time</em>, nothing cached, so tools can appear and disappear while running.</li>
-<li>Unknown name → <code>NotAvailable</code>; a name offered by more than one provider → <code>Failed</code>.</li>
+<li>Unknown name → <code>not_available</code>; a name offered by more than one provider → <code>failed</code>.</li>
 <li>It is the one gate (<a href="#the-ask-first-gate">above</a>).</li>
 <li><strong>Start on use:</strong> a tool nobody offers, but on the menu of a module that is off and has <code>start_on_use = true</code> in its config, turns that module on first (as <code>ActivateModule</code> does), then runs. A failed start returns its error; calls during the start wait for it. Only <code>html_viewer</code> uses it (<a href="../api/core.html#dispatch_tool"><code>dispatch_tool</code></a>). The same works by contract: <a href="../api/control.html#startprovider"><code>StartProvider</code></a><code>(contract)</code> turns on the module that provides it, so a core module opening a page (through <a href="../api/modules.html#ipageopener"><code>IPageOpener</code></a>) never names the viewer (<a href="modules.html#the-needs-arrows-point-one-way">needs arrows</a>).</li>
 <li>The <a href="modules.html#find-a-module-then-open-its-menu">directory, then menu</a>: <code>ListModules</code> gives one line per module, <code>GetMenu(id)</code> one module's <code>ToolSpec</code>s (read from its class, on or off). Calling stays <code>InvokeTool</code>.</li>
-<li>The core's own menu (<code>core/directory.py</code>, id <code>core</code>): <code>modules.list / menu / docs / on / off / reload / add / remove</code>, each sending the matching control command as the core. Linked in the <code>MenuTable</code> in the name <code>core</code> while the app runs. The grant calls <code>permissions.grants / grant / request / revoke</code> are on the same <code>core</code> menu (<a href="permissions.html#managing-grants">permissions</a>).</li>
+<li>The core's own menu (<code>core/directory.py</code>, id <code>core</code>): <code>modules.list / menu / docs / stats / on / off / reload / add / remove</code>. The items that change a module send the matching command as the core. <code>modules.stats</code> returns the counters (<code>since</code>, <code>counters</code>); no card, any caller. <code>modules.reload</code> refuses <code>now</code> when the caller is an agent whose name was claimed by that module (<code>owner_of</code>, from Callers); the item's code runs after the card, so the refusal is the call's outcome. Linked in the <code>MenuTable</code> while the app runs. The grant calls <code>permissions.grants / grant / request / revoke</code> are on the same <code>core</code> menu (<a href="permissions.html#managing-grants">permissions</a>).</li>
 </ul>
 <h2 id="configuration">Configuration</h2>
+<p>"In code" is the value used when the key is missing; <code>config/default.toml</code> is the shipped file.</p>
 <table>
 <thead>
 <tr>
@@ -504,13 +690,23 @@
 <tbody>
 <tr>
 <td><code>modules.enabled</code></td>
-<td><code>[]</code></td>
-<td>Module ids to run, from the modules found by folder; <code>enabled</code> in <code>config/modules.toml</code></td>
+<td><code>[]</code> in code; the shipped <code>config/modules.toml</code> lists <code>console_io</code>, <code>agent_hub</code>, <code>main_assistant</code>, <code>talker</code>, <code>temp_ui</code>, <code>voice_in</code>, <code>usage</code>, <code>task_records</code></td>
+<td>Module ids to run, from the modules found by folder</td>
 </tr>
 <tr>
 <td><code>modules.&lt;id&gt;</code></td>
 <td><code>{}</code></td>
 <td>That module's settings, passed as <code>ctx.config</code>; your choices in <code>config/&lt;id&gt;.toml</code></td>
+</tr>
+<tr>
+<td><code>modules.&lt;id&gt;.start_on_use</code></td>
+<td>unset (off)</td>
+<td>The core turns the module on when a tool of its menu, or a contract it provides, is used while it's off; in a module's <code>module.toml</code> (only <code>html_viewer</code> sets it)</td>
+</tr>
+<tr>
+<td><code>modules.&lt;id&gt;.transcript</code></td>
+<td></td>
+<td>A file name; the module writes it through <code>ctx.logs.sink(name)</code>, in the session folder</td>
 </tr>
 <tr>
 <td><code>core.module_folders</code></td>
@@ -524,7 +720,7 @@
 </tr>
 <tr>
 <td><code>core.command_timeouts.&lt;CommandClass&gt;</code></td>
-<td></td>
+<td>none in code; in <code>default.toml</code>: <code>StartListening = 30.0</code>, <code>StopListening = 120.0</code>, <code>ReloadModule = 330.0</code>, <code>AddModule = 60.0</code></td>
 <td>Per-type override</td>
 </tr>
 <tr>
@@ -539,7 +735,7 @@
 </tr>
 <tr>
 <td><code>core.restart_exit_code</code></td>
-<td><code>75</code></td>
+<td><code>75</code> (in code; not in <code>default.toml</code>)</td>
 <td>The exit code that makes the launcher start the app again</td>
 </tr>
 <tr>
@@ -559,8 +755,8 @@
 </tr>
 <tr>
 <td><code>core.permissions.grants_file</code></td>
-<td><code>"config/permissions.toml"</code></td>
-<td>The saved grants (relative to the repo; yours, gitignored, in the protected zone). At startup, if it's missing, the old <code>data/permissions.toml</code> is copied to it once; the old file stays</td>
+<td><code>"config/permissions.toml"</code> (in code; commented in <code>default.toml</code>)</td>
+<td>The saved grants (relative to the repo; yours, gitignored, in the protected zone). At startup, if it's missing, an old <code>data/permissions.toml</code> is copied to it once; the old file stays</td>
 </tr>
 <tr>
 <td><code>core.permissions.reviewer</code></td>
@@ -569,7 +765,7 @@
 </tr>
 <tr>
 <td><code>core.permissions.review_timeout</code> / <code>answer_timeout</code></td>
-<td><code>90.0</code> / <code>600.0</code></td>
+<td><code>90.0</code> / <code>600.0</code> (in code; commented in <code>default.toml</code>)</td>
 <td>Seconds for the review (then "not reviewed") and for your answer (then Deny)</td>
 </tr>
 <tr>
@@ -579,13 +775,23 @@
 </tr>
 <tr>
 <td><code>core.permissions.relays</code></td>
-<td><code>["talker"]</code> (in <code>default.toml</code>)</td>
+<td><code>["talker"]</code> (in <code>default.toml</code>; none in code)</td>
 <td>Modules that pass on your answer to a card; never Auto</td>
 </tr>
 <tr>
 <td><code>core.generated_dir</code></td>
 <td><code>"generated"</code> (in <code>default.toml</code>; none in code)</td>
 <td>The core's <a href="#generated-files">generated files</a>, relative to the repo; <code>""</code> or missing writes none (tests pass a tmp folder)</td>
+</tr>
+<tr>
+<td><code>core.state_dir</code></td>
+<td><code>"data/state"</code> (in <code>default.toml</code>; none in code)</td>
+<td>What modules keep across a restart (<code>ctx.store</code>): one <code>&lt;module id&gt;.json</code> each. Relative to the repo, gitignored; <code>""</code> or missing keeps the state in memory only</td>
+</tr>
+<tr>
+<td><code>core.trace</code></td>
+<td><code>false</code></td>
+<td><code>true</code> writes <code>trace.jsonl</code> in the launch's log folder: one line per command delivered and event published; types, senders and ids only. See <a href="#logging">Logging</a></td>
 </tr>
 <tr>
 <td><code>logging.dir</code></td>
@@ -602,18 +808,13 @@
 <td><code>INFO</code> / <code>false</code></td>
 <td>See <code>setup_logging</code></td>
 </tr>
-<tr>
-<td><code>modules.&lt;id&gt;.transcript</code></td>
-<td></td>
-<td>A file name; the module writes it through <code>ctx.logs.sink(name)</code>, in the session folder</td>
-</tr>
 </tbody>
 </table>
 <p><code>config/</code> holds your choices only. <a href="../api/infra.html#load_config"><code>load_config</code></a> reads it, each layer merged key by key over the one before:</p>
 <ol>
 <li><code>config/default.toml</code>: the core's settings (<code>[core]</code>, <code>[core.door]</code>, <code>[core.permissions]</code>, <code>[core.command_timeouts]</code>, <code>[logging]</code>); no on/off list and no module's defaults.</li>
 <li><code>config/modules.toml</code> (committed), then <code>config/modules.local.toml</code>: which modules are on (<code>enabled = [...]</code>).</li>
-<li><code>config/&lt;id&gt;.toml</code>, then <code>config/&lt;id&gt;.local.toml</code>: your choices for one module, its settings as top-level keys (no <code>[modules.&lt;id&gt;]</code> header). Gitignored: they may hold your paths; none is shipped. <code>default</code>, <code>local</code>, <code>modules</code>, <code>permissions</code> (the saved grants' name) and <code>voice_service</code> are never read as a module's file.</li>
+<li><code>config/&lt;id&gt;.toml</code>, then <code>config/&lt;id&gt;.local.toml</code>: your choices for one module, its settings as top-level keys (no <code>[modules.&lt;id&gt;]</code> header). Gitignored: they may hold your paths; none is shipped. <code>default</code>, <code>local</code>, <code>modules</code>, <code>permissions</code> (the saved grants' name) and <code>voice_service</code> are never read as a module's file (<code>NOT_MODULE_FILES</code>).</li>
 <li><code>config/local.toml</code> last: its <code>[modules] enabled</code> and <code>[modules.&lt;id&gt;]</code> sections win.</li>
 </ol>
 <p>A module's own defaults, its <code>module.toml</code>, go under all of these: the core merges its section over them (<code>App._config_of</code>). So for one module: <code>module.toml</code> → <code>config/&lt;id&gt;.toml</code> → <code>config/&lt;id&gt;.local.toml</code> → <code>[modules.&lt;id&gt;]</code> in <code>config/local.toml</code>. Every module folder has a <code>module.toml</code>; tripwires (<code>tests/test_module_folders.py</code>) keep <code>config/default.toml</code> free of module defaults and of <code>enabled</code>. <code>ASSISTANT_CONFIG_DIR</code> points elsewhere (e.g. on a server).</p>
@@ -621,10 +822,16 @@
 <p><strong>One owner for where logs go:</strong> the log handler, <a href="../api/infra.html#logsession"><code>LogSession</code></a> in <code>src/assistant/infra/log.py</code>. It's shared infrastructure, not a module, because it must exist before any module starts. Modules decide <em>what</em> they write, through <code>ctx.log</code> or their own transcript; none picks its own path.</p>
 <ul>
 <li><strong>Session = one app launch.</strong> At startup <code>__main__.use_log_session()</code> creates a <code>LogSession</code>. It creates nothing on disk yet.</li>
-<li><strong>Nothing on disk until the first message:</strong> there's one <a href="../api/infra.html#logsink"><code>LogSink</code></a> per file. The app log gets its sink through <code>LogSession.handler</code> (added by <code>setup_logging</code>). <code>__main__</code> gives the session to <code>App</code>, and every module reaches it through its <a href="../api/modules.html#modulecontextlogs"><code>ctx.logs</code></a> port: <code>sink(name)</code> for its transcript (the Talker, the Main Assistant), <code>folder()</code> for the folder once it exists, else <code>logs/</code> (the temp UI's Logs button, the viewer's snips). Nothing log-related goes into a module's config. Sinks hold what's written in memory until the folder exists.</li>
-<li><strong>Theme creates the folder:</strong> the Talker publishes a <a href="../api/messaging.html#sessiontheme"><code>SessionTheme</code></a> after your first message (its THEME tag, else the message itself, also if its turn failed). <code>__main__</code> passes it to <code>LogSession.set_theme</code>, which makes it folder-safe (at most five words), creates <code>logs/&lt;start time&gt;_&lt;theme&gt;/</code> (<code>-2</code> added after the time if taken), and writes what was held. A session folder holds <code>assistant.log</code>, <code>talker.jsonl</code>, and <code>main_assistant.jsonl</code>. The name is final from the start, so a crash or a force-kill (relaunch) leaves it named.</li>
+<li><strong>Nothing on disk until the first message:</strong> there's one <a href="../api/infra.html#logsink"><code>LogSink</code></a> per file. The app log gets its sink through <code>LogSession.handler</code> (added by <code>setup_logging</code>). <code>__main__</code> gives the session to <code>App</code>, and every module reaches it through its <a href="../api/modules.html#modulecontextlogs"><code>ctx.logs</code></a> port (<code>SessionLogs</code>): <code>sink(name)</code> for its transcript (the Talker, the Main Assistant), <code>folder()</code> for the folder once it exists, else <code>logs/</code> (the temp UI's Logs button, the viewer's snips). Nothing log-related goes into a module's config. Sinks hold what's written in memory until the folder exists.</li>
+<li><strong>Theme creates the folder:</strong> the Talker publishes a <a href="../api/messaging.html#sessiontheme"><code>SessionTheme</code></a> after your first message (its THEME tag, else the message itself, also if its turn failed). <code>__main__</code> passes it to <code>LogSession.set_theme</code>, which makes it folder-safe (at most five words), creates <code>logs/&lt;start time&gt;_&lt;theme&gt;/</code> (<code>-2</code> added after the time if taken), and writes what was held. A session folder holds <code>assistant.log</code>, <code>talker.jsonl</code>, and <code>main_assistant.jsonl</code>. It may also hold <code>tasks.jsonl</code> (the <code>task_records</code> module) and, if tracing is on, <code>trace.jsonl</code>. The name is final from the start, so a crash or a force-kill (relaunch) leaves it named.</li>
 <li><strong>A launch without a chat leaves no folder.</strong> At shutdown <code>LogSession.finish()</code> drops what was held, unless the app log has a warning or error (a module failed, <code>Startup failed</code>): then that log is appended to <code>logs/no-chat.log</code> under a <code>--- &lt;start time&gt;: no chat ---</code> line. If the app is killed before any message, nothing is kept.</li>
 <li><strong>Not in a session folder:</strong> <code>logs/no-chat.log</code>, and <code>logs/relaunch.log</code>, written by <code>scripts/relaunch.ps1</code> outside the app. Old session folders are kept, with no automatic cleanup.</li>
+<li><strong>The trace</strong>, off unless <code>[core] trace = true</code>: the core's <code>Trace</code> writes <code>trace.jsonl</code> through the same <code>SessionLogs.sink</code>, so it is held until the folder exists and a launch without a chat leaves none.</li>
+<li>A command's line has <code>t</code>, <code>kind</code> (<code>command</code>), <code>type</code> (the class name), <code>sent_by</code>, <code>id</code>, <code>correlation_id</code>, <code>status</code> and <code>ms</code>. It is written when the command returns.</li>
+<li>An event's line has <code>t</code>, <code>kind</code> (<code>event</code>), <code>type</code> (the class name, or a named event's name), <code>publisher</code> (the module id, <code>core</code> for the core's own), <code>id</code>, <code>correlation_id</code>, <code>offered</code> (the subscriptions it was offered to) and <code>dropped</code> (of those, the ones whose queue was full).</li>
+<li>Never arguments or texts, so the file holds nothing private.</li>
+<li>With tracing off the router and the bus do one None check. A failed write is logged once and never raised.</li>
+<li>How to follow one call with it: <a href="communication.html#how-modules-reach-each-other">communication</a>.</li>
 </ul>
 <pre><code class="language-mermaid">sequenceDiagram
     participant M as __main__
@@ -634,12 +841,12 @@
     M-&gt;&gt;A: App(..., logs): each module's ctx.logs
     A-&gt;&gt;L: log and transcript lines, held in memory
     A--&gt;&gt;M: SessionTheme(&quot;session log folders&quot;)
-    M-&gt;&gt;L: set_theme(...) creates logs/2026-10-26_03-06-52_session-log-folders/, writes what was held
+    M-&gt;&gt;L: set_theme(...) creates logs/&lt;start time&gt;_session-log-folders/, writes what was held
     A-&gt;&gt;L: later lines go straight to the files
     Note over L: no theme by shutdown: finish() keeps only warnings, in logs/no-chat.log
 </code></pre>
 <h2 id="generated-files">Generated files</h2>
-<p><code>generated/</code> at the repo root (<code>[core] generated_dir</code>) is built for you to read, never hand-edited, gitignored and safe to delete. One small core part, <a href="../api/core.html#generatedfiles"><code>GeneratedFiles</code></a> in <code>core/generated.py</code>, writes it from the lifecycle's view:</p>
+<p><code>generated/</code> at the repo root (<code>[core] generated_dir</code>) is made for you to read, never hand-edited, gitignored and safe to delete. One small core part, <a href="../api/core.html#generatedfiles"><code>GeneratedFiles</code></a> in <code>core/generated.py</code>, writes it from the lifecycle's view:</p>
 <table>
 <thead>
 <tr>
@@ -661,18 +868,24 @@
 <td>Each module's <code>needs</code>, <code>requires</code> and <code>packages</code></td>
 </tr>
 <tr>
+<td><code>stats.json</code></td>
+<td>The core's counters since the app started: <code>since</code> and <code>counters</code></td>
+</tr>
+<tr>
 <td><code>module-library.md</code></td>
 <td>A copy of the <a href="module-library.html">module library</a> page, written by <code>scripts/build_docs.py</code> (the docs keep theirs)</td>
 </tr>
 </tbody>
 </table>
-<p><code>App</code> writes the three JSON files once after startup and again on every module state change (from its lifecycle callback, beside <code>ModuleStateChanged</code>). Each write replaces the whole file through a temp file, so a reader never sees half of one; a failed write is logged and never reaches the lifecycle. Deleted, the folder comes back on the next state change. Each file says it's generated (a <code>_generated</code> key in the JSON, a top comment in the Markdown). Nothing reads these files to decide anything.</p>
+<p><code>App</code> writes the four JSON files once after startup and again on every module state change (from its lifecycle callback, beside <code>ModuleStateChanged</code>) and after a <code>RemoveModule</code>. Each write replaces the whole file through a temp file, so a reader never sees half of one; a failed write is logged and never reaches the lifecycle. Deleted, the folder comes back on the next state change. Each file says it's generated (a <code>_generated</code> key in the JSON, a top comment in the Markdown). Nothing reads these files to decide anything.</p>
+<p><strong>The counters</strong> (<code>Counters</code>, always on, in memory; one dict update per count): <code>commands.ok / invalid_arguments / not_available / failed / timed_out / cancelled</code> (the router, one per result status), <code>events.published / dropped / handler_timeouts / handler_errors</code> (the bus) and <code>cards.shown / allowed / denied / timed_out</code> (the permissions handler). <code>stats.json</code> is written with the others and once more at shutdown (<code>write_stats</code>), never on every count; a card withdrawn or still open at shutdown counts as shown only. The same report answers <code>modules.stats</code> on the core's menu.</p>
 <h2 id="adding-replacing-or-removing-a-module">Adding, replacing, or removing a module</h2>
-<p>A module is one folder with a manifest, <code>ModuleProtocol</code> for its lifecycle, and any small capability interfaces; it depends only on contracts and shared infrastructure, and owns its state, config and storage. How to add, replace or remove one: <a href="modules.html">modules</a>. To replace one (e.g. the orchestrator), enable the new id instead of the old one; no core changes (<code>tests/test_app.py::test_orchestrator_is_replaceable_by_config_alone</code>).</p>
+<p>A module is one folder with a manifest, <code>ModuleProtocol</code> for its lifecycle, and any small capability interfaces; it depends only on contracts and shared infrastructure, and owns its state, config and storage. How to add, replace or remove one: <a href="modules.html">modules</a>. To replace one (e.g. the orchestrator), enable the new id instead of the old one; no core changes (<code>test_orchestrator_is_replaceable_by_config_alone</code> in <code>tests/test_app.py</code>).</p>
 <p>Contracts grow as needed: add a capability interface when a real module needs it, not in anticipation. Before writing a helper, check the <a href="../api/reusable.html">reusable parts index</a> (<a href="principles.html">principle 13</a>). A menu item that does something risky gets <code>ask="always"</code> or <code>ask="risky"</code> (<a href="#the-ask-first-gate">the gate</a>).</p>
 <h2 id="running">Running</h2>
 <pre><code class="language-powershell">py -3.12 -m venv .venv
 .\.venv\Scripts\python -m pip install -e &quot;.[dev]&quot;
+.\.venv\Scripts\python scripts\install_module_packages.py   # each module's own packages (its module.toml)
 .\.venv\Scripts\python -m assistant      # type a line; `exit` to quit
 .\.venv\Scripts\python -m pytest
 .\.venv\Scripts\python scripts\build_docs.py   # regenerate docs/html/ and docs/html-next-steps/ after editing docs

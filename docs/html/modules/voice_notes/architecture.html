@@ -49,12 +49,47 @@
 </table>
 <h2 id="owns-and-launches">Owns and launches</h2>
 <ul>
-<li><strong>A page server</strong> on <code>127.0.0.1:8770</code> (standard library; cut down from the temp UI's). It answers 403 to a request from another host or another origin (<a href="../../api/app_kit.html#local_guard"><code>local_request</code></a>), so only a page on this machine drives it.</li>
-<li><strong>An Edge app window</strong> for the page (<code>window = "app"</code>), closed when the module stops.</li>
+<li><strong>A page server</strong> on <code>127.0.0.1:8770</code> (standard library, <code>asyncio.start_server</code>; cut down from the temp UI's). A request from another host or another origin (<a href="../../api/app_kit.html#local_guard"><code>local_request</code></a>) is refused, so only a page on this machine drives it. The server answers 403.</li>
+<li><strong>An Edge app window</strong> for the page (<code>window = "app"</code>), on its own Edge profile; a window left from a previous launch is closed first, and the window is closed when the module stops.</li>
 <li><strong>The notes themselves</strong> live in the page's local storage, not in the app.</li>
 <li>It launches nothing else; <code>voice_in</code> launches the voice service.</li>
 </ul>
 <h2 id="inner-workings">Inner workings</h2>
+<p>Everything is in <code>module.py</code> and <code>page.html</code>.</p>
+<pre><code class="language-mermaid">classDiagram
+    direction LR
+    class VoiceNotesModule {
+        &lt;&lt;module&gt;&gt;
+        in module.py
+        +start() page server, the window
+        +stop() finish(discard) if recording
+        -_record(on) dict
+        -_on_voice_state(VoiceState)
+        -_on_voice_text(VoiceTranscript)
+        -_set_voice(changes)
+        -_push(item)
+        -_serve(reader, writer)
+        -_stream(writer)
+        -_mine: ids of its sessions
+        -_session: the followed session
+        -_open: starting or on
+        -_voice: the voice item
+    }
+    class IVoice {
+        &lt;&lt;contract&gt;&gt;
+        provided by voice_in
+        +listen(session_id, destination) Result
+        +finish(session_id, discard) Result
+    }
+    class page {
+        in page.html, Edge window
+        Record / Stop · notes · Copy
+        local storage
+    }
+    VoiceNotesModule --&gt; IVoice : ctx.get_one at each call
+    page --&gt; VoiceNotesModule : POST /record
+    VoiceNotesModule --&gt; page : SSE /events (voice, final)
+</code></pre>
 <pre><code class="language-mermaid">flowchart LR
     subgraph Page[&quot;Notes page (Edge window)&quot;]
         Btn[&quot;Record / Stop&quot;]
@@ -63,14 +98,14 @@
     end
     subgraph VN[&quot;voice_notes module&quot;]
         Http[&quot;page server :8770&lt;br/&gt;/record · /events&quot;]
-        Mine[&quot;its sessions&lt;br/&gt;(StartListening ids)&quot;]
+        Mine[&quot;its sessions&lt;br/&gt;(ids it made, _mine)&quot;]
         Follow[&quot;follow one session&lt;br/&gt;drop stale · taken_over&quot;]
     end
-    VI[&quot;&lt;b&gt;voice_in&lt;/b&gt;&quot;]
+    VI[&quot;&lt;b&gt;voice_in&lt;/b&gt;&lt;br/&gt;IVoice&quot;]
     UI[&quot;temp UI mic&quot;]
 
     Btn -- &quot;POST /record&quot; --&gt; Http
-    Http -- &quot;StartListening&lt;br/&gt;send_as_input=False&quot; --&gt; VI
+    Http -- &quot;IVoice.listen(id, CALLER)&lt;br/&gt;IVoice.finish(id)&quot; --&gt; VI
     Http -. remembers id .-&gt; Mine
     VI -- &quot;VoiceState · VoiceTranscript&quot; --&gt; Follow
     Mine --&gt; Follow
@@ -81,26 +116,29 @@
 <pre><code class="language-mermaid">sequenceDiagram
     participant P as Notes page
     participant N as voice_notes
-    participant V as voice_in
+    participant V as voice_in (IVoice)
     P-&gt;&gt;N: POST /record (on)
-    N-&gt;&gt;V: StartListening(send_as_input=False)
+    N-&gt;&gt;N: session_id = uuid4().hex, kept in _mine
+    N-&gt;&gt;V: listen(session_id, VoiceDestination.CALLER)
     V--&gt;&gt;N: VoiceState starting, listening
     loop while you speak
         V--&gt;&gt;N: VoiceTranscript (live, settled_chars)
         N--&gt;&gt;P: voice item: text, settled
     end
     P-&gt;&gt;N: POST /record (off)
-    N-&gt;&gt;V: StopListening
+    N-&gt;&gt;V: finish(session_id)
     V--&gt;&gt;N: VoiceTranscript final
     N--&gt;&gt;P: final item: replaces the recorded stretch
 </code></pre>
 <ul>
-<li><strong>Only its own sessions.</strong> It remembers the id of each <code>StartListening</code> it sends (before sending, since the first state arrives while the command is handled) and ignores every other session, such as the temp UI's mic.</li>
+<li><strong>Only its own sessions.</strong> It makes each session's id itself and remembers it before calling <code>listen</code> (the first state arrives while the call is handled), and ignores every other session, such as the temp UI's mic. Of its own, it follows the latest one that sent <code>starting</code>; an older one's updates are dropped.</li>
 <li><strong>The second press wins.</strong> If the temp UI's mic takes over, <code>voice_in</code> ends this session with <code>VoiceState(idle, reason="taken_over")</code>; the page says cancelled, drops those words, and sends no stop.</li>
-<li><strong>The final replaces the stretch.</strong> An empty final (cancelled or cleared) removes it.</li>
+<li><strong>The live line.</strong> <code>starting</code>, <code>idle</code> and <code>failed</code> clear the text; <code>finishing</code> keeps it until the final. The first <code>settled</code> characters of the text are cleaned; the page shows them as notes and the rest grey and italic.</li>
+<li><strong>The final replaces the stretch.</strong> It is pushed even when empty (cancelled or cleared), which removes the stretch.</li>
+<li><strong>No provider</strong> (voice input mid-reload, or turned off): Record fails with "voice input is off" and the <code>voice</code> item goes to <code>failed</code>.</li>
 </ul>
 <h2 id="planned">Planned</h2>
-<p>Built 2026-11-05: requires the voice contract and opens its own session through it. Still later: the page server becomes a shared one.</p>
+<p>Later: the page server becomes a shared one.</p>
 <footer>Generated from <code>src/assistant/modules/voice_notes/docs/architecture.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
 </main>
 </div>

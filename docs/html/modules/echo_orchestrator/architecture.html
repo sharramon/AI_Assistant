@@ -31,7 +31,7 @@
 </tr>
 <tr>
 <td>Calls</td>
-<td><a href="../../api/control.html#listmodules"><code>ListModules</code></a> and <a href="../../api/control.html#getmenu"><code>GetMenu</code></a> for <code>/tools</code>: every active module's menu and the core's (<code>core</code>), plus any module that provides <code>IToolProvider</code> itself (<code>get_all</code>). Menus aren't in the container since 2026-11-13, so the directory is the way to list them</td>
+<td><a href="../../api/control.html#listmodules"><code>ListModules</code></a> and <a href="../../api/control.html#getmenu"><code>GetMenu</code></a> for <code>/tools</code>: every active module's menu and the core's (<code>core</code>), plus any module that provides <code>IToolProvider</code> itself (<code>get_all</code>). Menus aren't in the container, so the directory is the way to list them</td>
 </tr>
 <tr>
 <td>Publishes</td>
@@ -46,9 +46,28 @@
 <h2 id="owns-and-launches">Owns and launches</h2>
 <p>Nothing.</p>
 <h2 id="inner-workings">Inner workings</h2>
-<pre><code class="language-mermaid">flowchart LR
-    In[&quot;InputReceived&quot;] --&gt; Echo[&quot;echo_orchestrator&lt;br/&gt;Echo: text · /tools&quot;] --&gt; Out[&quot;ResponseReady&quot;]
+<p>Everything is in <code>module.py</code>.</p>
+<pre><code class="language-mermaid">classDiagram
+    class EchoOrchestrator {
+        &lt;&lt;module&gt;&gt;
+        in module.py
+        +menu: one item, echo.say
+        +say(text) Result
+        -_on_input(InputReceived)
+        -_tool_names() list
+    }
 </code></pre>
+<pre><code class="language-mermaid">flowchart LR
+    In[&quot;InputReceived&quot;] --&gt; On[&quot;EchoOrchestrator._on_input&quot;]
+    On -- &quot;any text: Echo: text&quot; --&gt; Out[&quot;ResponseReady&quot;]
+    On -- &quot;/tools&quot; --&gt; Names[&quot;_tool_names&quot;]
+    Names -- &quot;ListModules · GetMenu (each active module, then core)&quot; --&gt; Core[&quot;core&quot;]
+    Names --&gt; Out
+</code></pre>
+<ul>
+<li><strong>The reply</strong> carries the input's <code>conversation_id</code> and its id as <code>correlation_id</code>.</li>
+<li><strong><code>/tools</code></strong> answers <code>Tools: a, b, ...</code> or <code>No tools available.</code>. The names come first from every <code>IToolProvider</code> in the container, then from the menu of each module <code>ListModules</code> reports as active, then from the core's menu.</li>
+</ul>
 <h2 id="planned">Planned</h2>
 <p>Nothing specific.</p>
 <footer>Generated from <code>src/assistant/modules/echo_orchestrator/docs/architecture.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>

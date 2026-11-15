@@ -54,7 +54,7 @@
     <text x="532" y="101" fill="#b8660b" font-weight="600">0 starts an off start_on_use module</text>
     <text x="532" y="119">1 caller proved (token or module id)</text>
     <text x="532" y="137">2 item callers + argument schema</text>
-    <text x="532" y="155">3 risky item: asks the handler (7)</text>
+    <text x="532" y="155">3 ask item: asks the handler (7)</text>
     <text x="532" y="173">4 sender stamped on the call</text>
     <text x="532" y="195" fill="#0f7c7a" font-weight="600">✓ the same for either folder</text>
     <text x="532" y="216" font-size="12" fill="#b8660b" font-weight="600">0 runs before 1</text>

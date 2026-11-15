@@ -37,6 +37,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import tomllib
 from pathlib import Path
 
@@ -55,6 +56,9 @@ from app_kit.module_docs import (
     tools_notes,
     tools_page,
 )
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # docs_check sits beside this file
+import docs_check  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
@@ -551,6 +555,32 @@ def write_tools_pages() -> list[str]:
     return changed
 
 
+def permanent_pages() -> list[Path]:
+    """Every permanent Markdown page: the `SECTIONS` folders and each module's own docs (never next steps)."""
+    folders = [DOCS / section for section in SECTIONS] + list(module_doc_folders().values())
+    return [md for folder in folders for md in sorted(folder.rglob("*.md"))]
+
+
+def real_names() -> set[str]:
+    """Every tool and named event that exists: each module's menu items, the core's own menu, the
+    door's own three tools (`modules.use_item`: the MCP server's name, then the tool's), and the
+    named events the manifests declare (published or listened to)."""
+    from assistant.infra.mcp_door import SERVER, TOOLS
+
+    names = set(core_offers()["menu"]) | {f"{SERVER}.{tool['name']}" for tool in TOOLS}
+    for cls in module_classes():
+        manifest = cls.manifest
+        names.update(cls.menu.names() if cls.menu else ())
+        names.update((*manifest.publishes_named, *manifest.listens_named))
+    return names
+
+
+def docs_findings() -> list[docs_check.Finding]:
+    """What makes the permanent docs stale (`docs_check`): dates, line citations, names that don't exist."""
+    pages = {shown(md): md.read_text(encoding="utf-8") for md in permanent_pages()}
+    return docs_check.check_pages(pages, real_names())
+
+
 def main() -> None:
     for module_id in write_tools_pages():
         print(f"Regenerated the tools page of {module_id}")
@@ -572,6 +602,9 @@ def main() -> None:
     write_shared(NEXT_OUT)
     print(f"Wrote {count} pages to {OUT.relative_to(ROOT).as_posix()}/ (open docs/html/index.html)")
     print(f"Wrote {next_count} pages to {NEXT_OUT.relative_to(ROOT).as_posix()}/ (open docs/html-next-steps/index.html)")
+    findings = docs_findings()  # warnings only: the docs still build while pages are being cleaned
+    if findings:
+        print(f"WARNING: {docs_check.report(findings)}")
 
 
 REDIRECT = """<!doctype html>

@@ -1,23 +1,23 @@
 # Job project
 
-The job project is a Claude Code project: a `CLAUDE.md`, six skills in its `.claude` folder, scripts, and files that hold all its state. It applies to jobs, one per Claude session, and runs job searches. This page describes how it's shaped (read 2026-11-04; the move below 2026-11-13).
+The job project is a Claude Code project: a `CLAUDE.md`, six skills in its `.claude` folder, scripts, and files that hold all its state. It applies to jobs, one per Claude session, and runs job searches. This page says where it lives in the app and how it's shaped (its shape was checked 2026-11-04).
 
-## Where it lives (since 2026-11-13)
+## Where it lives
 
-The job agent works in the module's own folder, `src/assistant/modules/job_search/workspace/` (gitignored, never committed; pytest skips it). It was **copied** there from `C:\Jobs\CV` (module folders item 18), and the old folder was left as it was:
+The job agent works in the module's own folder, `src/assistant/modules/job_search/workspace/` (the `workspace` key's default; gitignored, never committed; pytest skips it). With `data_folder` set in the gitignored `config/job_search.toml`, a folder outside the repo is its workspace instead, and the module's workspace is copied into it at its first use ([Config](README.md#config)). The workspace is a copy of the job project; your documents folder (`C:\Jobs\CV` in this page's examples) keeps the rest:
 
 | In the workspace | Left in your documents folder (`C:\Jobs\CV`) |
 |---|---|
 | `CLAUDE.md`, `.claude/skills/` (the six skills and their scripts), `Recruiters/scripts/` (the live scripts and their tests), `Recruiters/docs/` (all job state: the queue, applications, keywords, the company registry, the job UI's pages and state), `recruiters_tracker.csv`, `outreach_messages.md` | Your CVs (`.pdf`, `.odt`), `2025/`, `2026/`, `CoverLetter/`, `StartUp/`, `UnderRadar/`, `_upload/`, the old history (`Recruiters/docs/archive`, `backups`, `cv_drafts`), the one-off `tmp_*` scripts and `backups`, `handoff.ps1`, `next_job.ps1`, the launchers |
 
-- **One paths file.** Every copied script reads the folders outside the workspace from `workspace/job_paths.json` through a small helper beside it, `job_paths.py` (`documents`: your CV folder; `jobs`; `jobradar` and `jobradar_python`: JobRadar and its Python; `cv_output`: the tailored CV PDFs the job UI shows, by default `../../cv/workspace/out`, the cv module's own output folder, where cv writes new CV PDFs when its `output_dir` is unset). A relative path is from the workspace. Any key may point anywhere, outside the repo too: put it in `job_paths.local.json` beside the file (gitignored), which overrides it. Paths inside the workspace (`Recruiters/docs`, the scripts) come from the helper's own place. Change a path there, never in a script.
-- **Your documents** stay outside the repo (decision 5): job_search's `documents` key names the folder, read and write, set in the gitignored `config/local.toml`.
-- **JobRadar's Python** still runs the scripts (decision 6); nothing new is installed.
-- **The job UI:** `job.open_ui` runs the workspace's `Recruiters/scripts/job_ui.py` (`ui.py`'s default).
-- **`cv.task`:** the job descriptions saved by `save_jd.py` now sit in the workspace, which cv doesn't read, so the apply-session skill sends `jd_text` rather than `jd_file`.
-- **Memory:** the job agent's memory notes were copied to the workspace's own key (`~/.claude/projects/C--Projects-AI-Assistant-src-assistant-modules-job-search-workspace/memory`).
+- **One paths file.** Every script in the workspace reads the folders outside it from `workspace/job_paths.json` through a small helper beside it, `job_paths.py` (`documents`: your CV folder; `jobs`; `jobradar` and `jobradar_python`: JobRadar and its Python; `cv_output`: the tailored CV PDFs the job UI shows, by default `../../cv/workspace/out`, the cv module's own output folder, where cv writes new CV PDFs when its `output_dir` is unset). A relative path is from the workspace. Any key may point anywhere, outside the repo too: put it in `job_paths.local.json` beside the file (gitignored), which overrides it. Paths inside the workspace (`Recruiters/docs`, the scripts) come from the helper's own place. Change a path there, never in a script.
+- **Your documents** stay outside the repo: job_search's `documents` key names the folder, read and write, set in a gitignored config file (`config/job_search.toml` or `config/local.toml`).
+- **JobRadar's Python** runs the scripts (the `python` key); nothing new is installed.
+- **The job UI:** `job.open_ui` runs the workspace's `Recruiters/scripts/job_ui.py` (`ui_settings`' default in `ui.py`).
+- **The CV for a job:** the agent calls `job.tailor_cv`, and the module sends `cv.task` for it. The job descriptions saved by `save_jd.py` sit in the workspace, which cv doesn't read, so the agent sends `jd_text` rather than `jd_file`.
+- **Memory:** the job agent's memory notes are under the workspace's own key in `~/.claude/projects/` (Claude Code derives the key from the workspace's path).
 
-The sections below describe the project as it ran from `C:\Jobs\CV`, before the module ran it; inside the app, the job prompt replaces `handoff.ps1` with a final report (or a `HANDOFF:` line).
+The sections below describe the project as it runs on its own from `C:\Jobs\CV`, outside the app. Inside the app, the job prompt (`JOB_PROMPT`) replaces `handoff.ps1` with a final report (or a `HANDOFF:` line), and the Hub starts each session instead of `next_job.ps1`.
 
 ## The project in one picture
 
@@ -83,7 +83,7 @@ At the end of a job, the `apply-session` skill rewrites the "Next session" note 
 
 | | What |
 |---|---|
-| **Inputs** | The first prompt (`next_prompt.txt`); the top row of `QUEUE.md` and its "Next session" note (38 jobs waiting on 2026-11-04, ExampleCorp next); the job's own `.md` if it's half done; the form defaults in `auto_apply.md`; `answer_bank.md`; the CV made for that company (`.odt` for the text, `.pdf` to upload); the posting in your logged-in Chrome; the cap of 3 applications per company, from the log and the Sheet |
+| **Inputs** | The first prompt (`next_prompt.txt`); the top row of `QUEUE.md` and its "Next session" note; the job's own `.md` if it's half done; the form defaults in `auto_apply.md`; `answer_bank.md`; the CV made for that company (`.pdf` to upload); the posting in your logged-in Chrome; the cap of 3 applications per company, from the log and the Sheet |
 | **Work** | `apply-session` with `fill-application`: Claude fills every field in Chrome. You tick consent boxes and CAPTCHAs and press Submit |
 | **Outputs** | One application file (`<date>_<company>_<role>.md`), a row in the Google Sheet (the source of truth for applications), a line in `applications_log.md`, the Done table in `auto_apply.md`, an updated `QUEUE.md` and a new `next_prompt.txt` |
 

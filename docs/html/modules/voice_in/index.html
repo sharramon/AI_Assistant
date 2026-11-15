@@ -36,17 +36,90 @@
 <td>none</td>
 </tr>
 <tr>
+<td>handles</td>
+<td><code>StartListening</code>, <code>StopListening</code></td>
+</tr>
+<tr>
+<td>publishes</td>
+<td><code>VoiceState</code>, <code>VoiceTranscript</code>, <code>InputReceived</code></td>
+</tr>
+<tr>
 <td>permissions</td>
 <td>optional: <code>microphone</code></td>
+</tr>
+<tr>
+<td>needs</td>
+<td>none (<code>needs = []</code> in its <code>module.toml</code>)</td>
+</tr>
+<tr>
+<td>packages</td>
+<td><code>fastapi</code>, <code>uvicorn</code>, <code>sherpa-onnx</code>, <code>faster-whisper</code>, <code>sounddevice</code> (the voice service's) and <code>websockets</code> (this module's client). <code>scripts/install_module_packages.py</code> installs every module's <code>packages</code>; without <code>websockets</code> the module fails to start and the rest of the app runs</td>
 </tr>
 </tbody>
 </table>
 <h2 id="config">Config</h2>
-<p>Defaults in <code>module.toml</code> (with <code>needs = []</code> and its <code>packages</code>: the voice service's and the <code>websockets</code> client; nothing installs them), overridden by <code>[modules.voice_in]</code>: <code>host</code>, <code>port</code> (8767), <code>start_timeout</code>, <code>service_config</code>, <code>reply_timeout</code>, <code>live_text</code>, <code>final_timeout_on_send</code>, <code>cleanup</code>, <code>terms</code>. The service: <code>app/voice_service/voice_service.toml</code> (engine choice, mic-drop wait), overridden by <code>voice_service.local.toml</code> beside it (not committed). Command timeouts: <code>[core.command_timeouts]</code> <code>StartListening</code>, <code>StopListening</code>.</p>
+<p>Defaults in <code>module.toml</code>, overridden key by key by your <code>config/voice_in.toml</code> (or <code>[modules.voice_in]</code> in <code>config/local.toml</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>host</code></td>
+<td><code>"127.0.0.1"</code></td>
+<td>where the voice service listens</td>
+</tr>
+<tr>
+<td><code>port</code></td>
+<td><code>8767</code></td>
+<td>its port</td>
+</tr>
+<tr>
+<td><code>start_timeout</code></td>
+<td><code>20.0</code></td>
+<td>seconds for the service to answer <code>/health</code> after launching it</td>
+</tr>
+<tr>
+<td><code>service_config</code></td>
+<td><code>""</code></td>
+<td>optional path passed to the service as <code>--config</code></td>
+</tr>
+<tr>
+<td><code>reply_timeout</code></td>
+<td><code>10.0</code></td>
+<td>seconds to wait for <code>started</code> after start, and for the final after stop</td>
+</tr>
+<tr>
+<td><code>live_text</code></td>
+<td><code>true</code></td>
+<td>false: the text appears when you stop, even with a live engine</td>
+</tr>
+<tr>
+<td><code>final_timeout_on_send</code></td>
+<td><code>90.0</code></td>
+<td>seconds to wait for the final when the text comes on send, or with two passes</td>
+</tr>
+<tr>
+<td><code>cleanup</code></td>
+<td><code>true</code></td>
+<td>sentence case and one end mark per final; false: the raw text</td>
+</tr>
+<tr>
+<td><code>terms</code></td>
+<td><code>["Isaac Sim", "USD", "glTF", "Unity", "Unitree", "Zipformer"]</code></td>
+<td>words the cleanup writes back as given</td>
+</tr>
+</tbody>
+</table>
+<p>The service: <code>app/voice_service/voice_service.toml</code> (engine choice, mic-drop wait, pieces), overridden by <code>voice_service.local.toml</code> beside it (not committed); every key is in <a href="voice-service.html#the-voice-service-config">the voice service: config</a>. Command timeouts: <code>[core.command_timeouts]</code> <code>StartListening</code> (30 s), <code>StopListening</code> (120 s).</p>
 <h2 id="code-and-tests">Code and tests</h2>
 <ul>
-<li>Module: <code>src/assistant/modules/voice_in/</code> (<code>module.py</code>, <code>line.py</code>, <code>cleanup.py</code>)</li>
-<li>Service: <code>app/voice_service/</code> (the core puts <code>app/</code> on the import path; run it alone with <code>python -m voice_service</code> and that folder on <code>PYTHONPATH</code>)</li>
+<li>Module: <code>src/assistant/modules/voice_in/</code> (<code>module.py</code>: <code>VoiceInModule</code>, <code>_Voice</code>, <code>_Session</code>; <code>line.py</code>: <code>LiveLine</code>, <code>Segment</code>, <code>render</code>; <code>cleanup.py</code>: <code>clean_text</code>)</li>
+<li>Service: <code>app/voice_service/</code> (the core puts <code>app/</code> on the import path; run it alone with <code>python -m voice_service</code> and that folder on <code>PYTHONPATH</code>). Its files and classes: <a href="voice-service.html#the-voice-service-files-and-classes">the voice service: files and classes</a></li>
 <li>Tests: <code>tests/</code> in this folder: <code>test_voice_in.py</code>, <code>test_voice_line.py</code>, <code>test_voice_text_cleanup.py</code>, <code>test_voice_service.py</code>, <code>test_voice_pieces.py</code>, <code>test_voice_contracts.py</code>, and <code>voice_client.py</code> (a local test client); on the <a href="../../api/testkit.html">test kit</a></li>
 <li><code>docs/</code>: this overview, <a href="architecture.html">Architecture</a>, <a href="tools.html">Tools</a> (generated from its menu), <a href="voice-service.html">the voice service</a>, and <code>docs.toml</code> (its docs tab and group)</li>
 </ul>

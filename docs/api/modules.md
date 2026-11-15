@@ -12,7 +12,7 @@ The one interface every module implements. Set the `manifest` class attribute an
 
 The core calls `init` for every module in dependency order, then `start` for each, and on shutdown `stop` in reverse order. `stop` is called for every module whose `init` succeeded, even if `start` never ran. If `init` or `start` raises, the module is skipped (see [lifecycle](../architecture/core.md#lifecycle)).
 
-**Modules must be restartable.** A module can be [deactivated and activated](control.md) while the app runs. Each activation creates a **fresh instance** and calls `init` and `start` again, so `stop` must release everything the module started (processes, threads, windows, devices), and in-memory state doesn't survive deactivation. Load expensive resources in `start` or on first use. After `stop`, the old context drops `publish` and refuses `send`. A resource that can't be stopped (like a blocking `input()` thread) should be shared across instances, as `console_io` does.
+**Modules must be restartable.** A module can be [deactivated and activated](control.md) while the app runs. Each activation creates a **fresh instance** and calls `init` and `start` again, so `stop` must release everything the module started (processes, threads, windows, devices), and in-memory state doesn't survive deactivation. State that must outlive an app restart goes in [`ctx.store`](#modulecontextstore). Load expensive resources in `start` or on first use. After `stop`, the old context drops `publish` and refuses `send`. A resource that can't be stopped (like a blocking `input()` thread) should be shared across instances, as `console_io` does.
 
 **Attributes**
 | Name | Type | Description |
@@ -60,13 +60,13 @@ Stop work and release resources. Default does nothing. Has `core.module_stop_tim
 
 `busy(self) -> str | None`
 
-Why this module's code shouldn't be swapped right now (for example `"replying to you"`), or `None`. A [`ReloadModule`](control.md#reloadmodule) waits until it's `None` (up to `core.reload_idle_timeout`), unless it says `now`. Default `None`. Today: the Talker (a turn is running), the Agent Hub (tasks open), the Main Assistant (working on a task).
+Why this module's code shouldn't be swapped right now (for example `"replying to you"`), or `None`. A [`ReloadModule`](control.md#reloadmodule) waits until it's `None` (up to `core.reload_idle_timeout`), unless it says `now`. Default `None`. A hook that raises counts as `None`. Modules that say so today: the Talker (a turn is running), the Agent Hub (tasks open, or messages waiting on a card), and the agent modules (`main_assistant`, `task_agents`, `job_search`, `cv`: working on a task).
 
 ### `ModuleProtocol.export_state`
 
 `export_state(self) -> Any`
 
-Called before a reload stops this instance. What it returns reaches the new instance as [`ctx.handover`](#modulecontext) in `init` (and goes back to the old instance if the new code fails). Return plain data or `assistant.infra` / `app_kit` objects, which are never reloaded; never this module's own classes, which change with the code. Default `None`: the new instance starts clean. A hook that raises counts as `None`. Today: `voice_in` hands over its `CompanionApp`, so the voice app keeps running.
+Called before a reload stops this instance. What it returns reaches the new instance as [`ctx.handover`](#modulecontext) in `init` (and goes back to the old instance if the new code fails). Return plain data or `assistant.infra` / `app_kit` objects, which are never reloaded; never this module's own classes, which change with the code. Default `None`: the new instance starts clean. A hook that raises counts as `None`. Example: `voice_in` hands over its voice app (a [`CompanionHandover`](app_kit.md#companionapp)), so the voice app keeps running; the Agent Hub hands over the focus, the waiting messages and the open questions.
 
 **Defined in:** `src/assistant/contracts/module.py`
 **See also:** [`Manifest`](#manifest), [`ModuleContext`](#modulecontext), [turning modules on and off](../architecture/modules.md#turning-modules-on-and-off), [reloading](../architecture/core.md#reloading-a-modules-code)
@@ -77,15 +77,15 @@ Called before a reload stops this instance. What it returns reaches the new inst
 
 `class Menu()` · `MenuItem(spec: ToolSpec, method: str, callers=(), takes_caller=False, ask: str | None = None, ask_when: str = "")`
 
-A module's menu: the actions an assistant or another module may call. Plain data built when the module's file is imported, so the core reads it without starting the module. Declare one per module class, decorate the methods that are its items, and set it as the class's `menu`. When the module is on, the core links the menu to that copy (after `init`) into its private [`MenuTable`](core.md#menutable) and offers its items through [`InvokeTool`](tools.md#invoketool); closing the module's context unlinks exactly that copy. A reload re-imports the file, so the reloaded menu runs the new methods. The module never calls `ctx.provide(IToolProvider, ...)` for it, and menus are never in the container (G16), so no module can call a menu and name its own caller.
+A module's menu: the actions an assistant or another module may call. Plain data built when the module's file is imported, so the core reads it without starting the module. Declare one per module class, decorate the methods that are its items, and set it as the class's `menu`. When the module is on, the core links the menu to that copy (after `init`) into its private [`MenuTable`](core.md#menutable) and offers its items through [`InvokeTool`](tools.md#invoketool); closing the module's context unlinks exactly that copy. A reload re-imports the file, so the reloaded menu runs the new methods. The module never calls `ctx.provide(IToolProvider, ...)` for it. Menus are never in the container, so no module can look a menu up, call it and name a caller of its choosing.
 
 | Method | What it does |
 |--------|--------------|
-| `item(name, description, properties=None, required=(), callers=(), ask=None, ask_when="")` | Decorator for an async method taking the item's arguments as keywords and returning a `Result` (a plain value becomes `Result.ok`). `properties`: a JSON Schema per argument. `callers`: the only module or agent ids allowed to use it (empty: anyone). A method with a `caller` parameter is passed the caller's id (`MenuItem.takes_caller`), so it can decide per caller itself; `caller` can't be one of the item's properties. **`ask`**: the core asks you on a `confirm` card before the call runs, through [the ask-first gate](tools.md#the-ask-first-gate): `"always"` (Auto too) or `"risky"` (skipped for a caller in Auto); a caller that is you runs at once. **`ask_when`**: a boolean property; the card only when that argument is true (`modules.off`'s `with_dependents`). Raises `ValueError` at import for a duplicate name, a description that isn't one line, a `required` name not in `properties`, an `ask` other than `"always"` / `"risky"` (`ASK_MARKS`), or an `ask_when` that doesn't name a boolean property |
+| `item(name, description, properties=None, required=(), callers=(), ask=None, ask_when="")` | Decorator for an async method taking the item's arguments as keywords and returning a `Result` (a plain value becomes `Result.ok`). `properties`: a JSON Schema per argument. `callers`: the only module or agent ids allowed to use it (empty: anyone). A method with a `caller` parameter is passed the caller's id (`MenuItem.takes_caller`), so it can decide per caller itself; `caller` can't be one of the item's properties. **`ask`**: the core asks you on a `confirm` card before the call runs, through [the ask-first gate](tools.md#the-ask-first-gate): `"always"` (Auto too) or `"risky"` (skipped for a caller in Auto); a caller that is you runs at once. **`ask_when`**: a boolean property; the card only when that argument is true (`modules.off`'s `with_dependents`). Raises `ValueError` at import for a duplicate name, a description that is empty or isn't one line, a property named `caller`, a `required` name not in `properties`, an `ask` other than `"always"` / `"risky"` (`ASK_MARKS`), or an `ask_when` that doesn't name a boolean property |
 | `specs()` / `names()` / `items()` | The items as `ToolSpec`s, names, or `MenuItem`s (`spec`, `method`, `callers`, `takes_caller`, `ask`, `ask_when`), in declaration order |
 | `get(name) -> MenuItem \| None` | One item, or `None` (the gate reads its `ask`) |
 | `MenuItem.asks(args) -> bool` | Whether this call goes through the ask-first gate: it has an `ask` mark and, with `ask_when`, that argument is true |
-| `check(name, args)` | What's wrong with `args`, or `None`: a missing required argument, an unknown one, a wrong `type` (bool is not an integer), a value outside `enum`, a string shorter than `minLength` once trimmed |
+| `check(name, args)` | What's wrong with `args`, or `None`: no such item, a missing required argument (or `None` for it), an unknown one, a wrong `type` (bool is not an integer), a value outside `enum`, a string shorter than `minLength` once trimmed |
 | `allowed(name, caller) -> bool` | Whether `caller` may use the item |
 | `async call(module, name, args, caller="")` | `not_available` for a caller the item doesn't allow, then `check`, then run the item on `module` (with `caller=` if it takes it); `invalid_arguments` when the check fails. The caller comes from [`InvokeTool.caller`](tools.md#invoketool) |
 
@@ -119,13 +119,13 @@ Frozen dataclass describing a module: who it is, what it needs, and its inputs a
 **Fields**
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
-| `id` | `str` | yes | Unique id, the name of its folder, used in `modules.enabled` and for its config (`config/<id>.toml`) |
+| `id` | `str` | yes | Unique id, the name of its folder, used in `modules.enabled` and for its config (`config/<id>.toml`). Not `core`: that id is the core's own menu |
 | `provides` | `tuple[type[Contract], ...]` | no | Contracts this module provides via `ctx.provide` |
 | `requires` | `tuple[type[Contract], ...]` | no | Contracts that must be provided by an enabled module, or startup fails |
 | `optional` | `tuple[type[Contract], ...]` | no | Contracts used if present; only affects start order |
 | `uses` | `tuple[type[Contract], ...]` | no | Contracts looked up at each call that may be missing, with **no** start order: a slot an add-on may fill ([`IPageOpener`](#ipageopener)), or a provider that itself uses this module, where `optional` would make a cycle. The core's own contracts (`IAgentNames`, `IModuleDoor`) are declared here too |
 | `needs` | `tuple[str, ...]` | no | Ids of the modules it can't run without (voice_notes needs voice_in); a module it only chains to for one step isn't listed (job_search turns cv on itself when needed, `[]`). Turning it on turns them on first, at startup too (start order only: a needed module that fails doesn't stop it); turning one off is never refused, and the reply names the modules left on that need it. Usually set in the module's `module.toml` (`needs = [...]`): when the file has the key, the core puts it here as the module is loaded (`loader.apply_module_toml`). A needed id that doesn't exist fails startup (`StartupError`, the id named) or the activation (`not_available`). Not its own id |
-| `packages` | `tuple[str, ...]` | no | The pip packages its code and its app need, as requirement strings (cv: `("pymupdf>=1.24", "pypdf>=7", "mcp>=2.3", "httpx2>=2.10")`). Set in the module's `module.toml` (`packages = [...]`), read the same way as `needs`; each a non-empty string. Informational: nothing installs them, so install them by hand with pip from this list. No module's packages are in `pyproject.toml` |
+| `packages` | `tuple[str, ...]` | no | The pip packages its code and its app need, as requirement strings (cv: `("pymupdf>=1.24", "pypdf>=7", "mcp>=2.3", "httpx2>=2.10")`). Set in the module's `module.toml` (`packages = [...]`), read the same way as `needs`; each a non-empty string. The app never installs them, at startup or on `AddModule`. `scripts/install_module_packages.py` does: it reads `packages` from every `module.toml` in the repo's modules folder and in the outside folders `[core] module_folders` names, and pip-installs them into the Python that runs it (`--list` only prints them). Run it after `pip install -e ".[dev]"`; CI does. No module's packages are in `pyproject.toml`. The core also writes each module's list to `generated/dependencies.json` |
 | `permissions` | `tuple[str, ...]` | no | [Permission names](../architecture/permissions.md#permission-names) the module can't run without |
 | `optional_permissions` | `tuple[str, ...]` | no | Permissions it asks for in the moment; without them a feature is off (`voice_in`: `("microphone",)`) |
 | `description` | `str` | no (every module in the app sets it) | One line saying what it does, for the directory and the module library |
@@ -138,7 +138,7 @@ Frozen dataclass describing a module: who it is, what it needs, and its inputs a
 
 Every type in `provides`, `requires`, `optional` and `uses` must be a [`Contract`](#contract) from `assistant.contracts`, or startup fails. An unlisted handler raises, an undeclared send is refused and an undeclared publish dropped (both logged as errors); a subscription, lookup or named event the manifest doesn't declare still works and is logged once ([`ScopedContext`](core.md#scopedcontext)).
 
-**Raises** (when the manifest is made): `ValueError` if `id` isn't a Python identifier, `description` has a line break, a `publishes_named` name isn't `<id>.<what>`, or a `listens_named` name isn't `<module>.<what>` or `<module>.*`; `TypeError` if `handles` / `sends` hold anything but `Command` types, or `publishes` / `listens` anything but `Event` types.
+**Raises** (when the manifest is made): `ValueError` if `id` isn't a Python identifier or is `core`, `description` has a line break, a `needs` entry isn't another module's id, a `packages` entry is empty, a `publishes_named` name isn't `<id>.<what>`, or a `listens_named` name isn't `<module>.<what>` or `<module>.*`; `TypeError` if `handles` / `sends` hold anything but `Command` types, or `publishes` / `listens` anything but `Event` types.
 
 **Defined in:** `src/assistant/contracts/module.py`
 
@@ -158,6 +158,7 @@ A module's only access to the rest of the app, passed to `init`. Everything regi
 | `log` | `logging.Logger` | Logger named `assistant.modules.<id>` |
 | `permissions` | `ModulePermissions` | This module's permission checks; see below |
 | `logs` | `ModuleLogs` | This launch's log folder and files; see below |
+| `store` | `ModuleStore` | This module's small state, kept across an app restart; see below |
 | `handover` | `Any` | After a reload, what the old instance's [`export_state`](#moduleprotocolexport_state) returned; otherwise `None` |
 
 ### `ModuleContext.logs`
@@ -176,6 +177,29 @@ The core owns the paths ([logging](../architecture/core.md#logging)); a module n
     name = ctx.config.get("transcript")          # "talker.jsonl"
     transcript = ctx.logs.sink(name) if name else None
 
+### `ModuleContext.store`
+
+**Reusable** · Used by: `agent_hub` (the focus, the waiting messages and the task records)
+
+`class ModuleStore(ABC)`, in `assistant.contracts`.
+
+A module's own small state, kept across an app restart. The core owns the place and binds the store to the calling module, so a module reaches only its own state and never picks a path: a [`StorePort`](core.md#storeport) on the core's [`StateStore`](core.md#statestore), one `<module id>.json` in `[core] state_dir`. It is for state a restart must not lose; a reload still hands over through [`export_state`](#moduleprotocolexport_state) and `ctx.handover`.
+
+| Member | Does |
+|--------|------|
+| `load() -> dict \| None` | The dict this module saved last, or `None`: nothing saved yet, or the file couldn't be read (the core logs it and sets the file aside) |
+| `save(state: dict) -> None` | Replace the saved state with `state`, written whole. A failed write is logged by the core, never raised |
+| `clear() -> None` | Forget the saved state |
+
+**Raises:** `ValueError` from `save` unless `state` is a dict of plain JSON values.
+
+    self.count = (ctx.store.load() or {}).get("count", 0)   # in init
+    ctx.store.save({"count": self.count})                    # after each change
+
+With no `state_dir` (`""` or missing), and in a bare test context, the state is kept in memory only and is gone at the next start. Removing a module, with `purge` too, leaves its state file.
+
+**Tests:** `tests/test_store.py`
+
 ### `ModuleContext.permissions`
 
 **Reusable** · Used by: `voice_in` (`microphone`); `job_search`, `task_agents`, `cv` (`request_set`, through [`request_access`](infra.md#agent_access)); `agent_hub` (`granted` / `ask`, its message gate); `talker` (`confirm`, its restart); the core's `CoreMenu`; every module that needs a permission · backed by the core's handler
@@ -185,14 +209,14 @@ The core owns the paths ([logging](../architecture/core.md#logging)); a module n
 | Member | Does |
 |--------|------|
 | `has(name) -> bool` | Whether this module may use `name` now, without asking |
-| `async request(name, reason) -> bool` | Ask in the moment; `reason` is shown to you |
+| `async request(name, reason="") -> bool` | Ask in the moment; `reason` is shown to you |
 | `own_agent(agent_id, subject)` | Say that this module's agent `agent_id` holds `subject`'s grant, so that agent may ask for more with `permissions.request` (called by [`ProfileAgent.start`](infra.md#profileagent) when given a `subject`). Non-abstract; does nothing by default |
-| `async request_set(items, reason="", subject="", wait=False) -> tuple[AccessItem, ...]` | Ask for a whole access list ([`AccessItem`](messaging.md#accessitem)s) in one request, for `subject` (its agent's kind; default: the module). Returns the items you allowed: the saved grant if the list is unchanged, else your answer on one card. Raises [`AccessDenied`](messaging.md#accessdenied-accesspending) on Deny. With `wait=False` (a module's `start`), raises [`AccessPending`](messaging.md#accessdenied-accesspending) while the card is open, and the handler turns the module on after your Allow; with `wait=True` (inside an approved run) it waits for your answer |
+| `async request_set(items, reason="", subject="", wait=False) -> tuple[AccessItem, ...]` | Ask for a whole access list ([`AccessItem`](messaging.md#accessitem)s) in one request, for `subject` (its agent's kind; default: the module). Returns the items you allowed: the saved grant if the list is unchanged, else your answer on one card. Raises [`AccessDenied`](messaging.md#accessdenied-accesspending) on Deny. With `wait=False` (a module's `start`), raises [`AccessPending`](messaging.md#accessdenied-accesspending) while the card is open, and the handler turns the module on after your Allow; with `wait=True` (inside an approved run) it waits for your answer. When an agent in Auto turned the module on (`modules.on`), there is no card: the list is allowed for this launch, minus the protected paths, and nothing is saved. Non-abstract: the base raises `NotImplementedError` |
 | `granted(item, agent_id) -> bool` | Whether this module's saved grant for `agent_id`'s kind (`helper_2` shares `helper`'s) holds `item`, so it goes without a card. Non-abstract. Used by the Agent Hub's message gate with `message:<receiver>` |
-| `async ask(item, agent_id, reason="") -> bool` | Ask you on a one-item card whether `agent_id` may have `item` (Allow once · Always allow · Deny) and wait. True if allowed, at once if already granted; Always also saves it under this module and the agent's kind. False on Deny or no answer in time. Cancelling the call closes the card. Non-abstract |
+| `async ask(item, agent_id, reason="") -> bool` | Ask you on a one-item card whether `agent_id` may have `item` (Allow once · Always allow · Deny) and wait. True if allowed, at once if already granted; Always also saves it under this module and the agent's kind. False on Deny or no answer in time. For an agent in Auto there is no card: True this once, nothing saved. Cancelling the call closes the card. Non-abstract |
 | `async confirm(what, action, caller="", reason="", wait=False, risky=False) -> Result` | Ask you yes or no on a `confirm` card ([`PermissionRequested`](messaging.md#permissionrequested), `action="confirm"`) before a risky step (`what`: "restart the app"), then run `action`: a `Command` (sent by the core, so its `sent_by` is `"core"`) or an async callable returning a `Result`. `caller`: who asks (an agent id; default this module). A caller that is you (`[core.permissions] you`) runs at once; **Auto never skips the card**, unless `risky` and the caller is in Auto. `wait=False`: returns `ok` at once ("Asked the user on a card (<id>) to confirm …"), and the outcome reaches the caller as an [`AgentNotice`](agents.md#agentnotice). `wait=True` (a direct call, no router timeout): awaits your answer and returns the action's `Result`, or `failed` on Deny or no answer in time (`answer_timeout`). Non-abstract: the base raises `NotImplementedError` |
 
-The caller's id is filled in by the core; a module never passes it (`confirm`'s `caller` names the agent asking, within this module). Every module's `ctx.permissions` is a [`PermissionsPort`](core.md#permissionsport) forwarding to the core's [permissions handler](../architecture/permissions.md). `request_set` is checked: a module that uses it declares `agent.access` in its manifest. `has` and `request` aren't checked yet: they allow, and log a warning the first time each module uses each name ("not checked yet: allowing voice_in microphone (You clicked the mic)"), then debug lines. Required permissions aren't checked at start yet.
+The caller's id is filled in by the core; a module never passes it (`confirm`'s `caller` names the agent asking, within this module). Every module's `ctx.permissions` is a [`PermissionsPort`](core.md#permissionsport) forwarding to the core's [permissions handler](../architecture/permissions.md). `has` and `request` aren't checked yet: they allow, and log a warning the first time each module uses each name ("not checked yet: allowing voice_in microphone (You clicked the mic)"), then debug lines. Required permissions aren't checked at start yet.
 
     if not await ctx.permissions.request("microphone", reason="You clicked the mic"):
         return Result.failed("microphone not allowed")
@@ -211,7 +235,7 @@ Receive every published event that is an instance of `event_type` (subclasses in
 
 Publish an event. Returns immediately and never waits on subscribers. Events are dropped for a subscriber whose queue is full.
 
-**Strict** ([decision D3](../architecture/decisions.md)): an event type the manifest's `publishes` doesn't list is dropped and logged as an error, not raised. **Raises:** `ValueError` for a [`ModuleEvent`](messaging.md#moduleevent): a named event goes only through `publish_named`, which stamps its source (G15).
+**Strict:** an event type the manifest's `publishes` doesn't list is dropped and logged as an error, not raised (a module publishes only what its manifest lists, decision D3 in [decisions](../architecture/decisions.md)). **Raises:** `ValueError` for a [`ModuleEvent`](messaging.md#moduleevent): a named event goes only through `publish_named`, which stamps its source.
 
 ### `ModuleContext.publish_named`
 
@@ -231,7 +255,7 @@ Publish a [`ModuleEvent`](messaging.md#moduleevent) named `name`, which must be 
 
 `subscribe_named(name: str, handler: Callable[[ModuleEvent], Awaitable[None]]) -> SubscriptionHandle`
 
-Receive every `ModuleEvent` named `name`, or every one of a module with a trailing `.*` (`cv.*`). A filter over one bus subscription to `ModuleEvent`, so delivery works as for `subscribe`. Matched by name, not class, so publisher and listener each reload on their own; an event published while this module is off or reloading is missed (the bus keeps nothing). A name not in `listens_named` still works and is logged once.
+Receive every `ModuleEvent` named `name`, or every one of a module with a trailing `.*` (`cv.*`). A filter over one bus subscription to `ModuleEvent`, so delivery works as for `subscribe`. Matched by name, not class, so publisher and listener each reload on their own; an event published while this module is off or reloading is missed (the bus keeps nothing). A name not in `listens_named` (and not covered by a declared `<module>.*`) still works and is logged once.
 
 **Raises:** `ValueError` if `name` isn't `<module>.<what>` or `<module>.*`.
 
@@ -255,21 +279,20 @@ Become the single handler for `command_type`. The handler must return a [`Result
 
 `async send(command: Command, timeout: float | None = None) -> Result`
 
-Send a command to its handler and wait for the result. Never raises for handler problems; see [`Result`](messaging.md#result) for the outcomes.
+Send a command to its handler and wait for the result. Never raises for handler problems; see [`Result`](messaging.md#result) for the outcomes. After the module stopped, `not_available` ("<id> is not active").
 
-**Strict, and stamped** ([decision D3](../architecture/decisions.md)):
+**Strict, and stamped** (a module sends only what its manifest lists, and every command carries its sender: decision D3 in [decisions](../architecture/decisions.md)):
 
 - The command's type must be in the manifest's `sends`; otherwise `invalid_arguments` ("<id> must list X in manifest.sends") and an error log.
 - The sender is stamped: [`Command.sent_by`](messaging.md#command) is set to this module's id, and an [`InvokeTool`](tools.md#invoketool)'s `caller` is too (no exception).
-- **Control commands** (`CONTROL` in `core/context.py`) come only from a caller that is you (`[core.permissions] you`, today `temp_ui`), plus the others each one names; anyone else gets `failed` ("X is a control command: only you … may send it"):
+- **Control commands** (`CONTROL` in `core/context.py`) come only from a caller that is you (`[core.permissions] you`, `temp_ui` in the default config), plus the others each one names; anyone else gets `failed` ("X is a control command: only you (a UI of yours) may send it"):
 
 | Command | Also from |
 |---------|-----------|
-| `DeactivateModule`, `RemoveModule` | nobody else |
-| `AnswerPermission`, `AnswerPermissionRequest` | a relay of your answer (`[core.permissions] relays`, today the Talker) |
-| `ReloadModule`, `AddModule` | a module that provides `ITaskAgent` (its agent's `RELOAD:` / `ADD_MODULE:` line, after your Allow on its card) |
+| `DeactivateModule`, `RemoveModule`, `ReloadModule`, `AddModule` | nobody else |
+| `AnswerPermission`, `AnswerPermissionRequest` | a relay of your answer (`[core.permissions] relays`, the Talker in the default config) |
 
-Not control commands: `ActivateModule` (a module's own access card guards its start; job_search turns cv on), `CancelTask` (it goes through the Hub's menu, which checks the caller), `SetPermissionMode` (the core's handler lets Auto in only from you, Manual from anyone), `ShutdownRequested` (the `sends` check alone). The Talker relays card answers only, never Auto (G17). The core's own menu sends as `core`, so `modules.off` and `modules.remove` from an agent pass this check; the gate's card guards them instead ([the core's menu](../architecture/modules.md#the-cores-menu)).
+Not control commands: `ActivateModule` (a module's own access card guards its start; job_search turns cv on), `CancelTask` (it goes through the Hub's menu, which checks the caller), `SetPermissionMode` (the core's handler lets Auto in only from you, Manual from anyone), `ShutdownRequested` (the `sends` check alone). The Talker relays card answers only, never Auto, and its answer counts only on your turn: in a turn your message started, for a card that was already open when the message arrived ([permissions](../architecture/permissions.md)). An agent reloads or adds a module through the core's menu (`modules.reload`, `modules.add`): you answer the confirm card and the core sends the command. The core's own menu sends as `core`, so `modules.off`, `modules.remove`, `modules.reload` and `modules.add` from an agent pass this check; the gate's card guards them instead ([the core's menu](../architecture/modules.md#the-cores-menu)).
 
 **Parameters**
 | Name | Type | Required | Description |
@@ -309,13 +332,13 @@ Stop offering one `impl` this module provided, without stopping the module (one 
 
 `get_all(contract: type[C]) -> list[C]`
 
-All current providers of `contract`, possibly empty. Call it when needed rather than caching, since providers can change.
+All current providers of `contract`, possibly empty. Call it when needed rather than caching, since providers can change. A contract the manifest doesn't declare (`provides`, `requires`, `optional`, `uses`) still works and is logged once.
 
 ### `ModuleContext.get_one`
 
 `get_one(contract: type[C]) -> C | None`
 
-The provider of a single-provider contract, or `None`. For [`IModuleDoor`](tools.md#imoduledoor) (from `get_one` or `get_all`) a module gets a [`ModuleDoor`](core.md#coredoor-moduledoor) bound to its id, never the core's own door (D1).
+The provider of a single-provider contract, or `None`. For [`IModuleDoor`](tools.md#imoduledoor) (from `get_one` or `get_all`) a module gets a [`ModuleDoor`](core.md#coredoor-moduledoor) bound to its id, never the core's own door (the door is the core's: decision D1 in [decisions](../architecture/decisions.md)).
 
 **Defined in:** `src/assistant/contracts/module.py` (interface), `src/assistant/core/context.py` (implementation) · **Tests:** `tests/test_sender_checks.py`, `tests/test_events_never_control.py`
 
@@ -332,6 +355,37 @@ Base for capability interfaces that modules provide and resolve. Subclasses must
 
 **Defined in:** `src/assistant/contracts/module.py`
 **See also:** [`IToolProvider`](tools.md#itoolprovider), [`IPageOpener`](#ipageopener)
+
+## Contract versions
+
+`VERSION = 1` · `from assistant.contracts import VERSION`
+
+One version number for the whole contracts package, raised by one whenever the contracts change in any way. Contract changes are additive (`tests/test_contract_surface.py` holds the rule), so a module written for a lower number still runs. A module written for a higher number than the app has is refused, alone.
+
+A module's `module.toml` may say which version it was written for:
+
+    contracts = 1
+
+Missing means 1. The repo's own modules leave the line out; `scripts/move_add_on.py` writes it (`stamp_contracts`) when it moves an add-on out of the repo. The value must be a whole number from 1.
+
+| Item | Does |
+|------|------|
+| `CONTRACTS_KEY` | `"contracts"`: the `module.toml` key |
+| `check_contracts(cls) -> None` | Raises `NeedsNewerContracts` when the module asks for a higher version than the app has: "<id> needs contracts N, this app has M: update the app". A lower or equal one passes |
+| `NeedsNewerContracts` | A `LoadError`: the module was written for newer contracts than this app has |
+
+| When | What happens to a module asking for newer contracts |
+|------|------------------------------------------------------|
+| At startup ([`resolve_modules`](core.md#resolve_modules)) | Logged as an error and left off (listed as inactive); everything else starts. A module that only `needs` it starts without it |
+| [`ActivateModule`](control.md#activatemodule) (`modules.on`) | `failed`, with the message above |
+| [`AddModule`](control.md#addmodule) | `failed` ("Couldn't load ...", with the message above); the module isn't added |
+| [`ReloadModule`](control.md#reloadmodule) to code that asks for more | The new code's activation fails, so the old code is put back |
+
+A `contracts` value that isn't a whole number from 1 is a `StartupError` at startup, and `failed` on an activation, a reload or an add.
+
+**Changing the contracts:** change them, raise `VERSION` by one, then run `.\.venv\Scripts\python scripts\record_contracts.py`, which records the contracts' public surface in `tests/contract_surface.json`. It refuses an addition without the higher `VERSION`, and a removal, a rename or a changed type without `--breaking`.
+
+**Defined in:** `src/assistant/contracts/__init__.py` (`VERSION`), `src/assistant/core/loader.py` (the key and the check: core-internal, also listed under [`loader`](core.md#loader)), `scripts/record_contracts.py` · **Tests:** `tests/test_contract_versions.py`, `tests/test_contract_surface.py`
 
 ## `IPageOpener`
 

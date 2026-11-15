@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>task_records: architecture</title>
+<!-- Generated from src/assistant/modules/task_records/docs/architecture.md by scripts/build_docs.py. Edit the Markdown, not this file. -->
+<link rel="stylesheet" href="../../site.css">
+</head>
+<body>
+<div class="layout">
+<nav data-root="../../" data-page="modules/task_records/architecture.html"></nav>
+<main>
+<h1 id="task_records-architecture">task_records: architecture</h1>
+<h2 id="interface">Interface</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tools</td>
+<td><code>task_records.recent(count?)</code>: the newest finished tasks of this launch, one row each (the same fields as a line), newest last; 10 unless <code>count</code> says otherwise</td>
+</tr>
+<tr>
+<td>Handles</td>
+<td>nothing</td>
+</tr>
+<tr>
+<td>Calls</td>
+<td>nothing</td>
+</tr>
+<tr>
+<td>Publishes</td>
+<td>nothing</td>
+</tr>
+<tr>
+<td>Listens to</td>
+<td><a href="../../api/agents.html#taskupdated"><code>TaskUpdated</code></a> (every task's start, reports and end, from the Agent Hub); <a href="../../api/agents.html#sessionusage"><code>SessionUsage</code></a> (every agent's running token totals)</td>
+</tr>
+<tr>
+<td>Writes</td>
+<td><code>tasks.jsonl</code> in the launch's log folder, through <code>ctx.logs.sink("tasks.jsonl")</code>: one JSON line per finished task</td>
+</tr>
+</tbody>
+</table>
+<h2 id="a-line">A line</h2>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>What it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>task_id</code>, <code>agent_id</code>, <code>parent_task_id</code></td>
+<td>The task, the agent that had it, and the task that started it (null for none)</td>
+</tr>
+<tr>
+<td><code>ended</code></td>
+<td><code>done</code>, <code>failed</code> or <code>cancelled</code>: the task's final state</td>
+</tr>
+<tr>
+<td><code>started</code>, <code>finished</code>, <code>seconds</code></td>
+<td>The times (UTC) of the first and the last update seen for the task, and the seconds between them. The time waiting on your answer is in it</td>
+</tr>
+<tr>
+<td><code>tokens</code></td>
+<td>What its agent used while it held the task (below)</td>
+</tr>
+<tr>
+<td><code>questions</code></td>
+<td>The questions it asked you (<code>need</code> reports; a <code>Risky:</code> stop and the "handed off too often" question are among them)</td>
+</tr>
+<tr>
+<td><code>cards</code></td>
+<td>The permission cards it opened (<code>permission</code> reports: a tool outside its rules, or an approval such as a helper launch)</td>
+</tr>
+<tr>
+<td><code>milestones</code></td>
+<td>Its <code>STATUS:</code> lines (<code>milestone</code> reports)</td>
+</tr>
+<tr>
+<td><code>handoffs</code></td>
+<td>Always null today: a handoff reaches <code>TaskUpdated</code> only as a progress report whose text says so, and this module reads typed fields only, never a text</td>
+</tr>
+</tbody>
+</table>
+<h2 id="what-the-token-number-is">What the token number is</h2>
+<p><code>tokens</code> is the growth of the agent's running totals over the stretches in which it held the task: in a turn on it (a permission card holds it in the turn too) or stopped on it after a reply. It is the sum of every call's tokens, so cached context counts again on each call: a measure of work done, as in the <code>usage</code> module.</p>
+<p>It includes:</p>
+<ul>
+<li>the agent's own calls,</li>
+<li>its sub-agents' calls and the wrapped tools reported under it (<code>SessionUsage</code> with <code>parent</code> set to the agent and <code>kind</code> <code>subagent</code> or <code>tool</code>).</li>
+</ul>
+<p>It does not include:</p>
+<ul>
+<li>the time the task sat with a question it asked you, or ended waiting on a child task or a card: its agent dropped it then and may have worked on another task, whose line gets those tokens;</li>
+<li>child tasks on other agents: each has its own line, tied by <code>parent_task_id</code>;</li>
+<li>the Talker's tokens, also the Talker of the agent's own tab (it reports under the agent, with <code>kind</code> <code>claude</code>).</li>
+</ul>
+<p>It is close, not exact. The two events come on two subscriptions, so the totals read at an update can be one call behind, and an event dropped on a full queue is not replayed. A total is never lost for good: the next <code>SessionUsage</code> carries it.</p>
+<h2 id="inner-workings">Inner workings</h2>
+<pre><code class="language-mermaid">classDiagram
+    direction LR
+    class TaskRecordsModule {
+        &lt;&lt;module&gt;&gt;
+        in module.py
+        +recent(count) Result
+        +export_state() open tasks, recent lines, ledger
+        -_on_usage(SessionUsage)
+        -_on_task(TaskUpdated)
+        -_write(line)
+        -_open: task id to its record
+        -_recent: the newest lines
+    }
+    class records {
+        &lt;&lt;functions&gt;&gt;
+        in records.py
+        +agent_tokens(ledger, agent_id) int
+        +held(event) bool
+        +opened(event, tokens) dict
+        +apply(record, event, tokens)
+        +line(record, event) dict
+    }
+    class UsageLedger {
+        in assistant.infra, usage_ledger.py
+        +add(usage)
+        +mine(agent_id) dict
+    }
+    class write_line {
+        &lt;&lt;function&gt;&gt;
+        in assistant.infra, log.py
+        appends one line to a log sink
+    }
+    TaskRecordsModule --&gt; UsageLedger : one, kept across a reload
+    TaskRecordsModule ..&gt; records : every TaskUpdated
+    records ..&gt; UsageLedger : the agent's total
+    TaskRecordsModule ..&gt; write_line : a finished task's line
+</code></pre>
+<ul>
+<li><strong>A record per open task.</strong> The first <code>TaskUpdated</code> seen for a task opens its record (a plain dict): its ids, its start time, and the agent's token total at that moment. Every later update is applied to it, and a final state turns it into the line and closes it.</li>
+<li><strong>Counts come from the report's kind</strong>, never from its text: <code>need</code> is a question, <code>permission</code> a card, <code>milestone</code> a milestone.</li>
+<li><strong>Tokens by stretch.</strong> At each update the module reads the agent's total from its own <code>UsageLedger</code>. What was added since the last update counts if the agent held the task over that stretch (<code>held</code>: the task was active, or idle with no question open).</li>
+<li><strong>The ledger</strong> is the same part the <code>usage</code> module uses, in a copy of its own: this module needs nothing from <code>usage</code> and works with it off.</li>
+<li><strong>A reload</strong> hands the open records, the recent lines and the ledger to the new copy (<code>export_state</code>), so a task that started before the reload still gets its line. An update published while the module is being swapped is missed: a missed report makes a count one short, and a missed end leaves that task without a line.</li>
+<li><strong>A task first seen at its end</strong> (the module was turned on mid-task, or the Hub ended the tasks left open by an app restart) gets a line with 0 seconds and 0 tokens.</li>
+<li><strong>The file</strong> is the core's to place: <code>ctx.logs.sink</code> holds the lines in memory until the launch's log folder exists, so a launch without a chat leaves no file.</li>
+</ul>
+<pre><code class="language-mermaid">flowchart LR
+    Hub[&quot;Agent Hub&lt;br/&gt;TaskUpdated&quot;] --&gt; Mod[&quot;TaskRecordsModule&lt;br/&gt;open records&quot;]
+    Agents[&quot;every agent&lt;br/&gt;SessionUsage&quot;] --&gt; Ledger[&quot;UsageLedger&quot;]
+    Ledger -- &quot;the agent's total&quot; --&gt; Mod
+    Mod -- &quot;a final state&quot; --&gt; File[(&quot;logs/&amp;lt;launch&amp;gt;/tasks.jsonl&quot;)]
+    File --&gt; Report[&quot;scripts/task_report.py&quot;]
+    Ask[&quot;task_records.recent&quot;] --&gt; Mod
+</code></pre>
+<h2 id="planned">Planned</h2>
+<p><code>handoffs</code> is filled once a handoff is a typed field or report kind of <code>TaskUpdated</code>.</p>
+<footer>Generated from <code>src/assistant/modules/task_records/docs/architecture.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
+</main>
+</div>
+<script src="../../nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script src="../../site.js"></script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>temp_ui: behaviour</title>
+<!-- Generated from src/assistant/modules/temp_ui/docs/behaviour.md by scripts/build_docs.py. Edit the Markdown, not this file. -->
+<link rel="stylesheet" href="../../site.css">
+</head>
+<body>
+<div class="layout">
+<nav data-root="../../" data-page="modules/temp_ui/behaviour.html"></nav>
+<main>
+<h1 id="temp_ui-behaviour">temp_ui: behaviour</h1>
+<p>What the temp UI's page does, as you see it: the window, the cards, the Manual | Auto toggle, the mic button, snips, usage and Reset. Back to its <a href="index.html">overview</a>. How it is built (its routes, the commands it sends, the events it hears, its classes and limits) is on <a href="architecture.html">Architecture</a>; where it sits among the processes is in the <a href="../../agents/runtime.html#what-runs">agent runtime</a>.</p>
+<blockquote>
+<p><strong>Temporary.</strong> A throwaway stand-in until a real <strong>UI handler</strong> and its UI configurations are designed, in a conversation of their own (an <a href="../../architecture/decisions.html#open-decisions">open decision</a>). Kept small so it's easy to throw away; don't build on it.</p>
+</blockquote>
+<p>The <code>temp_ui</code> module serves a local web page at <code>http://127.0.0.1:8765/</code>, with one tab per agent. In each tab: the <strong>worker's</strong> activity on the left (its text, tool calls, task updates, and an idle / working badge: working while the agent is active, idle otherwise, also when it has asked you something), the <strong>Talker</strong> conversation on the right (with an input box). Terminal 1 still works alongside it; type <code>exit</code> there to quit.</p>
+<p>It opens in its own window, with no tabs or address bar, separate from your normal Edge. Set <code>[modules.temp_ui] window</code> to <code>"browser"</code> for a normal tab, or <code>"none"</code> to open nothing. Closing the window doesn't stop the app.</p>
+<ul>
+<li><strong>Permission requests</strong> show in the Talker pane, in line with the conversation, as a card with <strong>Allow</strong> / <strong>Deny</strong>. A card for one agent messaging another has <strong>Allow once</strong> / <strong>Always allow</strong> / <strong>Deny</strong>. Answering the Talker in words instead settles the card too. The worker pane only logs the request and its answer, with no buttons.</li>
+<li><strong>Permission mode toggle (a stand-in):</strong></li>
+<li><code>&lt;agent&gt;: Manual | Auto</code> in the Talker pane's header sets what the agent of the tab you're in may do. Each tab's button shows its own agent's mode.</li>
+<li>Its tooltip marks it as a stand-in until the control panel or chat window.</li>
+<li>Switching to Auto first shows a confirm dialog naming the agent: full permissions except <code>git push</code>, it pauses before risky steps on its own judgment only, and this is not a guarantee. Switching back to Manual is one click.</li>
+<li>While Auto is on, the Talker pane's header turns amber and reads "<agent>: AUTO, no permission prompts", and the worker pane shows an <code>AUTO</code> tag; a switch that waits says "(from the next task)".</li>
+<li>Each switch is logged as a note line in both panes of that agent's tab.</li>
+<li><strong>Risky-step card:</strong> in Auto, when the worker pauses before a risky step, the Talker pane shows an amber card, "⚠ Risky step, paused: …", with <strong>Go ahead</strong> / <strong>Don't</strong>. The buttons do the same as typing "Go ahead" or "Don't do it". The worker pane logs "paused: risky step".</li>
+<li><strong>Logs</strong> button in the header opens the current session's log folder in Explorer, or <code>logs/</code> before your first message, when the folder doesn't exist yet.</li>
+<li><strong>Relaunch, one window:</strong> after the app is relaunched you get one fresh window, and the old one closes. In a normal browser tab, which the page can't close, the old page says the session ended instead. A network drop only clears the page and replays the history. The app also closes its window when it stops.</li>
+<li><strong>Replay:</strong> a refresh or reconnect brings back the recent worker lines and each tab's recent chat, so it loses nothing recent. Nothing is saved across a relaunch.</li>
+<li><strong>Open in viewer:</strong> an HTML file path in a Talker message gets an <strong>Open in viewer</strong> button under it. Clicking it opens the page in the HTML viewer, which is turned on if it's off: the viewer window comes to the front, or opens again if you closed it. With no page viewer at all, the button says "No page viewer is on". A bare file name resolves against the app's folder, which is why the Talker always writes full paths.</li>
+<li><strong>Mic button</strong> (voice in), next to Send:</li>
+<li><strong>Start and stop.</strong> A click starts listening, the next click stops.</li>
+<li><strong>Where the text goes.</strong> The final text goes to the tab you pressed stop in, even if you switch tabs while it's being cleaned. A stop by a long silence goes to the tab in focus when the text arrives. Your spoken message appears in the chat as your own, marked "spoken".</li>
+<li><strong>The button shows the mic's state:</strong> pulsing while <em>starting</em>, red while <em>listening</em>, an amber crossed-out mic when <em>dropped</em>.</li>
+<li><strong>Live text.</strong> A grey line above the input shows the live text. With <a href="../voice_in/voice-service.html#two-passes-live-text-cleaned-piece-by-piece">two passes</a> the cleaned start is in normal text and the rough rest dimmed.</li>
+<li><strong>Finishing.</strong> After you stop, the button pulses (<em>finishing</em>, clicks ignored, the ✕ still there) with "cleaning up…" after the line until the text is sent.</li>
+<li><strong>No live text.</strong> With an engine that gives none (whisper) or <code>live_text = false</code>, the line says "Listening… text appears when you stop" and the text arrives on send.</li>
+<li><strong>Dropped mic.</strong> The line says "⦸ Mic dropped, waiting 12 s for it to come back · 8 words so far", counting down.</li>
+<li><strong>Failed.</strong> The line says "Mic: " and the reason, until the next click.</li>
+<li><strong>Clear (✕).</strong> While the mic is <em>listening</em> or <em>dropped</em>, a small ✕ before it clears: what was heard is thrown away (nothing reaches the Talker), the grey line empties, and the mic carries on in a new session.</li>
+<li><strong>Voice input off.</strong> When <code>voice_in</code> is off, starting, reloading or failed, the mic is crossed out and not clickable, with the reason as its title and in the grey line ("voice input is off").</li>
+<li><strong>Voice app not running.</strong> The mic is crossed out but clickable, to try starting it again.</li>
+<li><strong>Snips:</strong> a snip from the HTML viewer shows as a thumbnail above the input until your next message, which takes it to the Talker. Up to 3; × drops one. Send works with only a snip, and the sent snips stay in your message's bubble. An image pasted into the chat box (Ctrl+V) becomes a snip the same way.</li>
+<li><strong>Usage and Reset:</strong></li>
+<li>The header shows the selected tab's worker and Talker side by side, live: <code>Worker context 145k · Talker context 24k · Used 2.7M</code>, where Used is that pair's tokens since launch, with their sub-agents. Clicking another tab switches all three to that agent's pair.</li>
+<li>Tokens only, no money figure. Context turns amber from 100k; hovering explains context and used.</li>
+<li>Each pane's <strong>Reset</strong> button resets that side. The Talker starts fresh but keeps its last few exchanges; the worker resets at once when idle, or writes a handoff and carries on fresh mid-task.</li>
+</ul>
+<footer>Generated from <code>src/assistant/modules/temp_ui/docs/behaviour.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
+</main>
+</div>
+<script src="../../nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script src="../../site.js"></script>
+</body>
+</html>

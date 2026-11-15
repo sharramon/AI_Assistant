@@ -33,11 +33,11 @@
 </tr>
 <tr>
 <td>requires / optional</td>
-<td>none</td>
+<td>none; uses <code>IModuleDoor</code>, <code>IAgentNames</code> and <code>IPageOpener</code> (<code>AGENT_USES</code>)</td>
 </tr>
 <tr>
 <td>needs</td>
-<td>none (<code>needs = []</code>, <a href="../../api/modules.html#manifest"><code>Manifest.needs</code></a>, since 2026-11-13): turning job_search on turns on only job_search. cv comes on only when the job agent needs a CV: its <code>job.tailor_cv</code> turns cv on then (<a href="../../architecture/modules.html#dependencies">on-demand chaining</a>; in Manual cv_agent's access card shows at that moment), sends <code>cv.task</code> for the agent and hears cv's named events. If cv can't come on (a Deny, a failure, or no answer in <code>cv_wait</code> seconds), the agent is told and asks you whether to use your chosen PDF untailored. The code reaches cv only through <code>ActivateModule</code>, its menu (<code>cv.task</code>) and its named events</td>
+<td>none (<code>needs = []</code>, <a href="../../api/modules.html#manifest"><code>Manifest.needs</code></a>): turning job_search on turns on only job_search. cv comes on only when the job agent needs a CV: its <code>job.tailor_cv</code> turns cv on then (<a href="../../architecture/modules.html#dependencies">on-demand chaining</a>; in Manual cv_agent's access card shows at that moment), sends <code>cv.task</code> for the agent and hears cv's named events. If cv can't come on (a Deny, a failure, or no answer in <code>cv_wait</code> seconds), the agent is told and asks you whether to use your chosen PDF untailored. The code reaches cv only through <code>ActivateModule</code>, its menu (<code>cv.task</code>) and its named events</td>
 </tr>
 <tr>
 <td>packages</td>
@@ -51,13 +51,79 @@
 </table>
 <h2 id="config">Config</h2>
 <p>Defaults in <code>module.toml</code> in this module's folder, with their comments; your <code>config/job_search.toml</code> (top-level keys, gitignored; <code>[modules.job_search]</code> in <code>config/local.toml</code> still works, last) only overrides them, key by key (<a href="../../api/core.html#app">how a module's config is built</a>). <code>config/default.toml</code> has no section for it.</p>
-<p>The keys: <code>ProfileAgent</code>'s, plus <code>cv_wait</code> (default 600: seconds <code>job.tailor_cv</code> waits for cv to come on, your answer on its card included) and <code>agent_id</code> (default <code>job_search_agent</code>: the module id plus <code>_agent</code>; transcript <code>job_search_agent.jsonl</code>). Shipped: workspace <code>workspace</code> (the module's own <code>workspace/</code>, gitignored; a relative path is from the module's folder, <a href="../../api/infra.html#agent_access"><code>in_module_folder</code></a>), <code>documents</code> empty (your CV folder, read and write, set in the gitignored <code>config/local.toml</code>; it joins <code>write_dirs</code>), reads <code>C:/Jobs</code> and JobRadar, <code>python</code> (JobRadar's Python, any arguments), <code>tools = "default"</code>, <code>chrome = true</code>. These keys are its access list, asked for on one card (<a href="../../api/infra.html#agent_access"><code>access_items</code></a>). <code>permission_mode</code> takes Manual modes only: every session starts in Manual.</p>
-<p><strong>Your data folder</strong> (module layout step 1, 2026-11-13): <code>data_folder = "C:/…"</code> (outside the repo) in the gitignored <code>config/job_search.toml</code> is then the agent's workspace (the job project, its state, scripts and <code>job_paths.json</code>). At its first use the old workspace is copied in (never moved or deleted) and the copy's relative <code>job_paths.json</code> paths (the <code>cv_output</code> link into cv's workspace) are written absolute, from the old place; the new workspace asks with a new access card. Unset, nothing moves (<a href="../../api/infra.html#agent_access"><code>data_folder</code></a>). <code>repo_claude_md = false</code>: the agent skips the repo's CLAUDE.md and gets the short developer rules in its prompt; its project's own CLAUDE.md, in its workspace, still loads.</p>
-<p><code>[modules.job_search.ui]</code> (optional, not part of the access list): <code>script</code> (default <code>&lt;workspace&gt;/Recruiters/scripts/job_ui.py</code>), <code>python</code> (default the section's <code>python</code>, JobRadar's, as the old <code>job_ui.cmd</code> used), <code>port</code> (8781), <code>page</code> (<code>/tracker</code>). With no script or Python, the agent still runs and <code>job.open_ui</code> says what's missing.</p>
+<p>The keys are <code>ProfileAgent</code>'s, plus the module's own. The agent's keys are its access list, asked for on one card (<a href="../../api/infra.html#agent_access"><code>access_items</code></a>).</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cv_wait</code></td>
+<td><code>600.0</code></td>
+<td>Seconds <code>job.tailor_cv</code> waits for cv to come on, your answer on its card included</td>
+</tr>
+<tr>
+<td><code>agent_id</code></td>
+<td><code>job_search_agent</code> (in code: the module id plus <code>_agent</code>)</td>
+<td>The agent's id</td>
+</tr>
+<tr>
+<td><code>workspace</code></td>
+<td><code>"workspace"</code></td>
+<td>The agent's working folder: the module's own <code>workspace/</code> (gitignored). A relative path is from the module's folder (<a href="../../api/infra.html#agent_access"><code>in_module_folder</code></a>)</td>
+</tr>
+<tr>
+<td><code>data_folder</code></td>
+<td>unset</td>
+<td>A folder outside the repo, set in the gitignored <code>config/job_search.toml</code>. Set, it is the agent's workspace instead (below)</td>
+</tr>
+<tr>
+<td><code>documents</code></td>
+<td><code>""</code></td>
+<td>Your CV folder, read and write, outside the repo; set in a gitignored config file. It joins <code>write_dirs</code></td>
+</tr>
+<tr>
+<td><code>read_dirs</code></td>
+<td><code>["C:/Jobs", "C:/Projects/Resume"]</code></td>
+<td>Folders it reads: the rest of the job material and JobRadar</td>
+</tr>
+<tr>
+<td><code>python</code></td>
+<td><code>"C:/Projects/Resume/.venv/Scripts/python.exe"</code></td>
+<td>JobRadar's Python, any arguments</td>
+</tr>
+<tr>
+<td><code>tools</code> / <code>chrome</code></td>
+<td><code>"default"</code> / <code>true</code></td>
+<td>Its tools; the Claude in Chrome tools</td>
+</tr>
+<tr>
+<td><code>permission_mode</code> / <code>permission_timeout</code></td>
+<td><code>"acceptEdits"</code> / <code>600.0</code></td>
+<td>Manual modes only: every session starts in Manual</td>
+</tr>
+<tr>
+<td><code>transcript</code></td>
+<td><code>"job_search_agent.jsonl"</code></td>
+<td>Its session's log</td>
+</tr>
+<tr>
+<td><code>repo_claude_md</code></td>
+<td><code>false</code></td>
+<td>The agent skips the repo's CLAUDE.md and gets the short developer rules in its prompt; its project's own CLAUDE.md, in its workspace, still loads</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Your data folder:</strong> with <code>data_folder = "C:/…"</code> (outside the repo), that folder is the agent's workspace (the job project, its state, scripts and <code>job_paths.json</code>). At its first use the module's own workspace is copied in (<code>copy_job_data</code>, never moved or deleted) and the copy's relative <code>job_paths.json</code> paths (the <code>cv_output</code> link into cv's workspace) are written absolute, from the old place (<code>fix_copied_paths</code>); the new workspace asks with a new access card. Unset, nothing moves (<a href="../../api/infra.html#agent_access"><code>data_folder</code></a>).</p>
+<p><code>[ui]</code> (<code>[modules.job_search.ui]</code> in <code>config/local.toml</code>; optional, not part of the access list): <code>script</code> (default <code>&lt;workspace&gt;/Recruiters/scripts/job_ui.py</code>), <code>python</code> (default the module's <code>python</code>, JobRadar's), <code>port</code> (8781), <code>page</code> (<code>/tracker</code>). With no script or Python, the agent still runs and <code>job.open_ui</code> says what's missing.</p>
 <h2 id="code-and-tests">Code and tests</h2>
 <ul>
-<li><code>src/assistant/modules/job_search/module.py</code>, <code>ui.py</code>, <code>module.toml</code> (defaults, <code>needs</code>, <code>packages</code>)</li>
-<li><code>tests/</code> in this folder, on the <a href="../../api/testkit.html">test kit</a> only: <code>test_job_search.py</code> (the agent, its menu, the job UI, its config under <code>module.toml</code>, cv left off at start, <code>job.tailor_cv</code> turning a fake cv on, a Deny, a failure and the <code>cv_wait</code> timeout) and <code>test_cv_events.py</code> (cv's named events). The stand-in job UI is <code>fake_job_ui.py</code> in the test kit (<code>FAKE_JOB_UI</code>); <code>CompanionApp</code>'s command-line mode is tested in <code>tests/test_app_kit.py</code></li>
+<li><code>src/assistant/modules/job_search/module.py</code> (<code>JobSearchModule</code>, <code>job_config</code>, <code>copy_job_data</code>, <code>JOB_PROMPT</code>, the <code>cv_*_text</code> messages), <code>ui.py</code> (<code>JobUi</code>, <code>ui_settings</code>), <code>module.toml</code> (defaults, <code>needs</code>, <code>packages</code>)</li>
+<li><code>tests/</code> in this folder, on the <a href="../../api/testkit.html">test kit</a> only: <code>test_job_search.py</code> (the agent, its menu, the job UI, its config under <code>module.toml</code>, cv left off at start, <code>job.tailor_cv</code> turning a fake cv on, a Deny, a failure and the <code>cv_wait</code> timeout), <code>test_cv_events.py</code> (cv's named events) and <code>test_layout.py</code>. The stand-in job UI is <code>fake_job_ui.py</code> in the test kit (<code>FAKE_JOB_UI</code>); <code>CompanionApp</code>'s command-line mode is tested in <code>tests/test_app_kit.py</code></li>
 <li><code>docs/</code>: this overview, <a href="architecture.html">Architecture</a>, <a href="tools.html">Tools</a> (generated from its menu), <a href="job-project.html">the job project</a>, and <code>docs.toml</code> (its docs tab and group)</li>
 </ul>
 <footer>Generated from <code>src/assistant/modules/job_search/docs/README.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>

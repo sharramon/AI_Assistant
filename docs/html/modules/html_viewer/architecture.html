@@ -52,7 +52,7 @@
 </tbody>
 </table>
 <h2 id="events">Events</h2>
-<p>Both are <a href="../../api/messaging.html#moduleevent"><code>ModuleEvent</code></a>s, published with <code>ctx.publish_named</code> and declared in the manifest's <code>publishes_named</code>. A listener subscribes by name (<code>ctx.subscribe_named</code>) and reads the plain JSON <code>data</code>, so no type of the viewer's is in the core's contracts, and a listener needs no import of this module (moved out of the contracts 2026-11-13; they were <code>ViewerTabsChanged</code> and <code>ViewerClip</code>).</p>
+<p>Both are <a href="../../api/messaging.html#moduleevent"><code>ModuleEvent</code></a>s, published with <code>ctx.publish_named</code> and declared in the manifest's <code>publishes_named</code>. A listener subscribes by name (<code>ctx.subscribe_named</code>) and reads the plain JSON <code>data</code>, so no type of the viewer's is in the core's contracts, and a listener needs no import of this module.</p>
 <table>
 <thead>
 <tr>
@@ -80,10 +80,53 @@
 <p>A snip dropped before it's sent (the × on its thumbnail) is the temp UI's own event, <code>temp_ui.clip_dropped</code>, and an image pasted into the chat box is <code>temp_ui.clip</code>, with the same data as <code>html_viewer.clip</code> (<a href="../temp_ui/architecture.html">temp_ui</a>).</p>
 <h2 id="owns-and-launches">Owns and launches</h2>
 <ul>
-<li><strong>Launches the viewer app</strong> on the first show request, through <a href="../../api/app_kit.html#companionapp"><code>CompanionApp</code></a> (<code>python -m html_viewer</code>, port 8766), and quits it when the module stops. The app is <code>app/html_viewer/</code> in this module's folder: the core puts that <code>app/</code> folder on the import path (<a href="../../api/core.html#loader"><code>add_app_folders</code></a>), and the launch passes it on as the first <code>PYTHONPATH</code> entry (<a href="../../api/app_kit.html#companionapp"><code>launch_env</code></a>). A viewer you started yourself is left running. <strong>On a reload</strong> the running viewer is handed to the new copy (its window and tabs stay), unless the viewer's own code changed: then it's quit, even one you started, and the next page shown launches the new code.</li>
+<li><strong>Launches the viewer app</strong> on the first show request, through <a href="../../api/app_kit.html#companionapp"><code>CompanionApp</code></a> (<code>python -m html_viewer</code>, port 8766, ping <code>/api/ping</code>, quit <code>/api/quit</code>), and quits it when the module stops. The app is <code>app/html_viewer/</code> in this module's folder: the core puts that <code>app/</code> folder on the import path (<a href="../../api/core.html#loader"><code>add_app_folders</code></a>), and the launch passes it on as the first <code>PYTHONPATH</code> entry (<a href="../../api/app_kit.html#companionapp"><code>launch_env</code></a>). A viewer you started yourself is left running, and its tabs are followed from the module's start. <strong>On a reload</strong> the running viewer is handed to the new copy (its window and tabs stay; <code>CompanionHandover</code>), unless the viewer's own code changed: then it's quit, even one you started, and the next page shown launches the new code.</li>
 <li><strong>The app owns</strong> the tabs, highlights, snips, editing and saving, including writing text edits back to a generated page's Markdown source (<code>generated</code> folders).</li>
 </ul>
 <h2 id="inner-workings">Inner workings</h2>
+<pre><code class="language-mermaid">classDiagram
+    direction LR
+    class HtmlViewerModule {
+        &lt;&lt;thin module&gt;&gt;
+        in module.py
+        +show(path, front) Result
+        +highlight(path, text, heading, front) Result
+        +tabs() Result
+        +export_state() the running viewer
+        -_ensure_running()
+        -_follow() starts the relay task
+        -_relay() reads /api/events
+        -_relay_snip(item) copies the PNG
+    }
+    class PageOpener {
+        &lt;&lt;IPageOpener&gt;&gt;
+        in module.py
+        +open(path, quote, heading, front) Result
+    }
+    class CompanionHandover {
+        in app_kit
+        +app: CompanionApp
+        +export()
+        +stop()
+    }
+    class CompanionApp {
+        in app_kit
+        +ensure_running() bool
+        +ping() bool
+        +call(method, path, body) dict
+        +events(path) stream
+    }
+    class ViewerServer {
+        &lt;&lt;viewer app&gt;&gt;
+        in app/html_viewer/viewer.py
+        HTTP API · event stream · the window
+    }
+    PageOpener --&gt; HtmlViewerModule : show · highlight
+    HtmlViewerModule --&gt; CompanionHandover
+    CompanionHandover --&gt; CompanionApp
+    CompanionApp ..&gt; ViewerServer : python -m html_viewer · HTTP
+</code></pre>
+<p>In the diagram, <code>PageOpener</code> is the code's <code>_PageOpener</code>: the leading underscore is left out of a class's name there.</p>
 <pre><code class="language-mermaid">flowchart LR
     Talker[&quot;&lt;b&gt;Talker&lt;/b&gt;&lt;br/&gt;SHOW tags&quot;]
     Main[&quot;&lt;b&gt;Main Assistant&lt;/b&gt;&lt;br/&gt;SHOW lines (SessionTaskAgent)&quot;]
@@ -92,7 +135,7 @@
     subgraph HV[&quot;html_viewer (thin module)&quot;]
         Tools[&quot;tools&lt;br/&gt;open · highlight · tabs&quot;]
         Opener[&quot;IPageOpener&lt;br/&gt;(_PageOpener)&quot;]
-        Relay[&quot;event relay&quot;]
+        Relay[&quot;event relay&lt;br/&gt;(_relay)&quot;]
     end
     subgraph App[&quot;viewer app (own program, port 8766)&quot;]
         Api[&quot;HTTP API&quot;]
@@ -113,6 +156,37 @@
     Relay -- &quot;html_viewer.tabs_changed · html_viewer.clip&quot; --&gt; Talker
     Relay -- &quot;html_viewer.clip&quot; --&gt; UI
 </code></pre>
+<p>What each tool calls in the app:</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>App call</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>viewer.open(path, front)</code></td>
+<td><code>POST /api/open</code> <code>{"path", "front"}</code>, after <code>ensure_running</code></td>
+<td>the app's answer (<code>tab</code>, <code>path</code>, <code>reloaded</code>); <code>invalid_arguments</code> if the file doesn't exist; <code>failed</code>, retryable, if the viewer isn't available</td>
+</tr>
+<tr>
+<td><code>viewer.highlight(path, text, heading, front)</code></td>
+<td><code>POST /api/highlight</code></td>
+<td><code>tab</code>, <code>path</code>, <code>found</code>, <code>matches</code>; <code>found</code> false when the text isn't on the page (the file is open, nothing marked)</td>
+</tr>
+<tr>
+<td><code>viewer.tabs()</code></td>
+<td><code>GET /api/tabs</code>, only if the viewer answers its ping</td>
+<td>per tab <code>path</code>, <code>active</code>, <code>unsaved</code>, <code>highlights</code> (the quoted texts); an empty list when the viewer isn't running</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The relay</strong> (<code>_relay</code>, one task named <code>html_viewer:relay</code>) reads <code>/api/events</code>. A <code>tabs</code> item becomes <code>html_viewer.tabs_changed</code>, published only when the tabs, the active one or the highlights differ from the last one sent. A <code>snip</code> item's PNG is copied into <code>&lt;launch log folder&gt;/snips/</code> and published as <code>html_viewer.clip</code> (if the copy fails, with the viewer's own temporary path). The other items (<code>reload</code>, <code>changed</code>) are for the page only.</li>
+<li><strong>Paths</strong> are resolved to full paths in the module before they reach the app.</li>
+</ul>
 <p>The app is built as state, commands and a view (<a href="viewer-app.html#architecture-state-commands-view">architecture</a>); the module only translates between the core's messages and the app's API.</p>
 <footer>Generated from <code>src/assistant/modules/html_viewer/docs/architecture.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
 </main>

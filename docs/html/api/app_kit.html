@@ -12,14 +12,14 @@
 <nav data-root="../" data-page="api/app_kit.html"></nav>
 <main>
 <h1 id="app-kit">App kit</h1>
-<p>Helpers shared by the main app <strong>and</strong> the independent apps (the HTML viewer, the voice service). All items: <code>from app_kit import ...</code>. Standard library only; never imports <code>assistant</code>. Every item is reusable and listed in the <a href="reusable.html">reusable parts index</a>. Back to the <a href="index.html">API index</a>. Why it exists: <a href="../architecture/reusable-parts.html">Reusable parts</a>.</p>
+<p>Helpers shared by the main app <strong>and</strong> the independent apps (the HTML viewer, the voice service, the CV Tool). All items: <code>from app_kit import ...</code>. Standard library only; never imports <code>assistant</code>. Every item is reusable and listed in the <a href="reusable.html">reusable parts index</a>. Back to the <a href="index.html">API index</a>. Why it exists: <a href="../architecture/reusable-parts.html">Reusable parts</a>.</p>
 <blockquote>
-<p><strong>Status: built (2026-11-02).</strong> Tested in <code>tests/test_app_kit.py</code>, which also checks that <code>app_kit</code> never imports <code>assistant</code>.</p>
+<p><strong>Status: built.</strong> Tested in <code>tests/test_app_kit.py</code>, which also checks that <code>app_kit</code> never imports <code>assistant</code>.</p>
 </blockquote>
 <h2 id="window"><code>window</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>temp_ui</code> (open, close, <code>flash_window</code>), the HTML viewer app (<code>viewer.py</code>: open, close, raise; <code>snip.py</code>: <code>devtools_port</code>), the CV Tool app (<code>cv_tool/server.py</code>: open, raise, close; <code>window_profile("cv_tool")</code>)</p>
-<p><code>from app_kit.window import open_app_window, close_app_windows, raise_window, flash_window, devtools_port</code></p>
-<p>One copy of the Edge app-window code, merged from <code>assistant/infra/app_window.py</code> and <code>html_viewer/window.py</code> (both removed). Not re-exported from <code>assistant.infra</code>.</p>
+<p><strong>Reusable</strong> · Used by: <code>temp_ui</code> (open, close, <code>flash_window</code>), <code>voice_notes</code> (open, close), <code>job_search</code> (<code>ui.py</code>: open, close, <code>EDGE</code>), the HTML viewer app (<code>viewer.py</code>: open, close, raise; <code>snip.py</code>: <code>devtools_port</code>), the CV Tool app (<code>cv_tool/server.py</code>: open, raise, close; <code>window_profile("cv_tool")</code>)</p>
+<p><code>from app_kit.window import open_app_window, close_app_windows, raise_window, flash_window, devtools_port, window_profile, EDGE</code></p>
+<p>The one copy of the Edge app-window code. Not re-exported from <code>app_kit</code> or <code>assistant.infra</code>.</p>
 <table>
 <thead>
 <tr>
@@ -38,11 +38,11 @@
 </tr>
 <tr>
 <td><code>raise_window(pid, title) -&gt; bool</code></td>
-<td>Bring the window to the front, restoring it if minimized: the Edge window owned by <code>pid</code>, else one whose title ends with <code>title</code>. Windows only; elsewhere it returns <code>True</code> (it can't tell)</td>
+<td>Bring the window to the front, restoring it if minimized: the Edge window owned by <code>pid</code>, else one whose title ends with <code>title</code>. Returns whether it found one. Windows only; elsewhere it returns <code>True</code> (it can't tell)</td>
 </tr>
 <tr>
 <td><code>flash_window(pid, title) -&gt; bool</code></td>
-<td>Flash the window's taskbar button (and caption) until you bring it to the front (<code>FlashWindowEx</code>, <code>FLASHW_ALL | FLASHW_TIMERNOFG</code>), finding it as <code>raise_window</code> does. Does nothing while it's already in front. Returns whether it flashed; <code>False</code> elsewhere than Windows or with no window. Blocking but short; <code>temp_ui</code> calls it with <code>asyncio.to_thread</code> (built 2026-11-10)</td>
+<td>Flash the window's taskbar button (and caption) until you bring it to the front (<code>FlashWindowEx</code>, <code>FLASHW_ALL | FLASHW_TIMERNOFG</code>), finding it as <code>raise_window</code> does. Does nothing while it's already in front. Returns whether it flashed; <code>False</code> elsewhere than Windows or with no window. Blocking but short; <code>temp_ui</code> calls it with <code>asyncio.to_thread</code></td>
 </tr>
 <tr>
 <td><code>devtools_port(profile) -&gt; int | None</code></td>
@@ -50,7 +50,11 @@
 </tr>
 <tr>
 <td><code>window_profile(name) -&gt; Path</code></td>
-<td><strong>♻</strong> The window's own profile folder, <code>%LOCALAPPDATA%\AI_Assistant\&lt;name&gt;_window</code>, built once (it was built four times). Used by: <code>temp_ui</code>, <code>voice_notes</code>, the <code>html_viewer</code> module and app (built 2026-11-08)</td>
+<td><strong>♻</strong> The window's own profile folder, <code>%LOCALAPPDATA%\AI_Assistant\&lt;name&gt;_window</code> (under the home folder when there's no <code>LOCALAPPDATA</code>). Used by: <code>temp_ui</code>, <code>voice_notes</code>, <code>job_search</code>, the <code>html_viewer</code> module and app, the CV Tool app</td>
+</tr>
+<tr>
+<td><code>EDGE</code></td>
+<td>The paths Edge may be installed at. <code>job_search</code> checks them, so its job UI never opens as a browser tab</td>
 </tr>
 </tbody>
 </table>
@@ -59,24 +63,24 @@
 </code></pre>
 <p><strong>Defined in:</strong> <code>src/app_kit/window.py</code></p>
 <h2 id="load_layered"><code>load_layered</code></h2>
-<p><strong>Reusable</strong> · Used by: <a href="infra.html#load_config"><code>assistant.infra.load_config</code></a> (each <code>config/&lt;name&gt;.toml</code> with its <code>.local</code>), <code>voice_service</code> (<code>config.py</code>: <code>voice_service.toml</code> beside its code and its <code>.local.toml</code>)</p>
+<p><strong>Reusable</strong> · Used by: <a href="infra.html#load_config"><code>assistant.infra.load_config</code></a> (each <code>config/&lt;name&gt;.toml</code> with its <code>.local</code>), <code>voice_service</code> (<code>config.py</code>: <code>voice_service.toml</code> beside its code and its <code>.local.toml</code>), the CV Tool app (<code>cv_tool/server.py</code>), the HTML viewer app (<code>viewer.py</code>)</p>
 <p><code>load_layered(base: str | Path, local: str | Path | None = None) -&gt; dict[str, Any]</code></p>
-<p>Load the TOML file <code>base</code>, then deep-merge <code>local</code> over it if it exists (default: <code>base</code> with <code>.local</code> before the suffix, e.g. <code>voice_service.local.toml</code>). Tables merge key by key; other values, lists included, are replaced.</p>
+<p>Load the TOML file <code>base</code>, then deep-merge <code>local</code> over it if it exists (default: <a href="#local_path"><code>local_path(base)</code></a>, e.g. <code>voice_service.local.toml</code>). Tables merge key by key; other values, lists included, are replaced.</p>
 <p><strong>Raises:</strong> <code>FileNotFoundError</code> if <code>base</code> is missing; <code>tomllib.TOMLDecodeError</code> for invalid TOML.</p>
 <p><strong>Defined in:</strong> <code>src/app_kit/config.py</code></p>
 <h2 id="local_path"><code>local_path</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>load_layered</code> (its default <code>local</code>), <code>voice_service</code> (<code>server.py</code>: the engine watch reads both files)</p>
+<p><strong>Reusable</strong> · Used by: <code>load_layered</code> (its default <code>local</code>), <code>load_config</code> (a module's <code>.local</code> file), <code>voice_service</code> (<code>server.py</code>: the engine watch reads both files)</p>
 <p><code>local_path(base: str | Path) -&gt; Path</code></p>
-<p>The local override's path for <code>base</code>: <code>.local</code> before the suffix (<code>voice_service.toml</code> → <code>voice_service.local.toml</code>). Added 2026-11-03.</p>
+<p>The local override's path for <code>base</code>: <code>.local</code> before the suffix (<code>voice_service.toml</code> → <code>voice_service.local.toml</code>).</p>
 <p><strong>Defined in:</strong> <code>src/app_kit/config.py</code></p>
 <h2 id="merge"><code>merge</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>load_layered</code> (the <code>.local</code> override), <code>load_config</code> (the <code>config/</code> layers), the core's <code>App</code> (a module's <code>module.toml</code> defaults under its <code>[modules.&lt;id&gt;]</code> section)</p>
+<p><strong>Reusable</strong> · Used by: <code>load_layered</code> (the <code>.local</code> override), <code>load_config</code> (the <code>config/</code> layers), the core's <code>App</code> (a module's <code>module.toml</code> defaults under its <code>[modules.&lt;id&gt;]</code> section), the CV Tool app and the HTML viewer app (their defaults under their own TOML), the test kit's <code>module_config</code></p>
 <p><code>merge(base: dict[str, Any], override: dict[str, Any]) -&gt; dict[str, Any]</code></p>
-<p><code>override</code> deep-merged over <code>base</code>, as a new dict: tables merge key by key; other values, lists included, are replaced. Neither input is changed. Added 2026-11-06.</p>
+<p><code>override</code> deep-merged over <code>base</code>, as a new dict: tables merge key by key; other values, lists included, are replaced. Neither input is changed.</p>
 <p><strong>Defined in:</strong> <code>src/app_kit/config.py</code></p>
 <h2 id="module_docs"><code>module_docs</code></h2>
 <p><strong>Reusable</strong> · Used by: the core's <code>App</code> (<code>modules.docs</code>), <code>scripts/build_docs.py</code> (publishes each module's own docs)</p>
-<p>A module's (or an app's) own docs folder, <code>&lt;its folder&gt;/docs/</code>: the three standard pages (<code>README.md</code> overview, <code>architecture.md</code>, <code>tools.md</code> generated from its menu), optional Markdown and HTML pages, images, and an optional <code>docs.toml</code>. Every page shows in the docs' standard layout; an HTML page opens inside <code>frame.html</code>. Standard library only. Added 2026-11-06. <code>from app_kit.module_docs import ...</code></p>
+<p>A module's (or an app's) own docs folder, <code>&lt;its folder&gt;/docs/</code>: the three standard pages (<code>README.md</code> overview, <code>architecture.md</code>, <code>tools.md</code> generated from its menu), optional Markdown and HTML pages, images, and an optional <code>docs.toml</code>. Every page shows in the docs' standard layout; an HTML page opens inside <code>frame.html</code>. Standard library only. <code>from app_kit.module_docs import ...</code></p>
 <table>
 <thead>
 <tr>
@@ -95,7 +99,7 @@
 </tr>
 <tr>
 <td><code>page_title(page) -&gt; str</code></td>
-<td>A Markdown page's first <code>#</code> heading, an HTML page's <code>&lt;title&gt;</code>, else the file name</td>
+<td>A Markdown page's first <code>#</code> heading, an HTML page's <code>&lt;title&gt;</code>, else the file name without its suffix</td>
 </tr>
 <tr>
 <td><code>tools_page(title, specs, notes="", intro="") -&gt; str</code></td>
@@ -110,8 +114,8 @@
 <td><code>{"README.md": "Overview", "architecture.md": "Architecture", "tools.md": "Tools"}</code>: the required pages and their sidebar names</td>
 </tr>
 <tr>
-<td><code>DOCS_DIR</code>, <code>SETTINGS_FILE</code>, <code>SETTINGS_KEYS</code>, <code>TOOLS_FILE</code>, <code>TOOLS_START</code>, <code>TOOLS_END</code></td>
-<td><code>"docs"</code>, <code>"docs.toml"</code>, its keys, <code>"tools.md"</code>, and the tools page's markers</td>
+<td><code>DOCS_DIR</code>, <code>SETTINGS_FILE</code>, <code>SETTINGS_KEYS</code>, <code>PAGE_SUFFIXES</code>, <code>TOOLS_FILE</code>, <code>TOOLS_START</code>, <code>TOOLS_END</code></td>
+<td><code>"docs"</code>, <code>"docs.toml"</code>, its keys, <code>(".md", ".html")</code>, <code>"tools.md"</code>, and the tools page's markers</td>
 </tr>
 </tbody>
 </table>
@@ -144,10 +148,10 @@
 </table>
 <p><strong>Defined in:</strong> <code>src/app_kit/module_docs.py</code></p>
 <h2 id="companionapp"><code>CompanionApp</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>html_viewer</code> module (launch, calls, the relay of the viewer's event stream, handover or restart on reload); <code>voice_in</code> (launch on the first mic click, <code>/health</code> calls, quit at stop if it launched it, handover or restart on reload); any app that launches <code>voice_service</code>; the <code>cv</code> module (<code>tool.py</code>, through <code>CompanionHandover</code>: the CV Tool on port 8771, ping <code>/api/ping</code>, quit <code>/api/quit</code>, handover or restart on reload); <code>job_search</code> (<code>ui.py</code>, through <code>CompanionHandover</code>: the job project's job UI on port 8781 by its command line, <code>plain_ping</code> on <code>/tracker</code>, <code>quit=None</code>; built 2026-11-10)</p>
+<p><strong>Reusable</strong> · Used by, each through <code>CompanionHandover</code>: the <code>html_viewer</code> module (launch, calls, the relay of the viewer's event stream; ping <code>/api/ping</code>); <code>voice_in</code> (launch on the first mic click, ping <code>/health</code>, quit <code>/quit</code>); the <code>cv</code> module (<code>tool.py</code>: the CV Tool on port 8771, ping <code>/api/ping</code>); <code>job_search</code> (<code>ui.py</code>: the job project's job UI on port 8781 by its command line, <code>plain_ping</code> on its page, <code>quit=None</code>)</p>
 <p><code>CompanionApp(module: str, host: str, port: int, *, ping: str, args: Sequence[str] = (), start_timeout: float = 20.0, quit: str | None = "/api/quit", name: str | None = None, log: Logger | None = None, command: Sequence[str] | None = None, plain_ping: bool = False)</code></p>
 <p>Launches and talks to a local <a href="../architecture/reusable-parts.html#companion-app-checklist">companion app</a>. Relies on its convention: the ping answers <code>{"app": "&lt;name&gt;", ...}</code> (<code>name</code> defaults to <code>module</code>), and a JSON <code>POST</code> to <code>quit</code> quits it.</p>
-<p><strong>An app outside the convention</strong> (built 2026-11-10 for the job UI, a script of another project): <code>command</code> is its whole command line in place of <code>python -m &lt;module&gt;</code> (<code>args</code> follow it; <code>code_changed()</code> is then always False, so a reload hands it over); <code>plain_ping=True</code> takes any 200 answer from the ping path as alive, with no name check (<code>last_answer</code> is <code>{"status": 200}</code>); <code>quit=None</code> means it has no quit call: <code>stop</code> ends the process it launched at once and leaves one it found running. <code>CompanionHandover</code> passes these on, and its handover key includes <code>command</code>.</p>
+<p><strong>An app outside the convention</strong> (the job UI, a script of another project): <code>command</code> is its whole command line in place of <code>python -m &lt;module&gt;</code> (<code>args</code> follow it; <code>code_changed()</code> is then always False, so a reload hands it over); <code>plain_ping=True</code> takes any 200 answer from the ping path as alive, with no name check (<code>last_answer</code> is <code>{"status": 200}</code>); <code>quit=None</code> means it has no quit call: <code>stop</code> ends the process it launched at once and leaves one it found running. <code>CompanionHandover</code> passes these on, and its handover key includes <code>command</code>.</p>
 <table>
 <thead>
 <tr>
@@ -162,7 +166,7 @@
 </tr>
 <tr>
 <td><code>async ensure_running() -&gt; bool</code></td>
-<td>Ping; if nothing answers, launch <code>python -m &lt;module&gt; &lt;args&gt;</code> (with <code>launch_env</code>: its package's folder first on <code>PYTHONPATH</code>) (or <code>&lt;command&gt; &lt;args&gt;</code>) with no console and poll every 100 ms until <code>start_timeout</code>. Returns whether it launched it now. Raises <code>OSError</code> if the process exits early, <code>TimeoutError</code> if it never answers</td>
+<td>Ping; if nothing answers, launch <code>python -m &lt;module&gt; &lt;args&gt;</code> (with <code>launch_env</code>: its package's folder first on <code>PYTHONPATH</code>) or <code>&lt;command&gt; &lt;args&gt;</code>, with no console, and poll every 100 ms until <code>start_timeout</code>. Returns whether it launched it now. Raises <code>OSError</code> if the process exits early, <code>TimeoutError</code> if it never answers</td>
 </tr>
 <tr>
 <td><code>async call(method, path, body=None, *, timeout=10) -&gt; dict</code></td>
@@ -170,7 +174,7 @@
 </tr>
 <tr>
 <td><code>async events(path) -&gt; AsyncIterator[dict]</code></td>
-<td>Read its event stream (server-sent events), one JSON event at a time, until it ends. Raises <code>OSError</code> if it can't connect</td>
+<td>Read its event stream (server-sent events), one JSON event at a time, until it ends. Raises <code>OSError</code> if it can't connect, <code>ValueError</code> for an event that isn't JSON</td>
 </tr>
 <tr>
 <td><code>async stop(adopted=False)</code></td>
@@ -178,7 +182,7 @@
 </tr>
 <tr>
 <td><code>code_changed() -&gt; bool</code></td>
-<td>Whether the app's own source (its package's <code>.py</code> files) changed since this object launched it or first found it running. A reloading module uses it to decide between handing the app over and quitting it (built 2026-11-05)</td>
+<td>Whether the app's own source (its package's <code>.py</code> files) changed since this object launched it or first found it running. A reloading module uses it to decide between handing the app over and quitting it</td>
 </tr>
 <tr>
 <td><code>launched: bool</code></td>
@@ -186,17 +190,21 @@
 </tr>
 <tr>
 <td><code>last_answer: dict</code></td>
-<td>The last ping's answer (<code>{}</code> if none), so a caller needn't ping again (<code>voice_in</code> reads the service's state from it; built 2026-11-08)</td>
+<td>The last ping's answer (<code>{}</code> if none), so a caller needn't ping again (<code>voice_in</code> reads the service's state from it)</td>
 </tr>
 <tr>
 <td><code>process</code></td>
 <td>The process it launched, or <code>None</code></td>
 </tr>
+<tr>
+<td><code>module</code>, <code>name</code>, <code>host</code>, <code>port</code>, <code>url</code>, <code>args</code>, <code>command</code></td>
+<td>What it was built with; <code>url</code> is <code>http://&lt;host&gt;:&lt;port&gt;</code></td>
+</tr>
 </tbody>
 </table>
 <p><code>source_stamp(module) -&gt; (int, int) | None</code> (in <code>app_kit.companion</code>): the fingerprint <code>code_changed</code> compares, the newest <code>.py</code> mtime and the file count, found without importing the package.</p>
-<p><strong>The app's folder on the child's path</strong> (♻ Used by: <code>ensure_running</code> for every <code>python -m &lt;module&gt;</code> launch, so the CV Tool from <code>cv/app/</code> and the HTML viewer from <code>html_viewer/app/</code>; <code>tests/test_module_folders.py</code>; built 2026-11-13). <code>package_root(module) -&gt; Path | None</code>: the folder the package is found in on this process's import path (<code>src/</code>, or a module's <code>app/</code> folder that the core put there with <a href="core.html#loader"><code>add_app_folders</code></a>), without importing it. <code>launch_env(module, base=None) -&gt; dict</code>: <code>base</code> (default <code>os.environ</code>) with that folder first on <code>PYTHONPATH</code>, the rest kept. Both in <code>app_kit.companion</code>. A <code>command</code> launch gets no change.</p>
-<p><strong>Reload with new code: <code>CompanionHandover</code></strong> (♻ Used by: <code>voice_in</code>, <code>html_viewer</code>; built 2026-11-08). <code>CompanionHandover(handover, module, host, port, *, args=(), label="", log=..., **app_kwargs)</code> takes the <code>CompanionApp</code> the module's last copy handed over (<code>ctx.handover</code>), or makes a new one. <code>app</code> is that <code>CompanionApp</code>; <code>export()</code> (the module's <code>export_state</code>) hands it over unless <code>code_changed()</code>, and if it changed returns nothing and marks it to quit; <code>stop()</code> (the module's <code>stop</code>) quits it unless it was handed over. It's its own class, not methods on <code>CompanionApp</code>, because the handed-over and restart flags belong to each module copy while the <code>CompanionApp</code> object moves between copies.</p>
+<p><strong>The app's folder on the child's path</strong> (♻ Used by: <code>ensure_running</code> for every <code>python -m &lt;module&gt;</code> launch, so the CV Tool from <code>cv/app/</code> and the HTML viewer from <code>html_viewer/app/</code>; <code>tests/test_module_folders.py</code>). <code>package_root(module) -&gt; Path | None</code>: the folder the package is found in on this process's import path (<code>src/</code>, or a module's <code>app/</code> folder that the core put there with <a href="core.html#loader"><code>add_app_folders</code></a>), without importing it. <code>launch_env(module, base=None) -&gt; dict</code>: <code>base</code> (default <code>os.environ</code>) with that folder first on <code>PYTHONPATH</code>, the rest kept. Both in <code>app_kit.companion</code>. A <code>command</code> launch gets no change.</p>
+<p><strong>Reload with new code: <code>CompanionHandover</code></strong> (♻ Used by: <code>voice_in</code>, <code>html_viewer</code>, <code>cv</code>, <code>job_search</code>). <code>CompanionHandover(handover, module, host, port, *, args=(), label=None, log=..., **app_kwargs)</code> takes the <code>CompanionApp</code> the module's last copy handed over (<code>ctx.handover</code>) if it would launch it the same way (same module, host, port, args and command), or makes a new one. <code>app</code> is that <code>CompanionApp</code>; <code>export()</code> (the module's <code>export_state</code>) hands it over unless <code>code_changed()</code>, and if it changed returns nothing and marks it to quit; <code>stop()</code> (the module's <code>stop</code>) quits it unless it was handed over. It's its own class, not methods on <code>CompanionApp</code>, because the handed-over and restart flags belong to each module copy while the <code>CompanionApp</code> object moves between copies.</p>
 <p><strong>Example</strong></p>
 <pre><code>app = CompanionApp("voice_service", "127.0.0.1", 8767, ping="/health", log=ctx.log)
 await app.ensure_running()
@@ -205,7 +213,7 @@ await app.stop()
 </code></pre>
 <p><strong>Defined in:</strong> <code>src/app_kit/companion.py</code></p>
 <h2 id="local_guard"><code>local_guard</code></h2>
-<p><strong>Reusable</strong> · Used by: <code>voice_service</code> (<code>server.py</code>: the <code>LocalOnly</code> guard on every request and WebSocket; <code>__main__.py</code>: refuses a non-local <code>--host</code>), HTML viewer app (<code>viewer.py</code>: every request; <code>ViewerServer</code> refuses a non-local host), the CV Tool app (<code>cv_tool/server.py</code>: every request, refuses a non-local host), the <code>cv</code> module (<code>LOOPBACK_HOSTS</code> for <code>tool.host</code>) · built 2026-11-08</p>
+<p><strong>Reusable</strong> · Used by: <code>voice_service</code> (<code>server.py</code>: the <code>LocalOnly</code> guard on every request and WebSocket; <code>__main__.py</code>: refuses a non-local <code>--host</code>), HTML viewer app (<code>viewer.py</code>: every request; <code>ViewerServer</code> refuses a non-local host), the CV Tool app (<code>cv_tool/server.py</code>: every request, refuses a non-local host), the <code>cv</code> module (<code>LOOPBACK_HOSTS</code> for <code>tool.host</code>), <code>temp_ui</code> and <code>voice_notes</code> (their pages: <code>local_request</code> on every request)</p>
 <p><code>from app_kit import LOOPBACK_HOSTS, require_loopback, local_request</code></p>
 <p>Refuse other hosts and other origins: the check every local <a href="../architecture/reusable-parts.html#companion-app-checklist">companion app</a> uses. A web page you visit can reach a local app by DNS rebinding (its own name pointing at <code>127.0.0.1</code>, so the <code>Host</code> header names another site) or as a cross-site request or WebSocket (the browser sends its <code>Origin</code>); these refuse both. Programs that aren't browsers send no <code>Origin</code>, so they pass with a local <code>Host</code>.</p>
 <table>
