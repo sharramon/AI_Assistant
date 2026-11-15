@@ -101,6 +101,7 @@ import time
 import webbrowser
 from collections import deque
 from datetime import datetime
+from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -784,7 +785,7 @@ class TempUIModule(ModuleProtocol):
             subprocess.Popen(["xdg-open", str(folder)])
 
     async def _respond(self, writer: asyncio.StreamWriter, status: int, content_type: str, body: bytes) -> None:
-        reason = {200: "OK", 204: "No Content", 404: "Not Found"}[status]
+        reason = HTTPStatus(status).phrase  # the standard phrases: a refused request (403) gets its answer too
         writer.write(
             f"HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\n"
             f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode() + body

@@ -412,3 +412,23 @@ async def test_chats_are_kept_per_tab_and_say_names_its_tab():
         assert (await asyncio.wait_for(inputs.get(), 2)).agent_id == ui._focus  # the focus's
     finally:
         await app.stop()
+
+
+async def test_a_request_from_another_host_or_origin_gets_a_403():
+    # The local guard's refusal is a real answer, not a closed connection (temp_ui's `_respond`).
+    config = {"modules": {"enabled": ["temp_ui"], "temp_ui": {"port": 0, "window": "none"}}, "core": {}}
+    app = App([TempUIModule], config)
+    await app.start()
+    try:
+        port = ui_port(app)
+        foreign = (b"Host: evil.example\r\n", b"Host: 127.0.0.1:%d\r\nOrigin: https://evil.example\r\n" % port)
+        for headers in foreign:
+            reader, writer = await request(port, b"GET / HTTP/1.1\r\n" + headers + b"\r\n")
+            answer = await reader.read()
+            writer.close()
+            assert answer.startswith(b"HTTP/1.1 403 Forbidden\r\n") and answer.endswith(b"\r\n\r\nForbidden"), answer
+        reader, writer = await request(port, b"GET / HTTP/1.1\r\n\r\n")  # its own page still gets the page
+        assert (await reader.read()).startswith(b"HTTP/1.1 200 OK\r\n")
+        writer.close()
+    finally:
+        await app.stop()

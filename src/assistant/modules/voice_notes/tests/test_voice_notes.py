@@ -253,3 +253,23 @@ async def test_chat_mic_pressed_while_notes_is_on(both):
         assert [t.text for t in rec.of(VoiceTranscript) if t.correlation_id == notes_sid and t.final] == [""]
     finally:
         notes_writer.close()
+
+
+async def test_a_request_from_another_host_or_origin_gets_a_403():
+    # The local guard's refusal is a real answer, not a closed connection (voice_notes's `_respond`).
+    config = {"modules": {"enabled": ["voice_notes", "voice_in"], "voice_notes": NONE}, "core": {}}
+    app = App([VoiceNotesModule, FakeVoiceIn], config)
+    await app.start()
+    try:
+        port = port_of(app, "voice_notes")
+        foreign = (b"Host: evil.example\r\n", b"Host: 127.0.0.1:%d\r\nOrigin: https://evil.example\r\n" % port)
+        for headers in foreign:
+            reader, writer = await request(port, b"GET / HTTP/1.1\r\n" + headers + b"\r\n")
+            answer = await reader.read()
+            writer.close()
+            assert answer.startswith(b"HTTP/1.1 403 Forbidden\r\n") and answer.endswith(b"\r\n\r\nForbidden"), answer
+        reader, writer = await request(port, b"GET / HTTP/1.1\r\n\r\n")  # its own page still gets the page
+        assert (await reader.read()).startswith(b"HTTP/1.1 200 OK\r\n")
+        writer.close()
+    finally:
+        await app.stop()

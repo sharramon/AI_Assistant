@@ -454,6 +454,9 @@ def _handler(viewer: ViewerServer) -> type[BaseHTTPRequestHandler]:
                 self._send(404, "text/plain", b"Not found")
 
         def do_POST(self) -> None:
+            # Read the body first: refusing (403, 415) with it unread and closing resets the connection
+            # on Windows, and the client sees an abort instead of the answer.
+            raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
             if not self._host_ok():
                 return
             # JSON only: a web page can't send it here without the browser asking first (CORS).
@@ -461,7 +464,7 @@ def _handler(viewer: ViewerServer) -> type[BaseHTTPRequestHandler]:
                 self._send(415, "text/plain", b"JSON only")
                 return
             try:
-                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                body = json.loads(raw or b"{}")
                 answer = self._command(urlsplit(self.path).path, body)
             except ViewerError as exc:
                 self._json({"ok": False, "error": str(exc)}, 400)

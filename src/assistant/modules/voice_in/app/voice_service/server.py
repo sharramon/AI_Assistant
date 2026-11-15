@@ -242,7 +242,11 @@ def create_app(
             if forwarder is not None and not forwarder.done() and session is not None:
                 if slot.session is session:
                     slot.session = None
-                await asyncio.to_thread(session.abort)
-                forwarder.cancel()
+                try:
+                    # Shielded: if this handler is cancelled (the server closing) the abort still runs, so the
+                    # running piece is stopped and the mic closed instead of the call being dropped unstarted.
+                    await asyncio.shield(asyncio.to_thread(session.abort))
+                finally:
+                    forwarder.cancel()
 
     return app

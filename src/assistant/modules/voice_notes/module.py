@@ -31,6 +31,7 @@ import asyncio
 import json
 import subprocess
 import webbrowser
+from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -191,7 +192,7 @@ class VoiceNotesModule(ModuleProtocol):
             writer.close()
 
     async def _respond(self, writer: asyncio.StreamWriter, status: int, content_type: str, body: bytes) -> None:
-        reason = {200: "OK", 404: "Not Found"}[status]
+        reason = HTTPStatus(status).phrase  # the standard phrases: a refused request (403) gets its answer too
         writer.write(
             f"HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\n"
             f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode() + body
