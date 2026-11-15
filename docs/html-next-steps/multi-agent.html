@@ -172,7 +172,7 @@
 <li>Each agent has its own access list (its profile) and its own <code>PermissionMode</code>, Manual at every launch. Only you switch an agent to Auto, one agent at a time.</li>
 <li>Requests outside an agent's list become a card <strong>naming the agent and the action</strong>, answered with <code>AnswerPermission(task_id)</code> (already per task). Out of focus, the card is held behind the tab's <strong>!</strong> (see 5), so only the focused agent's cards are ever on screen. A spoken "yes" goes to the focused agent's card; if it has more than one open, the Talker asks which.</li>
 <li>The Main Assistant can start and message its own child tasks and suggest the focus. It can't answer their permission requests, change their mode, or move the focus itself.</li>
-<li>The planned <a href="permissions-handler.html">permissions handler</a> takes over these rules later; nothing here blocks it. A <code>risky</code> flag on menu items, checked once in <code>MenuTools</code>, is left for that handler.</li>
+<li>The planned <a href="archive/permissions-handler.html">permissions handler</a> takes over these rules later; nothing here blocks it. A <code>risky</code> flag on menu items, checked once in <code>MenuTools</code>, is left for that handler.</li>
 </ul>
 <p><strong>8. The agents' instructions.</strong> Every agent's prompt gets a shared block from <code>AgentProfile.prompt_block</code>, so no profile can miss it:</p>
 <ul>

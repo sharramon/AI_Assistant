@@ -18,7 +18,7 @@
 <p><strong>Design principle: design for future potential markets, not for the markets themselves today.</strong> Keep the hooks a market would need: manifest fields, declared permissions, process isolation, hot load and unload, version compatibility. Build no store features, no signing and no sandbox now.</p>
 <p><strong>Asked:</strong> the project should have the same architecture as an extension marketplace. Extensions can be completely unloaded and brand-new ones loaded, written by other people, so the core can't know what exists. Extensions, and the new interfaces they bring, must be hot swappable. No store now: development is done with a store in mind.</p>
 <p><strong>Short answer:</strong> half of it is built. The <strong>module half</strong> is built: a manifest, a menu, contracts, a directory, add, turn off and reload while running, access cards, one door, finding modules by folder. That makes it a plug-in system <em>for code in this repo</em>. The <strong>marketplace half</strong> isn't built: installing from outside the repo, a manifest you can read before running any code, strangers' code kept out of the app's process, new contracts while running, versions, and an uninstall that leaves nothing behind. <code>job_search</code> and <code>cv</code> follow the module pattern, but <code>cv</code>'s own Python reaches the network, your folders and LibreOffice from inside the app, with nothing declared or asked.</p>
-<p>Related: <a href="module-self-contained.html">self-contained modules</a> (layout, umbrellas), <a href="../html/architecture/permissions.html">permissions</a>, <a href="../html/architecture/modules.html">modules</a>, <a href="../html/architecture/core.html#runtime-module-control">core</a>.</p>
+<p>Related: <a href="archive/module-self-contained.html">self-contained modules</a> (layout, umbrellas), <a href="../html/architecture/permissions.html">permissions</a>, <a href="../html/architecture/modules.html">modules</a>, <a href="../html/architecture/core.html#runtime-module-control">core</a>.</p>
 <h2 id="decisions-2026-11-07">Decisions (2026-11-07)</h2>
 <ol>
 <li><strong>Strangers' code never runs in the app's process.</strong> How it's enforced: <a href="#trust-how-strangers-code-is-kept-out-of-the-apps-process">Trust</a>.</li>
@@ -29,7 +29,7 @@
 <li><strong><code>cv</code> is the pilot extension:</strong> the first one used to prove the setup works, end to end, before any other module is moved to it. Nothing in <code>cv</code> changes until the extension host is built.</li>
 <li><strong>Changed: new interfaces (contracts) load and swap while the app runs, with no restart.</strong> Extensions are hot swappable, contracts included. This <strong>overrides</strong> the current rule that "a new module that needs a new contract needs a restart" (<a href="../html/architecture/core.html#runtime-module-control">core</a>, <a href="../html/architecture/modules.html#hot-swap">modules</a>) for contracts brought by extensions. Design: <a href="#contracts-at-runtime-no-restart">Contracts at runtime</a>. The architecture pages change when this is built, not before.</li>
 <li><strong>No store and no signing now; built with a store in mind.</strong> The manifest carries <code>id</code>, <code>version</code>, <code>author</code>, <code>core_api</code> and a <code>checksum</code> slot from the start, so a store can be added later without a redesign.</li>
-<li><strong>Names can't clash by accident.</strong> Every extension command, event and contract name starts with the publisher and the extension id, then the interface name (<code>acme.cv.tailor.start</code>). A clash is refused at install and the second extension isn't loaded. Deliberate overlaps (several modules filling the same role, such as two voice modules) go through <a href="module-self-contained.html#umbrellas-modules-that-do-the-same-job-the-users-design-not-built-yet">umbrellas and their defaults</a>, never through shared names.</li>
+<li><strong>Names can't clash by accident.</strong> Every extension command, event and contract name starts with the publisher and the extension id, then the interface name (<code>acme.cv.tailor.start</code>). A clash is refused at install and the second extension isn't loaded. Deliberate overlaps (several modules filling the same role, such as two voice modules) go through <a href="archive/module-self-contained.html#umbrellas-modules-that-do-the-same-job-the-users-design-not-built-yet">umbrellas and their defaults</a>, never through shared names.</li>
 <li><strong>A repo module may use an interface only an extension provides as optional, never required.</strong> The core starts with no extensions at all. Example: the mic button asks for the <code>voice</code> role as optional and shows as unavailable when nothing fills it; the repo's own <code>voice_in</code> stays the default provider.</li>
 </ol>
 <h2 id="1-whats-built-against-marketplace-needs">1. What's built, against marketplace needs</h2>
@@ -45,7 +45,7 @@
 <tr>
 <td>Core doesn't know what exists</td>
 <td><strong>Mostly.</strong> Modules are found by folder; <code>__main__</code> names none. The core still names a few (reviewer <code>main_assistant</code>, "you" = <code>temp_ui</code>, reserved agent ids, the SHOW tag → <code>viewer.open</code>, <code>TALKER = "talker"</code>); umbrellas would fix that, designed only</td>
-<td><code>core/loader.py:152</code>, <code>core/permissions/handler.py:55,119</code>, <a href="module-self-contained.html#step-1-the-audit-what-lives-outside-each-modules-folder">self-contained note</a></td>
+<td><code>core/loader.py:152</code>, <code>core/permissions/handler.py:55,119</code>, <a href="archive/module-self-contained.html#step-1-the-audit-what-lives-outside-each-modules-folder">self-contained note</a></td>
 </tr>
 <tr>
 <td>Load a brand-new extension while running</td>
@@ -85,7 +85,7 @@
 <tr>
 <td>Same menu and tools page for every extension</td>
 <td><strong>Built for moved modules.</strong> <code>Menu</code> with checked arguments; the tools page is generated from the menu; three standard pages required. Every module has moved (2026-11-12), the eight once kept central too</td>
-<td><code>app_kit/module_docs.py</code>, <a href="module-self-contained.html#the-standard-docs-layout-decided-2026-11-06">standard layout</a></td>
+<td><code>app_kit/module_docs.py</code>, <a href="archive/module-self-contained.html#the-standard-docs-layout-decided-2026-11-06">standard layout</a></td>
 </tr>
 <tr>
 <td>An extension brings its own interfaces</td>
@@ -100,7 +100,7 @@
 <tr>
 <td>Package, download, install, update, signing, registry, version checks</td>
 <td><strong>None.</strong> One Python distribution holds everything; Python dependencies are extras in <code>pyproject.toml</code> (e.g. <code>voice</code>)</td>
-<td><a href="module-self-contained.html">self-contained note</a>, decision 6</td>
+<td><a href="archive/module-self-contained.html">self-contained note</a>, decision 6</td>
 </tr>
 </tbody>
 </table>
@@ -159,7 +159,7 @@
 <li><strong>Install, update, uninstall.</strong> Install means copying into <code>src/</code> and <code>AddModule</code>. No uninstall; no per-extension data folder, so the core can't know where an extension wrote.</li>
 <li><strong>Tracked work.</strong> The core can't end a module's tasks, threads or child processes; it relies on <code>stop()</code>. A process per extension fixes this for extensions (kill the process tree).</li>
 <li><strong>Same standard for everyone.</strong> The menu, the generated tools page and the three pages are built; needed is to make them a load-time rule for extensions, and links to the app's docs only through <code>[related]</code>.</li>
-<li><strong>Umbrellas and defaults.</strong> Designed in the <a href="module-self-contained.html#umbrellas-modules-that-do-the-same-job-the-users-design-not-built-yet">self-contained note</a>, not built. A marketplace needs them so the core's own needs (SHOW, the reviewer, "you") go to a default instead of a named module.</li>
+<li><strong>Umbrellas and defaults.</strong> Designed in the <a href="archive/module-self-contained.html#umbrellas-modules-that-do-the-same-job-the-users-design-not-built-yet">self-contained note</a>, not built. A marketplace needs them so the core's own needs (SHOW, the reviewer, "you") go to a default instead of a named module.</li>
 <li><strong>Shared parts across the process line.</strong> <code>ProfileAgent</code>, <code>request_access</code> and <code>CompanionApp</code> are imported Python today. An extension in its own process needs them through the host.</li>
 <li><strong>Store and signing:</strong> later (<a href="#decisions-2026-11-07">decision 8</a>); only the manifest fields now.</li>
 </ol>

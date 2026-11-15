@@ -23,6 +23,8 @@
         "../html/agents/index.html",
         "../html/agents/runtime.html",
         "../html/agents/self-improvement.html",
+        "../html/agents/prompt-only-rules.html",
+        "../html/agents/measuring.html",
         "../html/agents/spike.html",
         "../html/api/index.html",
         "../html/api/reusable.html",
@@ -113,6 +115,14 @@
             {
               "name": "Self-improvement",
               "href": "../html/agents/self-improvement.html"
+            },
+            {
+              "name": "Rules only a prompt enforces",
+              "href": "../html/agents/prompt-only-rules.html"
+            },
+            {
+              "name": "Measuring the agents",
+              "href": "../html/agents/measuring.html"
             },
             {
               "name": "Two-Claude spike",
@@ -354,7 +364,8 @@
         "../html/modules/console_io/tools.html",
         "../html/modules/temp_ui/index.html",
         "../html/modules/temp_ui/architecture.html",
-        "../html/modules/temp_ui/tools.html"
+        "../html/modules/temp_ui/tools.html",
+        "../html/modules/temp_ui/behaviour.html"
       ],
       "sep": false,
       "groups": [
@@ -406,6 +417,10 @@
             {
               "name": "Tools",
               "href": "../html/modules/temp_ui/tools.html"
+            },
+            {
+              "name": "temp_ui: behaviour",
+              "href": "../html/modules/temp_ui/behaviour.html"
             }
           ]
         },
@@ -423,6 +438,65 @@
             {
               "name": "AgentActivity (API)",
               "href": "../html/api/agents.html#agentactivity"
+            }
+          ]
+        },
+        {
+          "label": "App-wide",
+          "pages": [
+            {
+              "name": "Architecture overview",
+              "href": "../html/architecture/index.html"
+            },
+            {
+              "name": "Module library",
+              "href": "../html/architecture/module-library.html"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "task_records",
+      "href": "../html/modules/task_records/index.html",
+      "home": [
+        "../html/modules/task_records/index.html",
+        "../html/modules/task_records/architecture.html",
+        "../html/modules/task_records/tools.html"
+      ],
+      "sep": false,
+      "groups": [
+        {
+          "label": "task_records",
+          "pages": [
+            {
+              "name": "Overview",
+              "href": "../html/modules/task_records/index.html"
+            },
+            {
+              "name": "Architecture",
+              "href": "../html/modules/task_records/architecture.html"
+            },
+            {
+              "name": "Tools",
+              "href": "../html/modules/task_records/tools.html"
+            }
+          ]
+        },
+        {
+          "label": "Related",
+          "pages": [
+            {
+              "name": "TaskUpdated (API)",
+              "href": "../html/api/agents.html#taskupdated"
+            },
+            {
+              "name": "SessionUsage (API)",
+              "href": "../html/api/agents.html#sessionusage"
+            },
+            {
+              "name": "UsageLedger (API)",
+              "href": "../html/api/infra.html#usageledger"
             }
           ]
         },
@@ -794,93 +868,87 @@
       "href": "index.html",
       "home": [
         "index.html",
+        "hand-checks.html",
+        "state-survives-restart.html",
+        "control-by-tool-call.html",
+        "task-records-and-traces.html",
+        "contract-versions.html",
+        "closing-open-work.html",
         "cv-result-fixes.html",
-        "outside-config-protected.html",
-        "audit-code-fixes.html",
-        "job-cv-start-order.html",
-        "job-cv-smoke-test-skill.html",
         "smoke-test-job-cv.html",
+        "job-cv-start-order.html",
+        "job-cv-finish-event.html",
+        "audit-code-fixes.html",
         "manual-off-never-refused.html",
         "core-and-hub-definition.html",
-        "restructuring-checklist.html",
-        "agent-claude-md-options.html",
         "module-folders-checklist.html",
-        "module-folders-launch-check.html",
-        "module-folders-audit.html",
         "auto-skips-cards.html",
-        "job-cv-finish-event.html",
-        "named-module-events.html",
         "you-means-the-pair.html",
         "agent-talk-and-questions.html",
-        "cv-submit-delivers.html",
         "cv-submit-notice.html",
         "cv-rezi-click-signal.html",
-        "permissions-handler.html",
-        "markdown-write-back.html",
-        "voice-in.html",
-        "handoff-repeat-fix.html",
-        "cv-pdf-only.html",
+        "chrome-tab-after-reset.html",
+        "chrome-tabs-close.html",
+        "taskbar-flash.html",
         "cv-uses-cv-tool.html",
-        "cv-agent-folders.html",
         "handoff-2389decf.html",
         "cv-path-hardening.html",
-        "cv-module-flow.html",
-        "handoff-voice-in.html",
-        "voice-reusable-parts.html",
-        "voice-text-cleanup.html",
-        "voice-layers-whisper.html",
-        "voice-two-pass.html",
+        "handoff-repeat-fix.html",
+        "code-review.html",
+        "restart-note-complete.html",
+        "temp-ui-box-resize.html",
+        "helper-context-reset.html",
+        "usage-tokens-only.html",
+        "close-tab-ends-talker.html",
+        "closed-tab-moves-focus.html",
+        "voice-to-stop-tab.html",
+        "live-agent-grants.html",
+        "per-agent-auto-button.html",
+        "live-permission-mode.html",
+        "temp-ui-tab-scroll.html",
         "module-system.html",
-        "voice-notes.html",
         "job-agent.html",
         "viewer-start-on-use.html",
         "temp-ui-paste-image.html",
         "multi-agent.html",
+        "handoff-99c9ff7c.html",
         "agent-permissions.html",
-        "usage-tallies.html",
-        "door-at-session-start.html",
         "agent-names.html",
         "temp-ui-snip-send.html",
         "plus-agent-tab.html",
         "agent-talkers.html",
-        "close-tab-ends-talker.html",
-        "code-review.html",
-        "closed-tab-moves-focus.html",
-        "voice-to-stop-tab.html",
-        "live-agent-grants.html",
-        "per-agent-mode-toggle.html",
-        "per-agent-auto-button.html",
-        "temp-ui-tab-scroll.html",
-        "module-self-contained.html",
-        "restart-keep-agents.html",
+        "voice-notes.html",
+        "voice-text-cleanup.html",
+        "voice-layers-whisper.html",
+        "voice-two-pass.html",
+        "handoff-voice-in.html",
+        "voice-reusable-parts.html",
+        "voice-in.html",
+        "markdown-write-back.html",
+        "docs-true-now.html",
+        "outside-config-protected.html",
+        "job-cv-smoke-test-skill.html",
         "extension-marketplace.html",
-        "helper-context-reset.html",
-        "restart-note-complete.html",
-        "temp-ui-box-resize.html",
-        "chrome-tab-after-reset.html",
-        "chrome-tabs-close.html",
-        "taskbar-flash.html",
-        "usage-tokens-only.html",
+        "restart-keep-agents.html",
+        "per-agent-mode-toggle.html",
         "architecture-docs-audit.html",
         "cv-base-copy-name.html",
         "handoff-3720fc90.html",
-        "handoff-93bcbd29.html",
-        "handoff-99c9ff7c.html",
         "handoff-cv-tool-build.html",
         "handoff-d729a7ef.html",
-        "handoff-privacy-cleanup.html",
         "job-cv-flow.html",
-        "live-permission-mode.html",
         "module-flow-and-piping-note.html",
         "module-layout-step1-checklist.html",
         "module-layout-step2-checklist.html",
         "module-layouts-piping-redraw.html",
+        "restructuring-checklist.html",
         "archive/index.html",
         "archive/logs-button.html",
         "archive/session-logs.html",
         "archive/logs-after-first-message.html",
         "archive/permission-requests.html",
         "archive/permission-on-talker-side.html",
+        "archive/permissions-handler.html",
         "archive/relaunch-keeps-window.html",
         "archive/worker-access.html",
         "archive/base-html-viewer.html",
@@ -905,7 +973,20 @@
         "archive/voice-service.html",
         "archive/voice-in-module.html",
         "archive/worker-batching-reminder.html",
-        "archive/worker-context-reminder.html"
+        "archive/worker-context-reminder.html",
+        "archive/door-at-session-start.html",
+        "archive/usage-tallies.html",
+        "archive/module-self-contained.html",
+        "archive/cv-module-flow.html",
+        "archive/cv-agent-folders.html",
+        "archive/cv-pdf-only.html",
+        "archive/cv-submit-delivers.html",
+        "archive/handoff-privacy-cleanup.html",
+        "archive/named-module-events.html",
+        "archive/agent-claude-md-options.html",
+        "archive/handoff-93bcbd29.html",
+        "archive/module-folders-audit.html",
+        "archive/module-folders-launch-check.html"
       ],
       "sep": true,
       "groups": [
@@ -917,28 +998,48 @@
               "href": "index.html"
             },
             {
+              "name": "Hand checks: everything waiting on you, in nine sittings",
+              "href": "hand-checks.html"
+            },
+            {
+              "name": "The Agent Hub's state survives a restart",
+              "href": "state-survives-restart.html"
+            },
+            {
+              "name": "Control goes through tool calls, and prompt-only rules are named",
+              "href": "control-by-tool-call.html"
+            },
+            {
+              "name": "A record per task, a trace per launch, and a replay set",
+              "href": "task-records-and-traces.html"
+            },
+            {
+              "name": "A version on the contracts and on saved files",
+              "href": "contract-versions.html"
+            },
+            {
+              "name": "Closing the open work, and keeping it closed",
+              "href": "closing-open-work.html"
+            },
+            {
               "name": "cv result fixes: an empty tool pick, and a clearer \"no valid CV_RESULT\"",
               "href": "cv-result-fixes.html"
             },
             {
-              "name": "A config folder outside the repo is protected like the repo's config/",
-              "href": "outside-config-protected.html"
-            },
-            {
-              "name": "Small code fixes from the architecture docs audit",
-              "href": "audit-code-fixes.html"
+              "name": "Smoke test: job_search brings up cv when it needs a CV",
+              "href": "smoke-test-job-cv.html"
             },
             {
               "name": "job_search turns cv on only when its agent needs a CV",
               "href": "job-cv-start-order.html"
             },
             {
-              "name": "A skill for the job and cv smoke test",
-              "href": "job-cv-smoke-test-skill.html"
+              "name": "Job ↔ cv: module-to-module through named events",
+              "href": "job-cv-finish-event.html"
             },
             {
-              "name": "Smoke test: job_search brings up cv when it needs a CV",
-              "href": "smoke-test-job-cv.html"
+              "name": "Small code fixes from the architecture docs audit",
+              "href": "audit-code-fixes.html"
             },
             {
               "name": "Turning a module off by hand is never refused",
@@ -949,36 +1050,12 @@
               "href": "core-and-hub-definition.html"
             },
             {
-              "name": "Restructuring rebuild: checklist and change note",
-              "href": "restructuring-checklist.html"
-            },
-            {
-              "name": "Agents and the repo's CLAUDE.md: options",
-              "href": "agent-claude-md-options.html"
-            },
-            {
               "name": "Module folders: every module in its own folder, checked item by item",
               "href": "module-folders-checklist.html"
             },
             {
-              "name": "Module folders: where each module and agent lives, before and after the restart",
-              "href": "module-folders-launch-check.html"
-            },
-            {
-              "name": "Module folders: what was promised, what was done, and why it was called done",
-              "href": "module-folders-audit.html"
-            },
-            {
               "name": "An agent in Auto gets no permission cards, and a waiting worker is paused by the Hub",
               "href": "auto-skips-cards.html"
-            },
-            {
-              "name": "Job ↔ cv: module-to-module through named events",
-              "href": "job-cv-finish-event.html"
-            },
-            {
-              "name": "Named module events: any module raises and hears custom events, reload only",
-              "href": "named-module-events.html"
             },
             {
               "name": "\"You\" means the Talker and its worker together",
@@ -989,10 +1066,6 @@
               "href": "agent-talk-and-questions.html"
             },
             {
-              "name": "The Submit reaches the job agent by itself, and is never refused",
-              "href": "cv-submit-delivers.html"
-            },
-            {
               "name": "cv_agent hears about the Submit, without being woken; the font floor back to 9 pt",
               "href": "cv-submit-notice.html"
             },
@@ -1001,32 +1074,20 @@
               "href": "cv-rezi-click-signal.html"
             },
             {
-              "name": "Permissions handler",
-              "href": "permissions-handler.html"
+              "name": "Keep a worker's Chrome tab across a reset",
+              "href": "chrome-tab-after-reset.html"
             },
             {
-              "name": "Viewer edits write back to the Markdown",
-              "href": "markdown-write-back.html"
+              "name": "Close an agent's Chrome tabs when it's done with them",
+              "href": "chrome-tabs-close.html"
             },
             {
-              "name": "Voice in",
-              "href": "voice-in.html"
-            },
-            {
-              "name": "Handoff question stops repeating",
-              "href": "handoff-repeat-fix.html"
-            },
-            {
-              "name": "cv module: PDF in, PDF out",
-              "href": "cv-pdf-only.html"
+              "name": "Flash the app's taskbar icon when an agent needs you",
+              "href": "taskbar-flash.html"
             },
             {
               "name": "cv module: the CV Tool is its UI",
               "href": "cv-uses-cv-tool.html"
-            },
-            {
-              "name": "cv agent: everything in one folder",
-              "href": "cv-agent-folders.html"
             },
             {
               "name": "Handoff: cv module, one folder plus the CV Tool build (task 2389decf)",
@@ -1037,36 +1098,60 @@
               "href": "cv-path-hardening.html"
             },
             {
-              "name": "The cv module at a glance",
-              "href": "cv-module-flow.html"
+              "name": "Handoff question stops repeating",
+              "href": "handoff-repeat-fix.html"
             },
             {
-              "name": "Handoff: voice in, after step 3 (the voice_in module)",
-              "href": "handoff-voice-in.html"
+              "name": "Code review: the code against our principles, and a cleanup plan",
+              "href": "code-review.html"
             },
             {
-              "name": "Voice streamer: reusable parts",
-              "href": "voice-reusable-parts.html"
+              "name": "The restart note says everything the next launch needs",
+              "href": "restart-note-complete.html"
             },
             {
-              "name": "Voice text cleanup (sentence case), then a hot-swap test",
-              "href": "voice-text-cleanup.html"
+              "name": "Temp UI: drag the typing box taller or shorter",
+              "href": "temp-ui-box-resize.html"
             },
             {
-              "name": "Voice: the layers in code, and whisper as a second engine",
-              "href": "voice-layers-whisper.html"
+              "name": "Helpers' context reminder and reset",
+              "href": "helper-context-reset.html"
             },
             {
-              "name": "Voice: two passes (live text while you talk, whisper cleans it piece by piece)",
-              "href": "voice-two-pass.html"
+              "name": "Usage: tokens only, clearer labels, two token fixes",
+              "href": "usage-tokens-only.html"
+            },
+            {
+              "name": "Closing a helper's tab ends its Talker at once, and its usage row says \"closed\"",
+              "href": "close-tab-ends-talker.html"
+            },
+            {
+              "name": "Closing the tab you're in moves you to the Main Assistant's tab",
+              "href": "closed-tab-moves-focus.html"
+            },
+            {
+              "name": "Voice text goes to the tab you pressed stop in",
+              "href": "voice-to-stop-tab.html"
+            },
+            {
+              "name": "A new grant reaches a running agent without turning it off and on",
+              "href": "live-agent-grants.html"
+            },
+            {
+              "name": "The Auto button sets the agent of the tab you're in",
+              "href": "per-agent-auto-button.html"
+            },
+            {
+              "name": "Auto / Manual applies at once",
+              "href": "live-permission-mode.html"
+            },
+            {
+              "name": "Temp UI: switching tabs lands at the bottom, unless you'd scrolled up",
+              "href": "temp-ui-tab-scroll.html"
             },
             {
               "name": "Module system: one interface, a directory, menus everywhere",
               "href": "module-system.html"
-            },
-            {
-              "name": "Voice notes: a quick record-to-page module",
-              "href": "voice-notes.html"
             },
             {
               "name": "Job agent: run the job project from the assistant",
@@ -1085,16 +1170,12 @@
               "href": "multi-agent.html"
             },
             {
+              "name": "Handoff: multi-agent build, chunks 6–7 (task 99c9ff7c)",
+              "href": "handoff-99c9ff7c.html"
+            },
+            {
               "name": "Task agents ask for their access when turned on",
               "href": "agent-permissions.html"
-            },
-            {
-              "name": "Usage tallies for all agents",
-              "href": "usage-tallies.html"
-            },
-            {
-              "name": "The Main Assistant's session starts without the module door",
-              "href": "door-at-session-start.html"
             },
             {
               "name": "Agent names: ids, launching named helpers, and the duplicate check",
@@ -1113,76 +1194,60 @@
               "href": "agent-talkers.html"
             },
             {
-              "name": "Closing a helper's tab ends its Talker at once, and its usage row says \"closed\"",
-              "href": "close-tab-ends-talker.html"
+              "name": "Voice notes: a quick record-to-page module",
+              "href": "voice-notes.html"
             },
             {
-              "name": "Code review: the code against our principles, and a cleanup plan",
-              "href": "code-review.html"
+              "name": "Voice text cleanup (sentence case), then a hot-swap test",
+              "href": "voice-text-cleanup.html"
             },
             {
-              "name": "Closing the tab you're in moves you to the Main Assistant's tab",
-              "href": "closed-tab-moves-focus.html"
+              "name": "Voice: the layers in code, and whisper as a second engine",
+              "href": "voice-layers-whisper.html"
             },
             {
-              "name": "Voice text goes to the tab you pressed stop in",
-              "href": "voice-to-stop-tab.html"
+              "name": "Voice: two passes (live text while you talk, whisper cleans it piece by piece)",
+              "href": "voice-two-pass.html"
             },
             {
-              "name": "A new grant reaches a running agent without turning it off and on",
-              "href": "live-agent-grants.html"
+              "name": "Handoff: voice in, after step 3 (the voice_in module)",
+              "href": "handoff-voice-in.html"
             },
             {
-              "name": "Each agent's own Auto/Manual toggle, shown in the UI",
-              "href": "per-agent-mode-toggle.html"
+              "name": "Voice streamer: reusable parts",
+              "href": "voice-reusable-parts.html"
             },
             {
-              "name": "The Auto button sets the agent of the tab you're in",
-              "href": "per-agent-auto-button.html"
+              "name": "Voice in",
+              "href": "voice-in.html"
             },
             {
-              "name": "Temp UI: switching tabs lands at the bottom, unless you'd scrolled up",
-              "href": "temp-ui-tab-scroll.html"
+              "name": "Viewer edits write back to the Markdown",
+              "href": "markdown-write-back.html"
             },
             {
-              "name": "Self-contained modules, like downloadable extensions",
-              "href": "module-self-contained.html"
+              "name": "Docs that say what is true now",
+              "href": "docs-true-now.html"
             },
             {
-              "name": "Restarts that keep the agents running",
-              "href": "restart-keep-agents.html"
+              "name": "A config folder outside the repo is protected like the repo's config/",
+              "href": "outside-config-protected.html"
+            },
+            {
+              "name": "A skill for the job and cv smoke test",
+              "href": "job-cv-smoke-test-skill.html"
             },
             {
               "name": "Extensions like a marketplace: what's built, what's missing",
               "href": "extension-marketplace.html"
             },
             {
-              "name": "Helpers' context reminder and reset",
-              "href": "helper-context-reset.html"
+              "name": "Restarts that keep the agents running",
+              "href": "restart-keep-agents.html"
             },
             {
-              "name": "The restart note says everything the next launch needs",
-              "href": "restart-note-complete.html"
-            },
-            {
-              "name": "Temp UI: drag the typing box taller or shorter",
-              "href": "temp-ui-box-resize.html"
-            },
-            {
-              "name": "Keep a worker's Chrome tab across a reset",
-              "href": "chrome-tab-after-reset.html"
-            },
-            {
-              "name": "Close an agent's Chrome tabs when it's done with them",
-              "href": "chrome-tabs-close.html"
-            },
-            {
-              "name": "Flash the app's taskbar icon when an agent needs you",
-              "href": "taskbar-flash.html"
-            },
-            {
-              "name": "Usage: tokens only, clearer labels, two token fixes",
-              "href": "usage-tokens-only.html"
+              "name": "Each agent's own Auto/Manual toggle, shown in the UI",
+              "href": "per-agent-mode-toggle.html"
             },
             {
               "name": "Architecture docs audit",
@@ -1197,14 +1262,6 @@
               "href": "handoff-3720fc90.html"
             },
             {
-              "name": "Handoff: job UI output folder, privacy paths, cv packages, voice_in note, CLAUDE.md options",
-              "href": "handoff-93bcbd29.html"
-            },
-            {
-              "name": "Handoff: multi-agent build, chunks 6–7 (task 99c9ff7c)",
-              "href": "handoff-99c9ff7c.html"
-            },
-            {
               "name": "Handoff: build the CV Tool into the cv module, then run ExampleCorp to First Draft",
               "href": "handoff-cv-tool-build.html"
             },
@@ -1213,16 +1270,8 @@
               "href": "handoff-d729a7ef.html"
             },
             {
-              "name": "Handoff: personal-data cleanup and module docs into modules",
-              "href": "handoff-privacy-cleanup.html"
-            },
-            {
               "name": "Job ↔ cv flow: who talks to whom, and how",
               "href": "job-cv-flow.html"
-            },
-            {
-              "name": "Auto / Manual applies at once",
-              "href": "live-permission-mode.html"
             },
             {
               "name": "Module flow and piping: one page with only the flowcharts",
@@ -1239,6 +1288,10 @@
             {
               "name": "Module layouts: redraw the flowcharts with the full piping",
               "href": "module-layouts-piping-redraw.html"
+            },
+            {
+              "name": "Restructuring rebuild: checklist and change note",
+              "href": "restructuring-checklist.html"
             },
             {
               "name": "Archive",

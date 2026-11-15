@@ -1,6 +1,6 @@
 # Task agents ask for their access when turned on
 
-> **Status: built (waiting on you), 2026-11-05.** All 8 steps are in the code and 474 tests pass. The handler is part of the core (`src/assistant/core/permissions/`); the design now lives in [Permissions](../architecture/permissions.md#access-lists-built). Left: an app restart, then try the job_search card, Allow turning it on, and the rough Grants screen. Replaces the job agent's hardcoded access list ([question 1](job-agent.md#open-questions-for-you)). Builds the first real piece of the planned [permissions handler](permissions-handler.md), including grant management.
+> **Status: built (waiting on you), 2026-11-05.** All 8 steps are in the code and 474 tests pass. The handler is part of the core (`src/assistant/core/permissions/`); the design now lives in [Permissions](../architecture/permissions.md#access-lists-built). Left: an app restart, then try the job_search card, Allow turning it on, and the rough Grants screen. Replaces the job agent's hardcoded access list ([question 1](job-agent.md#open-questions-for-you)). Builds the first real piece of the planned [permissions handler](archive/permissions-handler.md), including grant management.
 
 ## What you decided
 

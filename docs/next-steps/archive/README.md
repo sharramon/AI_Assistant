@@ -2,7 +2,7 @@
 
 Finished change notes: done, with nothing waiting on you. They stay as a record of what was asked, decided and built; the design itself lives in the permanent docs. Active notes are on the [Next steps](../README.md#pending-changes) page.
 
-Archived 2026-11-04.
+Archived 2026-11-04; 14 more on 2026-11-14, finished or superseded (a superseded note's row says what replaced it).
 
 | Change | Date | What it did |
 |--------|------|-------------|
@@ -11,6 +11,7 @@ Archived 2026-11-04.
 | [No logs until the first message](logs-after-first-message.md) | 2026-10-26 | No log folder until the first message and its theme exist. |
 | [Permission requests in the app](permission-requests.md) | 2026-10-26 | The worker asks you in the app (buttons or the Talker); allow once, deny after 10 minutes. |
 | [Permission requests on the Talker side](permission-on-talker-side.md) | 2026-10-26 | The worker's permission requests show on the Talker's side, not the worker's. |
+| [Permissions handler](permissions-handler.md) | 2026-10-26 | Superseded: a per-module permissions handler; replaced by agent-permissions (the handler in the core) and the 2026-11-13 piping rebuild (the Callers port, one gate). |
 | [Relaunch opens one fresh window](relaunch-keeps-window.md) | 2026-10-26 | A relaunch closes the old window and opens exactly one new one, on its own Edge profile. |
 | [Worker gets full access](worker-access.md) | 2026-10-26 | The Main Assistant reads all the docs and edits every file, like Claude Code. |
 | [Base HTML viewer](base-html-viewer.md) | 2026-10-27 | View and edit HTML in tabs, with undo; chat-opened HTML goes to the viewer. |
@@ -36,3 +37,16 @@ Archived 2026-11-04.
 | [Voice in: the voice_in module (step 3)](voice-in-module.md) | 2026-11-03 | The thin `voice_in` module, with the mic-drop wait and the health check. |
 | [Worker batching reminder](worker-batching-reminder.md) | 2026-11-03 | The worker is reminded when it edits a file it already edited in the task. |
 | [Worker context reminder at 150k](worker-context-reminder.md) | 2026-11-03 | Past 150k the worker is reminded to find a reset point and hand off. |
+| [The Main Assistant's session starts without the module door](door-at-session-start.md) | 2026-11-05 | Superseded: a session restart once the door was up; replaced by restructuring R4 (the core hosts the door, up before any module). |
+| [Usage tallies for all agents](usage-tallies.md) | 2026-11-05 | Superseded: per-agent token and ~$ tallies; replaced by usage-tokens-only (tokens only, no ~$). |
+| [Self-contained modules, like downloadable extensions](module-self-contained.md) | 2026-11-06 | Superseded: each module in its own folder; replaced by the module-folders plan (the module-folders checklist) and restructuring steps 4 and 6. |
+| [The cv module at a glance](cv-module-flow.md) | 2026-11-09 | Superseded: a picture of the cv module on 2026-11-09; replaced by the cv module's overview page (`src/assistant/modules/cv/docs/README.md`). |
+| [cv agent: everything in one folder](cv-agent-folders.md) | 2026-11-09 | Superseded: cv_agent's folder outside the repo; replaced by the module-folders plan (`modules/cv/workspace/`). |
+| [cv module: PDF in, PDF out](cv-pdf-only.md) | 2026-11-09 | The cv module takes the base CV as a PDF and gives a PDF back; an `.odt` is refused everywhere. |
+| [The Submit reaches the job agent by itself, and is never refused](cv-submit-delivers.md) | 2026-11-10 | The cv module watches the CV Tool's Submit and tells the job agent itself; a Submit is never refused. |
+| [Handoff: personal-data cleanup and module docs into modules](handoff-privacy-cleanup.md) | 2026-11-12 | The build handoff for the placeholders, the `.gitignore` and each module's own docs folder; finished. |
+| [Named module events](named-module-events.md) | 2026-11-12 | Any module raises and hears custom events (`ModuleEvent`, `publish_named`, `subscribe_named`). |
+| [Agents and the repo's CLAUDE.md: options](agent-claude-md-options.md) | 2026-11-13 | Superseded: options for keeping the repo's CLAUDE.md out of module agents; replaced by the restructuring's module layout step 1 (`repo_claude_md = false`, the developer rules) and step 2 (`data_folder`). |
+| [Handoff: job UI output folder, privacy paths, cv packages](handoff-93bcbd29.md) | 2026-11-13 | The build handoff for the output folder, the privacy paths and cv's packages; finished. |
+| [Module folders: what was promised, what was done](module-folders-audit.md) | 2026-11-13 | Superseded: the audit of the module-folders plan; replaced by the module-folders checklist, which holds its safeguards and built the missing items. |
+| [Module folders: where each module and agent lives](module-folders-launch-check.md) | 2026-11-13 | Superseded: a read-only check before the restart; replaced by restructuring step 4 (`repo_claude_md`, `data_folder`) and job-cv-start-order (when cv starts). |

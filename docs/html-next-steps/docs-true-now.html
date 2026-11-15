@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docs that say what is true now</title>
+<!-- Generated from docs/next-steps/docs-true-now.md by scripts/build_docs.py. Edit the Markdown, not this file. -->
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div class="layout">
+<nav data-root="" data-page="docs-true-now.html"></nav>
+<main>
+<h1 id="docs-that-say-what-is-true-now">Docs that say what is true now</h1>
+<blockquote>
+<p><strong>Status: built (waiting on you) (2026-11-14).</strong> Nothing to try by hand; it waits only on your read. Cycle 2 of six (<a href="closing-open-work.html#the-six-cycles">the order</a>).</p>
+</blockquote>
+<p><strong>Asked:</strong> "The docs themselves will age badly. Many pages read as changelogs ('built 2026-11-xx'), and the readers found several stale or contradictory statements." Then: "Make sure to compare to code where needed. If possible, update code diagrams for long term memory use for the important parts of the apps."</p>
+<p><strong>Why:</strong> the permanent docs are what every later session reads first. A page that mixes what is true with when it became true gets longer every week and is wrong the moment the next change lands. A diagram that no longer matches the code misleads the session that trusts it.</p>
+<h2 id="what-was-found-2026-11-14">What was found (2026-11-14)</h2>
+<ul>
+<li><strong>Dates in the permanent docs:</strong> 225 date stamps across 31 pages. The heaviest: <code>voice_in/docs/voice-service.md</code> (55), <code>api/infra.md</code> (35), the cv module's three pages (34), <code>html_viewer/docs/viewer-app.md</code> (13), <code>api/app_kit.md</code> (13), <code>agents/runtime.md</code> (11), <code>api/agents.md</code> (10), <code>agent_hub/docs/architecture.md</code> (10).</li>
+<li><strong>Line-number citations:</strong> 5, in <code>architecture/agents.md</code> and <code>agents-code.md</code>; two are already off by one.</li>
+<li><strong>Statements the readers found wrong or contradictory:</strong></li>
+<li><code>api/modules.md</code> says nothing installs a module's <code>packages</code>; <code>scripts/install_module_packages.py</code> does.</li>
+<li><code>api/reusable.md</code> says SHOW tags go out "as <code>InvokeTool</code>"; <code>api/infra.md</code> says through <code>IPageOpener</code>.</li>
+<li><code>api/reusable.md</code> and <code>api/messaging.md</code> name an event <code>cv.job_ready</code>; the event is <code>cv.job_finished</code>.</li>
+<li><code>api/control.md</code> says an Auto agent's <code>permissions.*</code> calls apply at once; <code>api/core.md</code> says an agent gets a card.</li>
+<li><code>agents/runtime.md</code> says "four OS processes", "one task at a time, so no task ids", and maps <code>&lt;&lt;WORK&gt;&gt;</code> to the <code>StartTask</code> command; <code>architecture/agents.md</code> says the Talker reaches the Hub only through its menu. The two pages also give different startup orders.</li>
+<li><code>architecture/module-library.md</code> says the generator doesn't write a block that sits right under it, generated.</li>
+<li><code>agents/self-improvement.md</code> says the Main Assistant never edits <code>main</code>; its own status line says it edits the whole repo.</li>
+<li><code>voice_in/docs/voice-service.md</code> opens "Status: being built", says neither engine has run on this PC above its own measurements, and shows a manifest that provides nothing (the module provides <code>IVoice</code>).</li>
+<li><code>cv/docs/architecture.md</code> says <code>DeliverMessage</code> goes "never to the asker" above a diagram that sends it to the asker, and still explains why the app isn't in the module's folder (it is).</li>
+<li><code>cv/docs/README.md</code> says an agent id is claimed "from the Hub"; names are the core's.</li>
+<li>The font floor is "9 pt" in prose and "under 10 pt" on cv's tools page.</li>
+<li><strong>A definition that no longer fits:</strong> the core is "what the app can't start without", and 9 of 14 modules are marked core, among them the throwaway <code>temp_ui</code>, <code>task_agents</code> (off at launch) and <code>assistant_view</code> (off by default). That is a decision of yours, so it goes on the Open decisions list and nothing is changed.</li>
+<li><strong>Size:</strong> <code>agents/runtime.md</code> is 58 KB and mixes the agent runtime with temp UI behaviour.</li>
+</ul>
+<h2 id="approach">Approach</h2>
+<p><strong>1. One rule for a permanent page:</strong> it says what is true now. When it was built, what it replaced and which reload loaded it belong in the change note and in git. "Planned" and "not built yet" stay, without dates. A measurement keeps its date ("measured 2026-11-03") because the number is only true for that day.</p>
+<p><strong>2. Clean the pages, against the code.</strong> Five readers, one area each, one Write per page:</p>
+<ul>
+<li>every date stamp and "built / live after / was X until" remark removed, unless it's a measurement;</li>
+<li>every claim they touch checked in the code, and the wrong ones above corrected to what the code does;</li>
+<li>line-number citations replaced by the function or class name;</li>
+<li>no heading renamed, so links keep working.</li>
+</ul>
+<p><strong>3. The code diagrams, as long-term memory.</strong> For each important part, the page's class diagram and runtime flow are checked name by name against the code and corrected: the core (<code>core.md</code>), messaging (<code>communication.md</code>), permissions (<code>permissions.md</code>), the agents (<code>agents.md</code>, <code>agents-code.md</code>), the Agent Hub, the Talker, the Main Assistant, task agents, the voice service, the viewer app, cv and job_search. A part with no diagram of its real classes gets one. <code>code-map.md</code> is brought in line with the tree.</p>
+<p><strong>4. A check that keeps it so.</strong> <code>scripts/build_docs.py</code> gains a small check, run by the build and by one test in CI:</p>
+<ul>
+<li>a date in a permanent page outside a measurement line;</li>
+<li>a <code>file.py:123</code> citation;</li>
+<li>a tool or event name in backticks (<code>cv.job_ready</code>) that no menu and no manifest has.</li>
+</ul>
+<p><strong>5. Split <code>runtime.md</code>,</strong> after the cleaning, in one step with every link to it rewritten: the runtime itself stays; the temp UI's behaviour moves to the temp UI's own page.</p>
+<p><strong>6. The next-steps front page:</strong> its "Where we are", "Next: voice in" and "Now: self-improvement" sections are from October and early November; they're cut down to what is still true.</p>
+<p><strong>Touches:</strong> <code>docs/architecture/*.md</code>, <code>docs/api/*.md</code>, <code>docs/agents/*.md</code>, every module's <code>docs/README.md</code> and <code>architecture.md</code> (not the generated <code>tools.md</code> pages), <code>scripts/build_docs.py</code>, one new test, <code>docs/next-steps/README.md</code>. No app code, unless a wrong statement turns out to be a wrong menu description in the code (the font floor is one candidate). No restart.</p>
+<h2 id="open-questions">Open questions</h2>
+<p>None that stop the build. One is put on the Open decisions list for you: which modules count as core.</p>
+<h2 id="as-built-2026-11-14">As built (2026-11-14)</h2>
+<ul>
+<li><strong>Every permanent page was rewritten against the code</strong> by six readers, one area each: 14 architecture pages, 11 API pages, 4 agent pages and every module's own pages. Dates and build history are gone; measurements keep theirs.</li>
+<li><strong>The check:</strong> <code>scripts/docs_check.py</code>, run by the docs build (as warnings) and by <code>tests/test_docs_true_now.py</code> (as a failure). It found 256 stale spots at the start (244 dates, 7 line citations, 5 names that don't exist) and finds none now.</li>
+<li><strong>Statements that were false against the code and are corrected</strong> include: the start order (the Agent Hub starts last), "four OS processes", the Talker's <code>&lt;&lt;WORK&gt;&gt;</code> going to <code>StartTask</code> (it calls the Hub's menu), who gets a permission card in Auto, <code>cv.job_ready</code>, "nothing installs a module's packages", and the voice service's "being built" status and its manifest.</li>
+<li><strong>The code diagrams:</strong> every important part now has a class diagram of its real classes, checked name by name. The core's class diagram gained eight missing classes; one arrow in the code map was reversed; the agent and task state machines were redrawn from the code. Two diagrams are new in <code>agents-code.md</code> (a turn there and back; the permission gate's two roads). All 89 diagrams were rendered in a real browser (headless Edge) and render without errors; three had failed first, each on a second colon in a state-diagram label.</li>
+<li><strong><code>runtime.md</code> is split:</strong> the temp UI's behaviour moved to a new page in the temp UI's docs, the viewer part into the viewer's page; the old headings stay as short pointers.</li>
+<li><strong>Four pictures</strong> (SVG labels) corrected to match the code; a fifth, the core-line picture, now says eight ports.</li>
+<li><strong>A bug found while checking the docs:</strong> in <code>temp_ui</code> and <code>voice_notes</code>, a request refused by the local guard got no answer at all (a missing reason phrase raised an error). Fixed, with a test in each.</li>
+<li><strong>Put on the Open decisions list, not decided:</strong> which modules count as core (10 of 15 are marked core); the CV's font floor (the code says 10 pt, a change note said 9).</li>
+<li><strong>Not done:</strong> the front page's own "Where we are", "Next: voice in" and "Now: self-improvement" sections are still the October and early November text.</li>
+</ul>
+<footer>Generated from <code>docs/next-steps/docs-true-now.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
+</main>
+</div>
+<script src="nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

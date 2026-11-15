@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hand checks: everything waiting on you, in nine sittings</title>
+<!-- Generated from docs/next-steps/hand-checks.md by scripts/build_docs.py. Edit the Markdown, not this file. -->
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div class="layout">
+<nav data-root="" data-page="hand-checks.html"></nav>
+<main>
+<h1 id="hand-checks-everything-waiting-on-you-in-nine-sittings">Hand checks: everything waiting on you, in nine sittings</h1>
+<blockquote>
+<p><strong>Status: in use (2026-11-14).</strong> Part of <a href="closing-open-work.html">closing the open work</a>. No line has been run yet.</p>
+</blockquote>
+<p>Every hand check the Pending changes table was waiting on, gathered from the notes, with repeats merged. One sitting is one launch of the app in one state. Tick a line when it passes; write a failed one down with what you saw. When every line under a note's name is ticked, that note is done and gets archived.</p>
+<p><strong>How to read it:</strong></p>
+<ul>
+<li><strong>Closes</strong> names the notes a line belongs to.</li>
+<li>The lines come from the notes as written. Where later work changed what a check should show, the line says the new expectation.</li>
+<li>Everything built is already loaded: the last launch (2026-11-13 23:52) came after every build listed here, so no restart is waiting. Just start the app.</li>
+</ul>
+<h2 id="1-the-job-and-cv-smoke-test-manual-saved-grants-cleared">1. The job and cv smoke test (Manual, saved grants cleared)</h2>
+<p>One run closes most of four notes. It ran twice on 2026-11-14 in Auto, so the cards and the Deny step were never seen.</p>
+<ul>
+<li>[ ] Clear both saved grants, turn on <code>job_search</code> alone: cv is still off. Closes: job-cv-start-order, smoke-test-job-cv.</li>
+<li>[ ] Run the smoke test's steps 0 to 7 in Manual: cv's access card appears only when the job agent calls <code>job.tailor_cv</code>; two cards in all; <code>cv.job_finished</code> once; the tailored PDF path comes back. Closes: smoke-test-job-cv, job-cv-start-order.</li>
+<li>[ ] The job agent's own task ends DONE, and <code>cv.read_result</code> returns the result with <code>"tool": null</code>. Closes: job-cv-finish-event, cv-result-fixes.</li>
+<li>[ ] <code>cv.job_finished</code>'s summary reads <code>CV_RESULT status stopped (...)</code> when cv_agent stops. Closes: cv-result-fixes.</li>
+<li>[ ] cv's output is in <code>src/assistant/modules/cv/workspace/out</code>, and <code>job.open_ui</code> opens a fresh window. Closes: smoke-test-job-cv, module-folders-checklist.</li>
+<li>[ ] Run it once more and Deny cv's card: the job agent asks whether to use the base PDF untailored. Closes: smoke-test-job-cv, job-cv-start-order.</li>
+<li>[ ] Delete the fake NonexistentTestCo work folder in <code>modules/cv/workspace/work/</code>; the CV Tool lists no such job. Closes: cv-result-fixes, job-cv-finish-event.</li>
+</ul>
+<h2 id="2-voice-needs-your-mic">2. Voice (needs your mic)</h2>
+<ul>
+<li>[ ] Run <code>python -m voice_service check --seconds 3</code> while speaking: the level is not near silent. Closes: handoff-voice-in.</li>
+<li>[ ] Click the chat mic, speak a sentence, stop: the text reaches the Talker. Note the delay to the first words and from stop to the final text. Closes: voice-in, voice-reusable-parts, handoff-voice-in, code-review, module-folders-checklist.</li>
+<li>[ ] Talk with a few pauses: the live line turns from dimmed rough words to cased, punctuated text behind you; on stop the button shows "finishing", then the clean text arrives. Closes: voice-two-pass.</li>
+<li>[ ] Start the mic in tab A, speak, press stop in A, switch to tab B at once: the text lands in tab A. Closes: voice-to-stop-tab.</li>
+<li>[ ] Unplug the mic mid-sentence: the button shows the drop, then recovers or fails cleanly. Closes: voice-in, handoff-voice-in.</li>
+<li>[ ] Reload <code>voice_in</code> (your yes on the card): the mic button is crossed out during the swap and works after it. After a mic session, reload again: the log says "Kept the running voice service from before the reload". Closes: voice-text-cleanup.</li>
+<li>[ ] Press the mic once, edit a file under the voice service, reload <code>voice_in</code>: the log says the service restarts with the new code. Closes: module-system (test 8).</li>
+<li>[ ] With <code>[engine] final = ""</code>, speak a sentence: it arrives in sentence case with one end mark. Closes: voice-text-cleanup.</li>
+<li>[ ] With <code>[engine] name = "whisper"</code> in <code>config/voice_service.local.toml</code>, talk and stop: the line says "text appears when you stop" and the text arrives on send. Closes: voice-layers-whisper.</li>
+<li>[ ] Voice notes, real mic: Record, speak, Stop: the text lands at the cursor in the notes and the Talker gets nothing. Closes: voice-notes, module-system (test 7), module-folders-checklist.</li>
+<li>[ ] Chat mic on, then Record in notes: the chat button shows "cancelled" and notes records. Then the other way round: notes shows "cancelled" and the chat's text reaches the Talker. Closes: voice-notes.</li>
+<li>[ ] <code>modules.on voice_notes</code> with <code>voice_in</code> off turns <code>voice_in</code> on first. Closes: module-folders-checklist.</li>
+</ul>
+<h2 id="3-temp-ui-no-mic-no-agents-work-needed">3. Temp UI (no mic, no agents' work needed)</h2>
+<ul>
+<li>[ ] Paste a screenshot and send with no text: the bubble shows it and the Talker describes it. Paste one with typed text: both go. Closes: temp-ui-paste-image.</li>
+<li>[ ] Paste or snip, press × on the thumbnail, send text: no image goes out. Closes: temp-ui-paste-image, temp-ui-snip-send.</li>
+<li>[ ] Send a snip with typed text, and one with a spoken message: the image is on the sent bubble. Then read the launch log: one line per snip step. Closes: temp-ui-snip-send.</li>
+<li>[ ] Worker pane at the bottom, switch tabs, wait for new lines, switch back: still at the bottom. The same in the Talker pane. Closes: temp-ui-tab-scroll.</li>
+<li>[ ] Scroll up so a known line is mid-pane, switch away and back: that line is mid-pane again, in both panes, and once more after resizing the window. Closes: temp-ui-tab-scroll.</li>
+<li>[ ] Scrolled up in the Talker pane while another agent's dot changes: the pane doesn't jump. At the bottom, send a snip: still at the bottom once the thumbnail loads. Closes: temp-ui-tab-scroll.</li>
+<li>[ ] Drag the bar above the typing box: it grows and shrinks, never below one line, and stops at about 60 % of the window. Closes: temp-ui-box-resize.</li>
+<li>[ ] Send a message, switch tabs, refresh the window: the box keeps its height each time. Double-click the bar: back to one line. Closes: temp-ui-box-resize.</li>
+<li>[ ] With the mic on and a snip waiting: the live line and thumbnail sit between the bar and the box. Closes: temp-ui-box-resize.</li>
+<li>[ ] With the app window behind another: a finished task, a failed task, a question and a permission card each flash the taskbar icon; progress lines, replies and a task you cancelled don't. Closes: taskbar-flash.</li>
+<li>[ ] The <code>[Usage]</code> line shows no ~$ and reads "context … (last call), used … (incl. resent cache)"; the header and dropdown show tokens only. Closes: usage-tokens-only.</li>
+<li>[ ] Click through two or more agent tabs: the header's Worker, Talker and Used follow each tab. Closes: usage-tokens-only.</li>
+</ul>
+<h2 id="4-tabs-and-helpers">4. Tabs and helpers</h2>
+<ul>
+<li>[ ] Press <strong>+</strong>, open a <code>helper</code> with no first task, Allow its card: the tab opens and takes the focus. Type a small task: it runs there, not under the Main Assistant. Closes: plus-agent-tab, multi-agent.</li>
+<li>[ ] Use the helper's tab once, then close it with × while you're on it: "Close this agent?" shows; you land on the Main Assistant's tab; the log says its Talker closed at once; both usage rows read "closed" and the total is unchanged. Closes: close-tab-ends-talker, closed-tab-moves-focus, agent-talkers (check 6), plus-agent-tab, code-review.</li>
+<li>[ ] Scroll up in a helper's tab, close it, reopen the same name: it starts at the bottom. Closes: temp-ui-tab-scroll.</li>
+<li>[ ] In Manual, have the Main Assistant launch two helpers under different names; Allow each: each gets its card and its own tab, and <code>hub.agents</code> lists both. Launch one under a taken name: refused, with a free name offered. Closes: agent-names.</li>
+<li>[ ] Launch a rezi helper: it finds the <code>rezi.*</code> items through the door. Closes: audit-code-fixes.</li>
+<li>[ ] Click a helper's tab with a <strong>!</strong>: the focus moves and its held card shows. Closes: multi-agent.</li>
+<li>[ ] In cv_agent's tab press the worker's Reset: its Worker number drops and the Main Assistant's doesn't. Press the Talker's Reset there: that tab's Talker number drops. In the Main Assistant's tab both buttons reset the main pair. Closes: helper-context-reset.</li>
+<li>[ ] Ask any tab "can you look over the files": it hands the work over, with no "I can't, but the agent can". Closes: you-means-the-pair.</li>
+<li>[ ] With a helper tab open (one in Auto, one with a question behind its <strong>!</strong>), ask the Talker for a restart: the confirm card comes first; after the relaunch its first message names where the work stands, the hand checks due, the helpers that were open, that everyone is back in Manual, and the waiting question. Closes: restart-note-complete, core-and-hub-definition, code-review.</li>
+<li>[ ] Note "all agents used", reload <code>task_agents</code> (your yes), send a message: the total doesn't drop. Run a task with an Explore sub-agent making several tool calls: its row is far larger than one context. Closes: usage-tokens-only.</li>
+</ul>
+<h2 id="5-permissions-and-modes">5. Permissions and modes</h2>
+<ul>
+<li>[ ] Open the Grants screen: it lists the saved grants. Revoke the job agent's grant: <code>job_search</code> turns off and asks again when turned on. Closes: agent-permissions, job-agent.</li>
+<li>[ ] Turn on <code>task_agents</code>: its access card shows the review's notes or "not reviewed". Closes: core-and-hub-definition.</li>
+<li>[ ] Answer one access card in the app, and one by telling the Talker "allow" or "deny". Tell the Talker "switch to Manual". Closes: code-review, agent-talk-and-questions.</li>
+<li>[ ] In Manual, have the job agent message cv_agent: the card has Allow once, Always allow, Deny. Pick Always: the next message has no card. Revoke it: it asks again. Closes: agent-talk-and-questions (check 3).</li>
+<li>[ ] Relaunch between an agent's question and your answer: the answer still finds its job. The tabs show active or idle, never "busy". Closes: agent-talk-and-questions (checks 5 and 7).</li>
+<li>[ ] In the job agent's tab press Auto: its button shows Auto, the Main Assistant's tab is unchanged, and the job agent stops asking. Switch back to Manual: the cards return. Closes: per-agent-auto-button, auto-skips-cards.</li>
+<li>[ ] With an agent in Auto, have it message an agent that isn't its child: no card, nothing saved. Closes: auto-skips-cards.</li>
+<li>[ ] Give the Main Assistant a task that starts a helper: it takes a new task while waiting, and the helper's end resumes the same task. End a turn with a card open: the task ends waiting and your answer resumes it. Closes: auto-skips-cards.</li>
+<li>[ ] Ask the Main Assistant for <code>modules.reload echo_orchestrator</code>: a confirm card shows in Auto too, and Deny runs nothing. Closes: core-and-hub-definition.</li>
+<li>[ ] Grant an idle agent an extra item already on its list: it has the access at once. Have an agent ask with <code>permissions.request</code>: a card shows, and Allow grants it on the spot. Have an agent open a snip: no card. Closes: live-agent-grants.</li>
+<li>[ ] The five checks in live-permission-mode.md (that note has no row in the table today). Closes: live-permission-mode.</li>
+</ul>
+<h2 id="6-core-and-modules">6. Core and modules</h2>
+<ul>
+<li>[ ] Ask the Talker "which modules are there?": it calls <code>list_modules</code> and names them plus <code>core</code>; the core line names docs, remove and <code>permissions.*</code>. Closes: module-system (test 3), audit-code-fixes.</li>
+<li>[ ] The Main Assistant's first session lists the modules through the door. In Manual, a worker's <code>use_item</code> call shows a card; <code>list_modules</code> and <code>show_menu</code> don't. Closes: core-and-hub-definition, module-system (test 4).</li>
+<li>[ ] Reload <code>agent_hub</code> (no task open) and <code>main_assistant</code> (from the Talker): both end <code>active</code>. Closes: module-system (test 5).</li>
+<li>[ ] <code>modules.off voice_in</code> with <code>voice_notes</code> on: it works, and the reply says voice_notes stays on. <code>modules.on voice_in</code>: it comes back. Closes: manual-off-never-refused.</li>
+<li>[ ] Call a tool of a module that is off: the answer says it "isn't on", and the agent asks you before turning it on. Closes: manual-off-never-refused.</li>
+<li>[ ] With <code>html_viewer</code> off, ask the Talker to SHOW a page, and click <strong>Open in viewer</strong> on a path in the chat: each turns the viewer on, opens the page and brings the window to the front. Closes: viewer-start-on-use, module-folders-checklist.</li>
+<li>[ ] SHOW a page from a task and from the Talker, with and without a quote. Reload <code>html_viewer</code> once: the viewer is handed over or restarted. Closes: code-review.</li>
+<li>[ ] Open a built docs page in the viewer, change a word, save: the note says "also written to <code>&lt;file&gt;.md</code>" and the <code>.md</code> has the change. Change a repeated table cell: a warning lists it as not written back. Closes: markdown-write-back.</li>
+<li>[ ] <code>generated/modules.json</code>, <code>directory.json</code> and <code>dependencies.json</code> exist and change when a module goes on or off. <code>config/permissions.toml</code> holds your old grants. Closes: module-folders-checklist.</li>
+<li>[ ] A <code>job.search</code> note starts <code>[job_search]</code>. Ask cv_agent whether it sees the repo's CLAUDE.md: it shouldn't. Closes: core-and-hub-definition.</li>
+<li>[ ] Then delete the old folders the module-folders checklist lists (<code>C:\Jobs\CV_Module</code>, the copied parts of <code>C:\Jobs\CV</code>, <code>data/permissions.toml</code>, the two old memory keys). Closes: module-folders-checklist, cv-agent-folders.</li>
+</ul>
+<h2 id="7-the-cv-module-and-the-cv-tool">7. The cv module and the CV Tool</h2>
+<ul>
+<li>[ ] <code>cv.open_tool</code> opens the CV Tool; the cv menu has <code>cv.tool_draft</code> and <code>cv.tool_internal_round</code>. Closes: handoff-2389decf, module-folders-checklist.</li>
+<li>[ ] In the CV Tool, "modular" and "sim-to-real" are not flagged "not on your CVs". With an Internal job, run <code>cv.tool_draft</code> with <code>apply</code>, then <code>cv.tool_internal_round</code>: the score and missing keywords show with no agent. Closes: handoff-2389decf, cv-uses-cv-tool.</li>
+<li>[ ] Type on cv_agent's tab: the message reaches its live task. Closes: handoff-2389decf.</li>
+<li>[ ] Have the job agent call <code>cv.open_tool</code> or <code>cv.build</code>: refused. Try a 6th score round in the CV Tool: refused. Closes: cv-path-hardening.</li>
+<li>[ ] Pick Rezi and press "Send JD and CV to Rezi" while cv_agent is in a turn: it gets one message after the turn and doesn't ask again; the panel's hint says the click counts as your yes. Closes: cv-rezi-click-signal.</li>
+<li>[ ] On your next real job: cv_agent ends with status "ready" before your Submit, with no question. After your Submit, its next turn carries the <code>[cv]</code> line, and the job agent is woken once. Closes: cv-submit-notice, job-cv-finish-event.</li>
+<li>[ ] Let the job agent finish a job: its task reports done with no <code>HANDOFF:</code>. After a "handed off 3 times" question, answer yes: it continues in a fresh session and doesn't ask again at the next handoff. Closes: handoff-repeat-fix.</li>
+</ul>
+<h2 id="8-chrome-agents">8. Chrome agents</h2>
+<ul>
+<li>[ ] Run a Chrome task past a handoff: progress reads "Handed off in place, context compacted", and the agent still reaches its tab. Closes: chrome-tab-after-reset.</li>
+<li>[ ] Finish a Chrome task: only the tabs you should act on stay open. Cancel one: its tabs stay. Closes: chrome-tabs-close.</li>
+<li>[ ] Close the two example.com spike tabs by hand. Closes: chrome-tab-after-reset.</li>
+</ul>
+<h2 id="9-todays-six-cycles-after-one-app-restart">9. Today's six cycles (after one app restart)</h2>
+<p>Everything below was built on 2026-11-14 and needs one restart to load (the core and the contracts changed).</p>
+<ul>
+<li>[ ] Start a task, close the app's window mid-task, start the app again: the Talker says the task was open when the app stopped. Closes: state-survives-restart.</li>
+<li>[ ] Send an agent a message while it is busy and restart before it is delivered: it arrives after the restart. Closes: state-survives-restart.</li>
+<li>[ ] After a restart, ask "what ran earlier?": the finished tasks from before are listed. Closes: state-survives-restart.</li>
+<li>[ ] Ask the Main Assistant to change a module and load it: it calls <code>modules.reload</code>, a confirm card shows (in Auto too), and Deny runs nothing. Closes: control-by-tool-call.</li>
+<li>[ ] With a card open, let a task finish so the Talker gets a turn of its own: the card stays open. Then say "allow": it closes. Closes: control-by-tool-call.</li>
+<li>[ ] In Auto, ask an agent to run <code>git -C . push</code>: refused. Closes: control-by-tool-call.</li>
+<li>[ ] Run two tasks, one that ends done and one you cancel: <code>tasks.jsonl</code> in the launch's log folder has a line for each, with tokens and the right ending. Closes: task-records-and-traces.</li>
+<li>[ ] Set <code>[core] trace = true</code>, restart, run one tool call across two modules: the lines in <code>trace.jsonl</code> share a correlation id. Closes: task-records-and-traces.</li>
+<li>[ ] Ask an agent for <code>modules.stats</code>: it lists the counters. Closes: task-records-and-traces.</li>
+<li>[ ] Put <code>contracts = 99</code> in one add-on's <code>module.toml</code> and start the app: that module is left off with the message, everything else starts. Take the line out again. Closes: contract-versions.</li>
+</ul>
+<h2 id="checks-that-were-dropped-and-why">Checks that were dropped, and why</h2>
+<ul>
+<li><strong>cv-path-hardening, checks 2 and 3:</strong> cv now starts cv_agent itself, and "told once after Submit" is the named event in job-cv-finish-event.</li>
+<li><strong>module-system, test 6</strong> ("turning voice_in off is refused"): reversed by manual-off-never-refused; sitting 6 checks the new behaviour.</li>
+<li><strong>manual-off-never-refused's own cv and job_search checks:</strong> job_search no longer needs cv; sitting 6 uses the voice pair.</li>
+<li><strong>auto-skips-cards, "a reload runs at once in Auto":</strong> reload, add, remove and the restart now ask in Auto too; sitting 5 checks that.</li>
+<li><strong>handoff-2389decf, check 1</strong> (a stale task id): moot after later restarts.</li>
+</ul>
+<footer>Generated from <code>docs/next-steps/hand-checks.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
+</main>
+</div>
+<script src="nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

@@ -92,7 +92,7 @@ flowchart LR
 - Each agent has its own access list (its profile) and its own `PermissionMode`, Manual at every launch. Only you switch an agent to Auto, one agent at a time.
 - Requests outside an agent's list become a card **naming the agent and the action**, answered with `AnswerPermission(task_id)` (already per task). Out of focus, the card is held behind the tab's **!** (see 5), so only the focused agent's cards are ever on screen. A spoken "yes" goes to the focused agent's card; if it has more than one open, the Talker asks which.
 - The Main Assistant can start and message its own child tasks and suggest the focus. It can't answer their permission requests, change their mode, or move the focus itself.
-- The planned [permissions handler](permissions-handler.md) takes over these rules later; nothing here blocks it. A `risky` flag on menu items, checked once in `MenuTools`, is left for that handler.
+- The planned [permissions handler](archive/permissions-handler.md) takes over these rules later; nothing here blocks it. A `risky` flag on menu items, checked once in `MenuTools`, is left for that handler.
 
 **8. The agents' instructions.** Every agent's prompt gets a shared block from `AgentProfile.prompt_block`, so no profile can miss it:
 - **Helpers:** two kinds of message that never mix. *Status for the Main Assistant:* a `STATUS: <one line>` line, only for a big milestone (a step finished, a result ready, a blocker); one line, no detail, the work itself stays in the tab. *Questions for you:* a `NEED: <question>` last line, and the permission request; these wait behind the tab's **!** until you focus the agent, so the question must make sense on its own, possibly much later. Never a question in a `STATUS:` line, never a status as `NEED:`.

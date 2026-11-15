@@ -2,7 +2,7 @@
 
 **Status:** built unattended 2026-11-13 (Auto), item by item, each ticked when its tests passed. **Waits for an app restart and your hand checks** (infra changed); nothing is committed.
 
-Step 1 of the [module layouts](module-layouts.html) page ("add-ons stay in the repo, the line made hard"), with the CLAUDE.md part from [agents and CLAUDE.md](agent-claude-md-options.md) (option C, recommended). The order of fixing: this is item 4.
+Step 1 of the [module layouts](module-layouts.html) page ("add-ons stay in the repo, the line made hard"), with the CLAUDE.md part from [agents and CLAUDE.md](archive/agent-claude-md-options.md) (option C, recommended). The order of fixing: this is item 4.
 
 Where the pages leave a choice open, the option taken is marked **Chosen:** with why.
 

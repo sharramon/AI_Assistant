@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Closing the open work, and keeping it closed</title>
+<!-- Generated from docs/next-steps/closing-open-work.md by scripts/build_docs.py. Edit the Markdown, not this file. -->
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div class="layout">
+<nav data-root="" data-page="closing-open-work.html"></nav>
+<main>
+<h1 id="closing-the-open-work-and-keeping-it-closed">Closing the open work, and keeping it closed</h1>
+<blockquote>
+<p><strong>Status: built (waiting on you) (2026-11-14).</strong> Your answers of 2026-11-14: archive all 14, both rules, split the hand checks, run on. What is left is the hand checks themselves: <a href="hand-checks.html">the list</a>. Cycle 1 of six (the order is at the end).</p>
+</blockquote>
+<p><strong>Asked:</strong> "Unclosed work, overtesting should probably be fixed", then "Can you just do all of this? Doing it in cycles of docs, check docs, fix, update docs."</p>
+<p><strong>Why:</strong> the Pending changes table has 69 rows and almost none can be closed, so "built" has stopped meaning "works". The review of the docs named this as the main thing holding the project's process back.</p>
+<h2 id="what-was-found-2026-11-14">What was found (2026-11-14)</h2>
+<p>Two readers sorted every row of the table against its note, later notes, the code and the launch logs.</p>
+<table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Rows</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Loaded, waiting only on a hand check</td>
+<td>50</td>
+<td>Built and running in the last launch; nobody has tried it by hand, or the result was never written down</td>
+</tr>
+<tr>
+<td>Superseded</td>
+<td>11</td>
+<td>A later note or the 2026-11-13 restructuring replaced it</td>
+</tr>
+<tr>
+<td>Proposal or idea, nothing built</td>
+<td>5</td>
+<td>Waiting on a decision of yours</td>
+</tr>
+<tr>
+<td>Finished</td>
+<td>3</td>
+<td>Built, loaded and checked; can be archived now</td>
+</tr>
+<tr>
+<td>Built but not loaded</td>
+<td>0</td>
+<td>The app was restarted on 2026-11-13 at 23:52, after every build</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>No restart is waiting.</strong> Thirteen or more rows still say "waiting on the restart"; that wording is stale.</li>
+<li><strong>Four rows contradict their own note:</strong> <code>auto-skips-cards</code> says proposed (it's built), <code>cv-rezi-click-signal</code> says parked with nothing built (it's built and in the code), <code>job-cv-finish-event</code> says not verified (verified 2026-11-13), <code>code-review</code> says chunks 1 to 4 (all 14 are built).</li>
+<li><strong>Results aren't written back.</strong> The job and cv smoke test ran end to end twice on 2026-11-14, in Auto, and no note records it. Its row still says "nothing run".</li>
+<li><strong>The same check is asked many times.</strong> Closing a helper's tab is asked by four rows, the mic check by five, the smoke test by four. Merged, the 50 rows need eight sittings: <a href="hand-checks.html">the hand-check list</a>.</li>
+<li><strong>Some written checks no longer match the code</strong> (five, listed at the end of the hand-check list).</li>
+<li><strong>Gaps in the table:</strong> <code>live-permission-mode</code> has five hand checks and no row; <code>voice-in</code> has two rows; nine notes with no row say done in their own text.</li>
+<li><strong>The tests are green:</strong> 1008 passed, 0 failed (2026-11-14). The "2 failed" in <code>pytest_run.txt</code> is a run from 2026-11-13 and no longer true. Two tests are recorded as flaky in full runs: <code>voice_in/tests/test_voice_pieces.py::test_closing_the_socket_cancels_the_running_piece_and_frees_the_slot</code> (it waits on fixed 2 s and 3 s deadlines) and <code>html_viewer/tests/test_html_viewer.py::test_refuses_what_it_cant_do</code> (a socket abort).</li>
+<li><strong>Overtesting:</strong> little was found. The tests that read docs are link, layout and generated-table checks, which catch real breaks. The one wording lock is <code>tests/test_module_layout.py</code> item 2 (strings in <code>CLAUDE.md</code>). The heavy part is the process, not the tests: a note, a docs list and an HTML rebuild for every small UI change.</li>
+</ul>
+<h2 id="approach">Approach</h2>
+<p><strong>1. The table (one rewrite of <code>README.md</code>'s Pending changes section).</strong></p>
+<ul>
+<li>Four short groups instead of one long table: <strong>Building</strong>, <strong>Waiting on your hand check</strong> (one line per note, pointing at its sitting), <strong>Waiting on your decision</strong>, and nothing else. Row text shrinks to the title and what is left; the detail stays in the note.</li>
+<li>Stale statuses corrected; the missing row added; the doubled row merged.</li>
+</ul>
+<p><strong>2. Archive what is closed</strong> (one pass, links rewritten as the <code>next-steps-html</code> skill says).</p>
+<ul>
+<li>Finished (3): <code>cv-submit-delivers</code>, <code>cv-pdf-only</code>, <code>named-module-events</code>.</li>
+<li>Superseded (11): <code>agent-claude-md-options</code>, <code>cv-agent-folders</code>, <code>cv-module-flow</code>, <code>door-at-session-start</code>, <code>module-self-contained</code>, <code>permissions-handler</code>, <code>module-folders-audit</code>, <code>module-folders-launch-check</code>, <code>usage-tallies</code>, the first <code>voice-in</code> row, <code>module-layouts.html</code>. Each archive row says what replaced it.</li>
+<li>Notes with no row that say done (2 certain: <code>handoff-93bcbd29</code>, <code>handoff-privacy-cleanup</code>; the other seven after a read).</li>
+</ul>
+<p><strong>3. The hand checks.</strong> <a href="hand-checks.html">The list</a> is the one place results go. A note is done when its lines are ticked, and is archived then.</p>
+<p><strong>4. Rules, so it stays closed</strong> (in the <code>app-update</code> and <code>next-steps-html</code> skills).</p>
+<ul>
+<li><strong>A cap:</strong> no new build starts while more than 10 notes wait on a hand check; the session says so and offers the sitting instead.</li>
+<li><strong>Results are written back:</strong> a hand check's result goes on the hand-check list the day it's run, pass or fail.</li>
+<li><strong>"Waiting on the restart" needs a date:</strong> a status that names a restart or reload is corrected at the next launch.</li>
+<li><strong>A lighter path for small changes:</strong> a full change note only when a change touches the core, a contract or more than one module. A change inside one module gets one line in that module's page and a commit; no note, no Pending row.</li>
+</ul>
+<p><strong>5. The two flaky tests.</strong> Reproduce each under a full run, fix the cause (the fixed deadlines are the first suspect), and delete the "known flake" lines from the notes. No test is left known-red or known-flaky; if one can't be fixed in the sitting, it gets a skip mark with a date on it.</p>
+<p><strong>6. Small things.</strong> Delete the stale <code>pytest_run.txt</code> (untracked, yours: on your yes).</p>
+<p><strong>Touches:</strong> <code>docs/next-steps/README.md</code>, <code>archive/README.md</code>, about 16 moved notes and the links to them, <code>hand-checks.md</code> (new), <code>.claude/skills/app-update/SKILL.md</code>, <code>.claude/skills/next-steps-html/SKILL.md</code>, the two test files and whatever they show is wrong. No core code. No restart.</p>
+<h2 id="open-questions">Open questions</h2>
+<ol>
+<li><strong>Archive the 11 superseded notes?</strong> Recommended: yes. Three carry something of yours that isn't elsewhere, and I'd move each to the Open decisions list first: the "umbrellas" design (<code>module-self-contained</code>), whether the old copies under <code>C:\Jobs</code> can go (<code>cv-agent-folders</code>), and whether rezi's grant still has extra repo access (<code>module-folders-launch-check</code>).</li>
+<li><strong>The cap of 10 notes waiting on a hand check?</strong> Recommended: yes. Today it is 50, so it bites at once: nothing new is built until the sittings bring it under 10, apart from the five later cycles you already asked for.</li>
+<li><strong>The lighter path for one-module changes?</strong> Recommended: yes. It changes your <code>app-update</code> skill.</li>
+<li><strong>Who runs the hand checks?</strong> Recommended: you run sittings 1, 2 and 7 (your mic, your job data, your Submit). I run sittings 3 to 6 and 8 through the browser where a page can show it, after your yes to start the app, and write each result down; what I can't see, I leave unticked for you. It uses your subscription's tokens.</li>
+<li><strong>The later cycles: check each note, or run on?</strong> Recommended: I write each cycle's note, check it against the code and the docs myself, build, update the docs and go on, and stop only for a decision that is yours (a new core port, a restart, anything deleted). You read the notes at the end. The other way is a stop after each note, as <code>app-update</code> says today.</li>
+</ol>
+<h2 id="the-six-cycles">The six cycles</h2>
+<ol>
+<li>Closing the open work and the flaky tests (this note).</li>
+<li>Docs that say what is true now: dates and "built" history out of the architecture and module pages, a check in <code>build_docs.py</code>, the contradictions fixed, <code>runtime.md</code> split.</li>
+<li>Persistence: the Hub's task board and waiting messages survive a restart, through one small core store port.</li>
+<li>Control tags become tool calls through the door; prompt-only rules enforced in code where they can be, and listed where they can't.</li>
+<li>Agent quality and traces: a replay set of real tasks, one line per task, a per-task trace, counters.</li>
+<li>Contract versioning: one version number, additive changes, a <code>version</code> key in saved files.</li>
+</ol>
+<h2 id="as-built-2026-11-14">As built (2026-11-14)</h2>
+<ul>
+<li><strong>The table:</strong> rewritten into three groups; 14 notes archived (3 finished, 9 superseded, 2 finished handoffs), each archive row saying what replaced it. <code>module-layouts.html</code> stays, with the flowchart page, under your decisions: restructuring step 3 is still open on it. Six other notes I thought might be finished stay active, because their own text names something still open.</li>
+<li><strong>Carried to the Open decisions list first:</strong> the umbrellas design, the old copies under <code>C:\Jobs</code>, rezi's grant.</li>
+<li><strong>The rules</strong> are in the <code>app-update</code> and <code>next-steps-html</code> skills: the cap of 10, the small path for one-module changes, results written back, a date on any status that names a restart.</li>
+<li><strong>The two flaky tests:</strong></li>
+<li>The voice one was a real fault in the voice service, reproduced about one run in five under load: when a client's socket closed as the server task was cancelled, the session's abort could be skipped, leaving a piece running and the mic open. Fixed in <code>voice_service/server.py</code> (the abort is shielded). 0 failures in 20 loaded runs after.</li>
+<li>The viewer one was not reproduced. A refused POST closed the connection without reading the request body, which can reset the connection on Windows; <code>viewer.py</code> now reads the body first. Whether that caused the one recorded abort is not proven.</li>
+<li><strong>Overtesting:</strong> nothing was removed. The one wording lock (<code>tests/test_module_layout.py</code>, strings in <code>CLAUDE.md</code>) guards the token cost of every session, so it stays.</li>
+<li><strong>Not done:</strong> the hand checks. The browser extension was not connected in this session, so sittings 3 to 6 and 8, which I was to run, are still open with yours. <code>pytest_run.txt</code> is still there (yours to delete).</li>
+<li><strong>Tests at the end of the day:</strong> 1094 passed, 0 failed; ruff clean.</li>
+</ul>
+<footer>Generated from <code>docs/next-steps/closing-open-work.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
+</main>
+</div>
+<script src="nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

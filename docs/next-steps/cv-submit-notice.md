@@ -1,6 +1,6 @@
 # cv_agent hears about the Submit, without being woken; the font floor back to 9 pt
 
-> **Status: built (waiting on you), 2026-11-10.** Approved 2026-11-10 with follow-ups 1 and 3, not 2, plus the font floor back to 9 pt as a warning only. Built: the notice, the 9 pt floor, and follow-up 1 as **design A** (your pick, 2026-11-10: "No wait. I like A"). Next: `RELOAD: cv` (asked first), one reload for all of it; you'll test it on your next real job. Came from hand check 2 of [cv-submit-delivers](cv-submit-delivers.md): your Submit reached the job agent, but cv_agent registered nothing.
+> **Status: built (waiting on you), 2026-11-10.** Approved 2026-11-10 with follow-ups 1 and 3, not 2, plus the font floor back to 9 pt as a warning only. Built: the notice, the 9 pt floor, and follow-up 1 as **design A** (your pick, 2026-11-10: "No wait. I like A"). Next: `RELOAD: cv` (asked first), one reload for all of it; you'll test it on your next real job. Came from hand check 2 of [cv-submit-delivers](archive/cv-submit-delivers.md): your Submit reached the job agent, but cv_agent registered nothing.
 
 ## What's wrong
 

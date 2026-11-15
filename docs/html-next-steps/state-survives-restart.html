@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Agent Hub&#x27;s state survives a restart</title>
+<!-- Generated from docs/next-steps/state-survives-restart.md by scripts/build_docs.py. Edit the Markdown, not this file. -->
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div class="layout">
+<nav data-root="" data-page="state-survives-restart.html"></nav>
+<main>
+<h1 id="the-agent-hubs-state-survives-a-restart">The Agent Hub's state survives a restart</h1>
+<blockquote>
+<p><strong>Status: built (waiting on you) (2026-11-14): tests pass; an app restart and the hand checks are left.</strong> Cycle 3 of six (<a href="closing-open-work.html#the-six-cycles">the order</a>).</p>
+</blockquote>
+<p><strong>Asked:</strong> "Persistence is still a one-line open decision, and task state is lost on restart." Fix suggested and accepted: write the snapshot modules already produce for a reload to disk, behind one small core store port, starting with the Hub's task board and waiting messages.</p>
+<p><strong>Why:</strong> today a restart or a crash forgets every task. Nobody is told that a task was open, a message that was waiting for an agent is gone, and <code>hub.status</code> answers as if nothing had happened. A reload already keeps the Hub's focus, waiting messages and open questions (<code>export_state</code>, <code>ctx.handover</code>); a restart keeps nothing.</p>
+<h2 id="what-the-code-has-today-checked-2026-11-14">What the code has today (checked 2026-11-14)</h2>
+<ul>
+<li><code>AgentHubModule.export_state()</code> returns <code>{"focus", "waiting", "questions"}</code>, all plain data (<code>Focus.stored</code>, <code>Delivery.export()</code>, <code>TaskBoard.export_questions()</code>). <code>init</code> takes it back from <code>ctx.handover</code>.</li>
+<li><code>TaskRecord.export()</code> exists; finished records are kept in memory only (<code>KEEP_FINISHED = 20</code>).</li>
+<li>Three places write a file whole through a temp file, each with its own copy of the code: <code>core/generated.py</code> (<code>_write_atomic</code>), <code>core/permissions/store.py</code> (<code>GrantStore._save</code>) and <code>cv/mcp.py</code>.</li>
+<li>A module's ports are fields of <code>ModuleContext</code>, each bound to its id by the core: <code>ctx.permissions</code> (<code>PermissionsPort</code>), <code>ctx.logs</code> (<code>SessionLogs</code>).</li>
+<li>The agents' <code>claude</code> sessions end with the app. Keeping them alive across a restart is a separate proposal (restarts that keep the agents running), still waiting on your choice of design.</li>
+</ul>
+<h2 id="approach">Approach</h2>
+<p><strong>1. One reusable part: <code>write_atomic(path, text)</code></strong> in <code>assistant.infra</code>, used by the three places above and by the store (principle 13).</p>
+<p><strong>2. An eighth port: the store.</strong> <code>ctx.store</code>, a <code>ModuleStore</code> (contract in <code>assistant.contracts</code>, beside <code>ModuleLogs</code>):</p>
+<pre><code class="language-python">state = ctx.store.load()      # the dict this module saved last, or None
+ctx.store.save(state)         # plain JSON values only; written whole, atomically
+ctx.store.clear()
+</code></pre>
+<ul>
+<li>The core's side is <code>core/store.py</code>: one file per module, <code>&lt;state_dir&gt;/&lt;module_id&gt;.json</code>, holding <code>{"version": 1, "module": id, "saved": time, "state": {...}}</code>. A module reaches only its own file; the core fills in the id, as it does for permissions.</li>
+<li><code>core.state_dir</code>, default <code>data/state</code> (gitignored). An unreadable or newer-version file is logged, moved aside as <code>&lt;id&gt;.json.bad</code>, and read as nothing.</li>
+<li>No database. A JSON file per module is enough for one user and a few kilobytes; SQLite can replace the inside of <code>core/store.py</code> later without a module noticing.</li>
+</ul>
+<p><strong>3. The Hub is the first user.</strong></p>
+<ul>
+<li>It saves after every change to the focus, the waiting messages, the open questions and the task records (open ones and the last 20 finished).</li>
+<li>On a normal start (no <code>ctx.handover</code>), it loads the file:</li>
+<li>the focus and the finished records come back, so <code>hub.status</code> still answers;</li>
+<li>a waiting message is kept and delivered when its agent is running again;</li>
+<li>every task that was open is ended as <strong>failed, "the app stopped while this was open"</strong>, and that is published like any task end, so the Talker tells you and a parent agent hears it. A question that was waiting on you is listed in that line.</li>
+<li>A reload still uses the handover; the file is only for a start.</li>
+</ul>
+<pre><code class="language-mermaid">flowchart LR
+    H[&quot;Agent Hub&lt;br/&gt;TaskBoard · Focus · Delivery&quot;] -- &quot;ctx.store.save(state)&quot; --&gt; P[&quot;StorePort&lt;br/&gt;(bound to agent_hub)&quot;]
+    P --&gt; S[&quot;StateStore&lt;br/&gt;core/store.py&quot;]
+    S -- &quot;write_atomic&quot; --&gt; F[(&quot;data/state/agent_hub.json&quot;)]
+    F -- &quot;at start: load()&quot; --&gt; H
+    H -- &quot;open tasks → failed:&lt;br/&gt;the app stopped&quot; --&gt; B[&quot;TaskUpdated on the bus&quot;]
+</code></pre>
+<p><strong>4. Not in this cycle:</strong> resuming a task after a restart (that is the kept-agents proposal), the Talker's tab histories (a second user, once this is tried), and cv's resume guard (it forgets on purpose).</p>
+<p><strong>Touches:</strong> <code>contracts/module.py</code> (<code>ModuleStore</code>, <code>ModuleContext.store</code>), <code>core/store.py</code> (new), <code>core/app.py</code> and <code>core/context.py</code> (the port), <code>infra</code> (<code>write_atomic</code>), <code>core/generated.py</code>, <code>core/permissions/store.py</code>, <code>cv/mcp.py</code> (use it), <code>agent_hub/module.py</code>, <code>tasks.py</code>, <code>delivery.py</code>, <code>config/default.toml</code>, <code>.gitignore</code>, the testkit's context, tests, and the docs: <code>core.md</code> (eight ports, the diagram), <code>api/modules.md</code>, <code>api/core.md</code>, <code>api/infra.md</code>, <code>reusable.md</code>, the Hub's page, <code>decisions.md</code> (persistence decided). <strong>Needs an app restart</strong> (core and contracts).</p>
+<p><strong>Hand checks:</strong></p>
+<ul>
+<li>Start a task, close the app's window mid-task, start the app again: the Talker says the task was open when the app stopped.</li>
+<li>Send an agent a message while it is busy, restart before it is delivered: it arrives after the restart.</li>
+<li>After a restart, ask "what ran earlier?": the finished tasks from before are listed.</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ol>
+<li><strong>A JSON file per module, behind the port?</strong> Recommended: yes. It settles the open decision "persistence technology" for small state; SQLite stays possible behind the same port.</li>
+<li><strong>Open tasks at a restart end as failed, with a clear line?</strong> Recommended: yes. The other choice, keeping them "open" with no session behind them, would show tasks that can never move.</li>
+<li><strong>Is the state folder protected from agents' writes?</strong> Recommended: treat <code>data/state</code> like the core zone (an agent's write asks), not like the protected zone. It holds messages and task text, not permissions.</li>
+</ol>
+<h2 id="as-built-2026-11-14">As built (2026-11-14)</h2>
+<p>Built as written, all three open questions as recommended. What differs from the plan, or that the plan left open:</p>
+<ul>
+<li><strong><code>write_atomic</code> lives in a new file, <code>infra/files.py</code>.</strong> Its temp file is <code>&lt;name&gt;.tmp</code>; cv's token file used <code>.part</code> before.</li>
+<li><strong>Without a state folder the store keeps the state in memory</strong> (<code>core.state_dir</code> empty or missing: tests, a bare context). So a Hub turned off and on inside one run loads it the same way as after a restart, and nothing is written.</li>
+<li><strong>A file is also set aside as <code>.bad</code> when it names another module or has no version</strong>, not only when it is unreadable or newer.</li>
+<li><strong>The saved state is <code>{"focus", "waiting", "tasks"}</code>:</strong> every task record the board keeps, so the open questions are in <code>tasks</code> and there is no separate <code>questions</code> key (the reload's handover keeps its own three keys). A record's activity lines are not saved.</li>
+<li><strong>The open tasks are ended in the Hub's <code>start</code>, not its <code>init</code>,</strong> so every module has subscribed by then. They end the way an agent's own <code>failed</code> report does: an end out of focus waits behind its tab's <code>!</code>. The line with a question reads "the app stopped while this was open; it was waiting on: <question>".</li>
+<li><strong>A parent's agent is told as a new task,</strong> because its own task was open too and has just ended. The coordinator as parent gets its feed line only, as for any child's end.</li>
+<li><strong>An answer that was waiting for a question's task arrives as a new task</strong> after a restart, since that task has ended (the delivery's existing rule for an ended task).</li>
+<li><strong>A saved state the Hub can't take back</strong> (a wrong shape) is logged and the Hub starts empty.</li>
+<li><strong><code>.gitignore</code> and the permissions rules needed no change:</strong> <code>data/</code> was ignored already, and <code>data/state</code> is in no protected path, so an agent's write there asks.</li>
+<li><strong><code>RemoveModule</code> with purge does not delete a module's state file.</strong> Not asked for; say if it should.</li>
+<li><strong>The docs pages are not updated here</strong> (<code>core.md</code>, the API pages, <code>reusable.md</code>, the Hub's page, <code>decisions.md</code>): they were being rewritten at the same time, so the changes were handed over as a list.</li>
+</ul>
+<footer>Generated from <code>docs/next-steps/state-survives-restart.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
+</main>
+</div>
+<script src="nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

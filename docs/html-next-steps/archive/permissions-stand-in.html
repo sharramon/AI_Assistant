@@ -16,7 +16,7 @@
 <p><strong>Status: done (2026-11-02).</strong> Approved as written, with both recommendations: warn once per module and permission, then debug; no startup check yet. Built with <code>tests/test_permissions.py</code> (150 tests pass, ruff clean). Next: the voice contracts (step 1 of <a href="../index.html#next-voice-in-phase-1">voice in</a>), a separate task.</p>
 </blockquote>
 <p><strong>Asked:</strong> "Build the permissions stand-in, the first step before voice input": <code>ctx.permissions</code> with <code>has</code> and <code>request</code>, which allows every request and logs it until the real handler exists. Step 5 of <a href="reusable-parts.html#downstream-effects-in-order">Reusable parts</a>.</p>
-<p><strong>Why:</strong> <code>voice_in</code> (and every later module) can ask for the mic the final way from day one. When the <a href="../permissions-handler.html">permissions handler</a> is built, it plugs in behind the same calls and no module changes. Behavior follows the decided <a href="../../html/architecture/permissions.html#what-happens-when-one-is-missing">no handler running</a> rule.</p>
+<p><strong>Why:</strong> <code>voice_in</code> (and every later module) can ask for the mic the final way from day one. When the <a href="permissions-handler.html">permissions handler</a> is built, it plugs in behind the same calls and no module changes. Behavior follows the decided <a href="../../html/architecture/permissions.html#what-happens-when-one-is-missing">no handler running</a> rule.</p>
 <h2 id="touches">Touches</h2>
 <table>
 <thead>
@@ -48,7 +48,7 @@
 </tr>
 <tr>
 <td>Docs</td>
-<td><code>api/modules.md</code> (planned → built), <code>api/core.md</code> (<code>AllowAllPermissions</code>, internal), <code>api/README.md</code> + <code>api/reusable.md</code> (drop <em>planned</em>, Used by), <code>architecture/permissions.md</code> (stand-in built), <a href="../permissions-handler.html">permissions-handler</a> (one line: the stand-in exists), this note, Pending changes; rebuild</td>
+<td><code>api/modules.md</code> (planned → built), <code>api/core.md</code> (<code>AllowAllPermissions</code>, internal), <code>api/README.md</code> + <code>api/reusable.md</code> (drop <em>planned</em>, Used by), <code>architecture/permissions.md</code> (stand-in built), <a href="permissions-handler.html">permissions-handler</a> (one line: the stand-in exists), this note, Pending changes; rebuild</td>
 </tr>
 </tbody>
 </table>

@@ -62,7 +62,7 @@
 <h2 id="what-we-are-doing">What we are doing</h2>
 <p>Making every module truly self-contained: each module's code, companion app, defaults, dependency list (<code>needs</code>), packages, tests, docs and its agent's working folder live in its own folder <code>src/assistant/modules/&lt;id&gt;/</code>. Beside the modules sit <code>config/</code> (your own choices only, one file per module, plus the saved grants) and <code>generated/</code> (built by the core, never hand-edited, safe to delete).</p>
 <h2 id="why-we-are-doing-it">Why we are doing it</h2>
-<p>The rule from the approved picture: <strong>nothing of cv lives outside <code>modules/cv/</code>, except your own choices in <code>config/cv.toml</code>. Delete <code>modules/cv/</code> and nothing of cv is left behind.</strong> Every other add-on (job_search, html_viewer, voice_notes) has the same shape, and so do the core modules that own an app or tests. Today a module's pieces sit in five places (<code>src/&lt;app&gt;</code>, <code>config/default.toml</code>, <code>tests/</code>, <code>pyproject.toml</code>, folders outside the repo), so a module can't be added, swapped or removed whole. The <a href="module-folders-audit.html">audit</a> found 1 of 14 picture items done, and the plan was reported done by omission. This checklist exists so that can't happen again.</p>
+<p>The rule from the approved picture: <strong>nothing of cv lives outside <code>modules/cv/</code>, except your own choices in <code>config/cv.toml</code>. Delete <code>modules/cv/</code> and nothing of cv is left behind.</strong> Every other add-on (job_search, html_viewer, voice_notes) has the same shape, and so do the core modules that own an app or tests. Today a module's pieces sit in five places (<code>src/&lt;app&gt;</code>, <code>config/default.toml</code>, <code>tests/</code>, <code>pyproject.toml</code>, folders outside the repo), so a module can't be added, swapped or removed whole. The <a href="archive/module-folders-audit.html">audit</a> found 1 of 14 picture items done, and the plan was reported done by omission. This checklist exists so that can't happen again.</p>
 <h2 id="how-we-are-doing-it">How we are doing it</h2>
 <ul>
 <li>One numbered item at a time, in the order below. Each item has <strong>What</strong> (one sentence), <strong>Why</strong> (one sentence), <strong>How</strong> (the steps) and <strong>Done when</strong> (a check against the code: a file listing, a grep or a test, never a report).</li>
@@ -183,7 +183,7 @@
 <tr>
 <td>10</td>
 <td>A plan that reverses an older decision names that note and updates it</td>
-<td>Done: <a href="cv-agent-folders.html">cv-agent-folders.md</a> now says it's replaced by item 17</td>
+<td>Done: <a href="archive/cv-agent-folders.html">cv-agent-folders.md</a> now says it's replaced by item 17</td>
 </tr>
 </tbody>
 </table>

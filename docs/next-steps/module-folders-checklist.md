@@ -63,7 +63,7 @@ Making every module truly self-contained: each module's code, companion app, def
 
 ## Why we are doing it
 
-The rule from the approved picture: **nothing of cv lives outside `modules/cv/`, except your own choices in `config/cv.toml`. Delete `modules/cv/` and nothing of cv is left behind.** Every other add-on (job_search, html_viewer, voice_notes) has the same shape, and so do the core modules that own an app or tests. Today a module's pieces sit in five places (`src/<app>`, `config/default.toml`, `tests/`, `pyproject.toml`, folders outside the repo), so a module can't be added, swapped or removed whole. The [audit](module-folders-audit.md) found 1 of 14 picture items done, and the plan was reported done by omission. This checklist exists so that can't happen again.
+The rule from the approved picture: **nothing of cv lives outside `modules/cv/`, except your own choices in `config/cv.toml`. Delete `modules/cv/` and nothing of cv is left behind.** Every other add-on (job_search, html_viewer, voice_notes) has the same shape, and so do the core modules that own an app or tests. Today a module's pieces sit in five places (`src/<app>`, `config/default.toml`, `tests/`, `pyproject.toml`, folders outside the repo), so a module can't be added, swapped or removed whole. The [audit](archive/module-folders-audit.md) found 1 of 14 picture items done, and the plan was reported done by omission. This checklist exists so that can't happen again.
 
 ## How we are doing it
 
@@ -141,7 +141,7 @@ For you to review. Each picks the option closest to the approved picture.
 | 7 | Grants and workspaces are part of "moved" | Items 1, 17 and 18 check `config/permissions.toml`, not only the code |
 | 8 | An approved plan is started or marked "approved, not started" | The skill section; this plan's next-steps row says "building" |
 | 9 | A "Left:" list includes every open plan the work touched | The skill section |
-| 10 | A plan that reverses an older decision names that note and updates it | Done: [cv-agent-folders.md](cv-agent-folders.md) now says it's replaced by item 17 |
+| 10 | A plan that reverses an older decision names that note and updates it | Done: [cv-agent-folders.md](archive/cv-agent-folders.md) now says it's replaced by item 17 |
 
 ## The items
 

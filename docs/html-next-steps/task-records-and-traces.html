@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A record per task, a trace per launch, and a replay set</title>
+<!-- Generated from docs/next-steps/task-records-and-traces.md by scripts/build_docs.py. Edit the Markdown, not this file. -->
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div class="layout">
+<nav data-root="" data-page="task-records-and-traces.html"></nav>
+<main>
+<h1 id="a-record-per-task-a-trace-per-launch-and-a-replay-set">A record per task, a trace per launch, and a replay set</h1>
+<blockquote>
+<p><strong>Status: built (waiting on you) (2026-11-14):</strong> tests pass; an app restart and the hand checks are left. The first real replay run is done (measured 2026-11-14, on the real <code>claude</code>): 3 of 3 cases passed, fix-bug in 10.0 s with 52,642 tokens, slugify in 14.2 s with 40,223, summarise in 6.4 s with 39,111, no questions asked. The cases' token ceilings (600k, 600k, 300k) can come down to about 100k.</p>
+</blockquote>
+<p>Cycle 5 of six (<a href="closing-open-work.html#the-six-cycles">the order</a>). Approved 2026-11-14 ("All four; I run the replay once").</p>
+<p><strong>Asked:</strong> "Nothing evaluates agent quality, and there is no observability beyond logs." Fixes suggested and accepted: a regression set of 10 to 20 real tasks replayed on every prompt change; one line per task (outcome, tokens, turns, handoffs, questions asked); a per-task trace keyed by the existing correlation id; counters for dropped events, timeouts and cards.</p>
+<p><strong>Why:</strong> today the only way to know whether a prompt change made the agents better or worse is to use the app and have a feeling about it. And when something goes wrong between modules, the only evidence is the text log.</p>
+<h2 id="what-the-code-has-today-checked-2026-11-14">What the code has today (checked 2026-11-14)</h2>
+<ul>
+<li><code>TaskUpdated</code> (a shared event) carries every task's state changes: task id, agent, parent, state, report kind, question kind.</li>
+<li><code>SessionUsage</code> (a shared event) carries running token totals per agent and sub-agent; the <code>usage</code> module keeps a ledger of them.</li>
+<li>Every command has an id, a correlation id and a stamped sender (<code>sent_by</code>); the router turns every outcome into a <code>Result</code> with one of six statuses.</li>
+<li>The bus logs a warning when a subscriber's queue is full and an event is dropped; nothing counts it.</li>
+<li>Each launch has one log folder; a module writes its own file there through <code>ctx.logs.sink(name)</code>.</li>
+<li>Tests that run the real <code>claude</code> are marked <code>claude</code> and stay out of CI.</li>
+</ul>
+<h2 id="approach">Approach</h2>
+<p><strong>1. One line per task: <code>tasks.jsonl</code>, written by a new add-on, <code>task_records</code>.</strong> It listens to <code>TaskUpdated</code> and <code>SessionUsage</code> and, when a task ends, appends one JSON line to the launch's log folder: task id, agent, parent, how it ended, seconds from start to end, the agent's tokens used during it, and counts of handoffs, questions asked, permission cards and milestones. No core change: it is a listener, and turning it off loses nothing else. A small script, <code>scripts/task_report.py</code>, prints a table over one launch or all of them (tasks, success rate, median tokens, questions per task).</p>
+<p><strong>2. A trace per launch: <code>trace.jsonl</code>, written by the core</strong> when <code>[core] trace = true</code> (off by default). One line per command the router delivers: time, type, <code>sent_by</code>, correlation id, status, milliseconds; and one per event published: type, publisher, listeners reached, dropped. Arguments and texts are not written, only shapes, so the file holds nothing private. A line's correlation id ties a tool call to the commands and events it caused.</p>
+<p><strong>3. Counters, always on.</strong> The router and the bus count: commands by status (timed out, failed, not available), events dropped, handler timeouts; the permissions handler counts cards shown, allowed, denied and timed out. They are written to <code>generated/stats.json</code> with the other generated files, and <code>modules.stats</code> on the core's menu returns them.</p>
+<p><strong>4. A replay set: <code>evals/</code>.</strong> Each case is a folder with the task text, a small starting workspace, and a check (files that must exist, text the result must contain, a ceiling on questions asked and on tokens). <code>scripts/replay_tasks.py</code> runs each case on a fresh helper session through the real app parts, with the current prompts, and prints pass or fail per case and the same numbers as the task record. It is run by hand before and after a prompt change (it uses the real <code>claude</code>, so it is outside CI). This cycle builds the harness and three starter cases that need no outside service; the other cases should be real tasks of yours, picked from <code>tasks.jsonl</code> once it has a week of data.</p>
+<pre><code class="language-mermaid">flowchart LR
+    Hub[&quot;Agent Hub&quot;] -- &quot;TaskUpdated&quot; --&gt; Bus((&quot;bus&quot;))
+    Agents[&quot;agents&quot;] -- &quot;SessionUsage&quot; --&gt; Bus
+    Bus --&gt; TR[&quot;task_records (add-on)&quot;] --&gt; TJ[(&quot;logs/&amp;lt;launch&amp;gt;/tasks.jsonl&quot;)]
+    Router[&quot;router · bus (core)&quot;] -- &quot;if core.trace&quot; --&gt; TC[(&quot;logs/&amp;lt;launch&amp;gt;/trace.jsonl&quot;)]
+    Router -- &quot;counters&quot; --&gt; ST[(&quot;generated/stats.json&quot;)]
+    TJ --&gt; Rep[&quot;scripts/task_report.py&quot;]
+    Ev[(&quot;evals/ cases&quot;)] --&gt; Run[&quot;scripts/replay_tasks.py&quot;] --&gt; Rep
+</code></pre>
+<p><strong>Touches:</strong> <code>src/assistant/modules/task_records/</code> (new add-on: module, <code>module.toml</code>, tests, docs), <code>core/router.py</code>, <code>core/bus.py</code>, <code>core/app.py</code>, <code>core/generated.py</code>, <code>core/directory.py</code> (<code>modules.stats</code>), <code>core/permissions/handler.py</code> (four counters), <code>config/default.toml</code>, <code>scripts/task_report.py</code>, <code>scripts/replay_tasks.py</code>, <code>evals/</code>, tests, and the docs: <code>core.md</code> (logging, generated files, the diagram), <code>communication.md</code>, <code>api/core.md</code>, <code>api/control.md</code>, the module library, <code>docs/agents/</code> (a page on measuring the agents). <strong>Needs an app restart</strong> for the core part; <code>task_records</code> alone loads with <code>modules.add</code>.</p>
+<p><strong>Hand checks:</strong></p>
+<ul>
+<li>Run two tasks, one that ends done and one you cancel: <code>tasks.jsonl</code> has a line for each, with tokens and the right ending.</li>
+<li>Set <code>[core] trace = true</code>, run one tool call across two modules: the lines share a correlation id.</li>
+<li>Call <code>modules.stats</code>: it lists the counters; fill a subscriber's queue in a test launch and see "dropped" go up.</li>
+<li>Run <code>scripts/replay_tasks.py</code> once: three cases, pass or fail each, with numbers.</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ol>
+<li><strong>Is <code>task_records</code> an add-on, on by default?</strong> Recommended: yes to both. It is a listener nobody depends on, which is what an add-on is.</li>
+<li><strong>The trace off by default, shapes only?</strong> Recommended: yes. Turn it on when chasing a problem.</li>
+<li><strong>Build the replay harness now, with three starter cases?</strong> Recommended: yes. Running it costs your subscription's tokens each time (three small tasks); I'd run it once to prove it works, on your yes.</li>
+</ol>
+<h2 id="as-built">As built</h2>
+<p>All four parts are in. Where the build differs from the plan above:</p>
+<ul>
+<li><strong><code>task_records</code> is in the core group, not an add-on.</strong> A boundary test (<code>tests/test_boundaries.py</code>) refuses an add-on on the shipped on-list, and you chose both "add-on" and "on by default". On by default won: its <code>docs/docs.toml</code> says <code>group = "core"</code>, like <code>usage</code>, and <code>config/modules.toml</code> lists it. To make it an add-on instead, change that one word and take it off the list (it is then off until you turn it on).</li>
+<li><strong>A line's fields:</strong> <code>task_id</code>, <code>agent_id</code>, <code>parent_task_id</code>, <code>ended</code>, <code>started</code>, <code>finished</code>, <code>seconds</code>, <code>tokens</code>, <code>handoffs</code>, <code>questions</code>, <code>cards</code>, <code>milestones</code>.</li>
+<li><strong><code>handoffs</code> is always null.</strong> A handoff reaches <code>TaskUpdated</code> only as a progress report whose text says so, and the module reads typed fields only. Counting it needs a typed field or report kind (a contract change, left out of this cycle).</li>
+<li><strong><code>tokens</code> is what the agent used while it held the task</strong>, not the plain difference between the first and the last update: the stretches in which the task sat with a question, and its agent was free for other tasks, are left out. Its sub-agents and wrapped tools count; the Talker and child tasks on other agents don't. The module's architecture page says the rest.</li>
+<li><strong>The trace's lines:</strong> a command has <code>t</code>, <code>kind</code>, <code>type</code>, <code>sent_by</code>, <code>id</code>, <code>correlation_id</code>, <code>status</code>, <code>ms</code>; an event has <code>t</code>, <code>kind</code>, <code>type</code>, <code>publisher</code>, <code>id</code>, <code>correlation_id</code>, <code>offered</code>, <code>dropped</code>. To know the publisher, <code>EventBus.publish</code> takes it as a second argument (a module's context passes its id; anything else is <code>core</code>).</li>
+<li><strong>The counters:</strong> <code>commands.&lt;status&gt;</code> (six), <code>events.published</code>, <code>events.dropped</code>, <code>events.handler_timeouts</code>, <code>events.handler_errors</code>, <code>cards.shown</code>, <code>cards.allowed</code>, <code>cards.denied</code>, <code>cards.timed_out</code>. <code>stats.json</code> is written with the other generated files and once more at shutdown.</li>
+<li><strong>The replay</strong> builds one <code>ProfileAgent</code> per case from the <code>helper</code> kind's shipped config and prompt, with no app around it (no Hub, no door). Two additions to the plan: the helper also gets a shell that may run the app's Python, so it can run a case's tests; and <code>check.toml</code> takes <code>run</code>, a command that must exit 0 afterwards (the two code cases run pytest with it). A question ends the case, since nobody is there to answer; a tool outside its rules is denied at once and counted.</li>
+<li><strong>The token ceilings in the three cases are guesses</strong> (600,000 for the two code cases, 300,000 for the summary). Set them from the first real run.</li>
+<li>One shared helper was added, <code>write_line</code> in <code>infra/log.py</code> (one line to a launch log file); the trace and <code>task_records</code> use it.</li>
+</ul>
+<p>Left for you: restart the app, the four hand checks above, and the first real run of <code>scripts/replay_tasks.py</code>. The permanent docs pages and the docs build are not done in this build.</p>
+<footer>Generated from <code>docs/next-steps/task-records-and-traces.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
+</main>
+</div>
+<script src="nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

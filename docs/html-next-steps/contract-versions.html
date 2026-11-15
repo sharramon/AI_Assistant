@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A version on the contracts and on saved files</title>
+<!-- Generated from docs/next-steps/contract-versions.md by scripts/build_docs.py. Edit the Markdown, not this file. -->
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div class="layout">
+<nav data-root="" data-page="contract-versions.html"></nav>
+<main>
+<h1 id="a-version-on-the-contracts-and-on-saved-files">A version on the contracts and on saved files</h1>
+<blockquote>
+<p><strong>Status: built (waiting on you) (2026-11-14): tests pass; an app restart and the hand checks are left.</strong> Cycle 6 of six (<a href="closing-open-work.html#the-six-cycles">the order</a>).</p>
+</blockquote>
+<h2 id="as-built-2026-11-14">As built (2026-11-14)</h2>
+<p>Built as written. What differs from the plan, or was left open by it:</p>
+<ul>
+<li><strong>Startup refuses only that module.</strong> <code>resolve_modules</code> could only stop the whole app, so it gained one small path: a module asking for newer contracts is logged as an error ("cv needs contracts 99, this app has 1: update the app") and left out of the start order. It stays in the module list, off; turning it on (<code>ActivateModule</code>) is refused with the same message, and <code>AddModule</code> refuses it before it joins the list. A module that only <code>needs</code> it starts without it. A value that isn't a whole number from 1 is a startup error naming the module, like a bad <code>needs</code>.</li>
+<li><strong>The surface code lives in <code>scripts/record_contracts.py</code></strong>, and the test loads that file: only tests may import the test kit, so a script can't share code from there.</li>
+<li><strong>The record script guards the rule too.</strong> It refuses to record an addition until <code>VERSION</code> is higher, and a breaking change without <code>--breaking</code> (your yes).</li>
+<li><strong>What counts as breaking is strict.</strong> Besides a removal, a rename, or a changed type or default: a new field without a default, a new abstract method, a changed base class, a changed method or function signature (a new argument with a default too), and a changed constant value. A library's own methods on a contract (pydantic's, an enum's) are not part of the surface.</li>
+<li><strong><code>versioned</code> has <code>loads</code> and <code>dumps</code> too</strong> (the same on text), because the state store keeps its text in memory when it has no folder. A version with no entry in the migrate table kept its shape. A newer file raises <code>NewerVersion</code> (a <code>ValueError</code>).</li>
+<li><strong>The grants file</strong> is TOML, so it carries its own <code>version = 1</code> line and doesn't go through <code>versioned</code>. A newer file isn't loaded and is logged as an error, as an unreadable one is today.</li>
+<li><strong><code>scripts/move_add_on.py</code></strong> writes <code>contracts = N</code> at the top of the copy's <code>module.toml</code>, unless the line is there.</li>
+<li><strong>Left:</strong> the permanent docs pages aren't updated yet; and <code>tests/contract_surface.json</code> must be recorded again once the two builds running beside this one have landed (delete the file and run the script: the first record is free).</li>
+</ul>
+<p><strong>Asked:</strong> "There is no versioning or migration story for contracts." Fix suggested and accepted: one contracts version number in the core and a minimum in each <code>module.toml</code>, checked at startup; contract changes kept additive; a <code>version</code> key in saved files and one migrate function, replacing the one-off copy helpers. It matters once add-ons live outside the repo.</p>
+<p><strong>Why:</strong> inside the repo, a contract and every module using it change in one commit. An add-on in an outside folder (<code>[core] module_folders</code>) doesn't: it can be older or newer than the app it is dropped into, and today nothing notices until something breaks at a call.</p>
+<h2 id="what-the-code-has-today-checked-2026-11-14">What the code has today (checked 2026-11-14)</h2>
+<ul>
+<li><code>assistant.contracts</code> has no version. <code>resolve_modules</code> checks that manifests name real contracts, not which shape of them.</li>
+<li><code>module.toml</code> holds a module's defaults, <code>needs</code> and <code>packages</code>.</li>
+<li>Saved files have no version: <code>config/permissions.toml</code> (the grants), the Talker's reset instructions, cv's <code>submits_seen.json</code>. Two one-off helpers move old data: <code>copy_old_grants</code> (the grants file's old place) and <code>copy_data_once</code> (a workspace to a data folder). Those move files; they don't change a file's shape.</li>
+<li>Adding a contract or a field needs an app restart; that rule stays.</li>
+</ul>
+<h2 id="approach">Approach</h2>
+<p><strong>1. One number: <code>assistant.contracts.VERSION</code></strong> (an integer, 1 today). It goes up by one whenever the contracts change in any way.</p>
+<p><strong>2. A module says what it was written for:</strong> <code>contracts = 3</code> in its <code>module.toml</code> (missing means 1). At startup and on <code>modules.add</code>:</p>
+<ul>
+<li>the module's number is higher than the app's: it is refused, with "needs contracts 3, this app has 2: update the app";</li>
+<li>lower or equal: it runs, because changes are additive (rule 3).</li>
+</ul>
+<p><strong>3. The additive rule, checked by a test.</strong> A contract change may add a class, a method with a default body, or a field with a default. It may not remove or rename one, or change a field's type. <code>tests/test_contract_surface.py</code> compares the public surface of <code>assistant.contracts</code> (every class, its fields and defaults, its abstract methods) with a recorded file, <code>tests/contract_surface.json</code>:</p>
+<ul>
+<li>something added: the test asks you to bump <code>VERSION</code> and re-record (<code>scripts/record_contracts.py</code>);</li>
+<li>something removed or changed: the test fails and says a breaking change needs your word (and then a bump, a line on the decisions page, and every module's number raised).</li>
+</ul>
+<p><strong>4. Saved files carry a version.</strong> One small reusable part, <code>versioned</code> in <code>assistant.infra</code>: <code>load(path, version, migrate)</code> and <code>save(path, version, data)</code>, where <code>migrate</code> is a table from an old version to a function that returns the next shape. The state store of cycle 3 uses it from the start; <code>config/permissions.toml</code> gets <code>version = 1</code> written at its next save and reads a file without one as version 1. The two copy helpers stay: they move files, which is a different job.</p>
+<pre><code class="language-mermaid">flowchart LR
+    T[&quot;module.toml&lt;br/&gt;contracts = 3&quot;] --&gt; R{&quot;resolve_modules&lt;br/&gt;3 ≤ contracts.VERSION ?&quot;}
+    R -- yes --&gt; Run[&quot;starts&quot;]
+    R -- no --&gt; Stop[&quot;refused: update the app&quot;]
+    C[&quot;assistant.contracts&quot;] --&gt; S[&quot;test_contract_surface&lt;br/&gt;vs contract_surface.json&quot;]
+    S -- &quot;added&quot; --&gt; Bump[&quot;bump VERSION, re-record&quot;]
+    S -- &quot;removed / changed&quot; --&gt; Fail[&quot;fails: breaking&quot;]
+</code></pre>
+<p><strong>Touches:</strong> <code>contracts/__init__.py</code> (<code>VERSION</code>), <code>core/registry.py</code> and <code>core/loader.py</code> (the check), <code>infra</code> (<code>versioned</code>), <code>core/permissions/store.py</code>, <code>core/store.py</code> (if cycle 3 is built), <code>scripts/record_contracts.py</code>, <code>tests/test_contract_surface.py</code>, <code>tests/contract_surface.json</code>, and the docs: <code>modules.md</code> (the <code>contracts</code> key), <code>core.md</code> (startup validation), <code>principles.md</code> (principle 9 gains the additive rule), <code>decisions.md</code>, <code>api/modules.md</code>, <code>api/infra.md</code>, <code>reusable.md</code>. <strong>Needs an app restart</strong> (core and contracts).</p>
+<p><strong>Hand checks:</strong></p>
+<ul>
+<li>Put <code>contracts = 99</code> in one add-on's <code>module.toml</code> and start the app: that module is refused with the message, everything else starts.</li>
+<li>Remove a field from a contract in a scratch branch and run the tests: the surface test fails and names the field.</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ol>
+<li><strong>One number for all contracts, not one per contract?</strong> Recommended: yes. Fourteen modules and one user; a number per contract is bookkeeping with no reader.</li>
+<li><strong>A newer module on an older app is refused; an older module on a newer app runs?</strong> Recommended: yes, that is what "additive" buys.</li>
+<li><strong>Do the repo's own modules write <code>contracts = N</code> too?</strong> Recommended: no. They change with the contracts in one commit; only an add-on outside the repo needs the line, and <code>scripts/move_add_on.py</code> writes it when it moves one out.</li>
+</ol>
+<footer>Generated from <code>docs/next-steps/contract-versions.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
+</main>
+</div>
+<script src="nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

@@ -51,7 +51,7 @@
 </ol>
 <h2 id="next-the-user-chose-write-it-up-no-code-until-they-approve">Next (the user chose "write it up", no code until they approve)</h2>
 <ol>
-<li>Write the change note <code>docs/next-steps/cv-submit-delivers.md</code> (option table, recommendation, touches, tests, hand check), covering:
+<li>Write the change note <code>docs/next-steps/archive/cv-submit-delivers.md</code> (option table, recommendation, touches, tests, hand check), covering:
    - the cv module watches the Submit itself (recommended: <code>CompanionApp</code>'s event stream if the CV Tool server can push one, else a watch for new <code>ready.flag</code> files under <code>cv_tool\jobs\</code>) and calls the same <code>_tell_asker</code> path, so delivery doesn't need cv_agent; <code>cv.tool_result</code> stays and tells nobody twice (<code>pending_reply</code> already dedups by <code>submitted_at</code>);
    - the CV Tool refuses a Submit with text under the minimum (in <code>cvlib.submit</code> / <code>/api/submit</code>), with the reason in the page;
    - <strong>one number: 10 pt</strong> (<code>cvlib.MIN_PT</code>), used by the module's check, the messages (<code>NINE_PT</code> renamed) and the menu texts; fix the stale 9 pt test to 10.

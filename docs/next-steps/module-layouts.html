@@ -1232,7 +1232,7 @@ config: module_folders</pre>
   <li><span class="n">!</span> <b>CLAUDE.md doesn't:</b> it imports the whole architecture overview (≈ 4.7k tokens) and the whole API index (≈ 6.1k). Every module adds rows to both: its parts, types, tools and contracts.</li>
   <li><span class="l">→</span> <b>The proposal:</b> load only a short overview. The root API index covers the core only, and each module's API and tools stay on its own docs page in its folder, read when the agent works on that module. The base context then stays flat however many modules are added.</li>
 </ul>
-<p class="note">Sources: <code>agent-claude-md-options.md</code> (claudeMdExcludes, the three ways, code versus data) and <code>module-folders-checklist.md</code> (items 1, 15, 17 to 19, the tripwires). Token counts are file characters ÷ 4, measured 2026-11-13.</p>
+<p class="note">Sources: <code>archive/agent-claude-md-options.md</code> (claudeMdExcludes, the three ways, code versus data) and <code>module-folders-checklist.md</code> (items 1, 15, 17 to 19, the tripwires). Token counts are file characters ÷ 4, measured 2026-11-13.</p>
 
 </body>
 </html>

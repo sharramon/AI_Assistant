@@ -21,6 +21,15 @@ Every note's status line (`> **Status: <value> (<date>).**`) and its row in the 
 
 A handoff note follows its build: it's finished when its build is.
 
+**Superseded** is a sixth ending: a later note or build replaced this one. Its status line says `superseded (<date>): replaced by <what>`, and it is archived like a done note, its archive row saying what replaced it.
+
+**The Pending changes section has three groups:** Building, Waiting on your hand check (one row per note, naming its sitting on [the hand-check list](../../../docs/next-steps/hand-checks.md)), and Waiting on your decision. Rows stay short: the title, what is left, the date. The detail is in the note.
+
+**Keep statuses true:**
+- A status that names a restart or a reload carries its date, and is corrected at the next launch.
+- A hand check's result is written on the hand-check list the day it is run. When every line that closes a note is ticked, the note is done.
+- When a later note replaces part of an earlier one, say so in the earlier note's row in the same change.
+
 ## Rule
 
 After **any** change to a Markdown file under `docs/next-steps/`, in the same piece of work, before reporting back:

@@ -39,7 +39,7 @@
 | `load_layered` | function (`app_kit` helper) | The voice service's config: `config/voice_service.toml` plus its `.local` override | `src/app_kit/config.py` | **new** (reusable-parts note); also behind `assistant.infra.load_config` |
 | `SttEngine`, `SttStream` | abstract classes | Swappable speech engines: `zipformer`, `fake`, later Nemotron | `voice_service/engines/` | new (planned) |
 | `AudioSource` | abstract class | Where audio comes from: `MicSource`, `FakeSource`, later the Quest's `RemoteSource` | `voice_service/audio.py` | new (planned) |
-| `ModulePermissions` (`ctx.permissions`) | interface | The mic check: `voice_in` declares `optional_permissions=("microphone",)` and calls `ctx.permissions.request(...)`. Until the [permissions handler](permissions-handler.md) exists, the stand-in allows and logs the warning | `ScopedContext` stand-in (reusable-parts note) | **reused**; the handler later plugs in behind it |
+| `ModulePermissions` (`ctx.permissions`) | interface | The mic check: `voice_in` declares `optional_permissions=("microphone",)` and calls `ctx.permissions.request(...)`. Until the [permissions handler](archive/permissions-handler.md) exists, the stand-in allows and logs the warning | `ScopedContext` stand-in (reusable-parts note) | **reused**; the handler later plugs in behind it |
 | `ctx.log`, `[modules.voice_in]` config | existing | Logging and config of the thin module | `ModuleContext` | **reused** |
 
 **`CompanionApp`, the one real new reusable part.** `html_viewer` already holds this logic (`_ensure_running`, `_ping`, `_call`, the quit-then-kill in `stop`), and `voice_in` needs exactly the same; it's the decided pattern for every [independent app](../architecture/decisions.md#decided). Sketch:

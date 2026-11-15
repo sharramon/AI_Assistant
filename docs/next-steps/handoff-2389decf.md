@@ -1,6 +1,6 @@
 # Handoff: cv module, one folder plus the CV Tool build (task 2389decf)
 
-> **Status: building (2026-11-09).** Main Assistant task 2389decf. This note carries on from [handoff-cv-tool-build.md](handoff-cv-tool-build.md). Read that first; it holds the chunk plan and the cvlib/server design. The guide is the cv module's overview page, `src/assistant/modules/cv/docs/README.md` ("Design: the CV Tool flow" and "Build state"), plus [cv-uses-cv-tool.md](cv-uses-cv-tool.md) and [cv-agent-folders.md](cv-agent-folders.md).
+> **Status: building (2026-11-09).** Main Assistant task 2389decf. This note carries on from [handoff-cv-tool-build.md](handoff-cv-tool-build.md). Read that first; it holds the chunk plan and the cvlib/server design. The guide is the cv module's overview page, `src/assistant/modules/cv/docs/README.md` ("Design: the CV Tool flow" and "Build state"), plus [cv-uses-cv-tool.md](cv-uses-cv-tool.md) and [cv-agent-folders.md](archive/cv-agent-folders.md).
 
 ## The user's go (2026-11-09): the whole build, two parts
 
@@ -100,7 +100,7 @@
   - `cv-module-flow.md` is kept until the user says it can go.
   - Scratch copies are in `docs/scratch/`.
 - **Decisions written:**
-  - [cv-agent-folders.md](cv-agent-folders.md): Option B.
+  - [cv-agent-folders.md](archive/cv-agent-folders.md): Option B.
   - [cv-uses-cv-tool.md](cv-uses-cv-tool.md): cv_agent opens the app with `cv.open_tool`, the gate doesn't, and headless comes later.
   - [handoff-cv-tool-build.md](handoff-cv-tool-build.md): the `opener` is dropped.
 - **The user's base CV was restored:** `C:\Jobs\CV\CV_Test_SWE.odt` was copied from `cv_agent\work\recovery\` (419,432 bytes, hash checked).

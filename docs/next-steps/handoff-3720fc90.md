@@ -20,7 +20,7 @@ Earlier runs that didn't count: check 1 run 1 (01:47:24) refused because `base_c
 
 ## Next (the user chose "write it up", no code until they approve)
 
-1. Write the change note `docs/next-steps/cv-submit-delivers.md` (option table, recommendation, touches, tests, hand check), covering:
+1. Write the change note `docs/next-steps/archive/cv-submit-delivers.md` (option table, recommendation, touches, tests, hand check), covering:
    - the cv module watches the Submit itself (recommended: `CompanionApp`'s event stream if the CV Tool server can push one, else a watch for new `ready.flag` files under `cv_tool\jobs\`) and calls the same `_tell_asker` path, so delivery doesn't need cv_agent; `cv.tool_result` stays and tells nobody twice (`pending_reply` already dedups by `submitted_at`);
    - the CV Tool refuses a Submit with text under the minimum (in `cvlib.submit` / `/api/submit`), with the reason in the page;
    - **one number: 10 pt** (`cvlib.MIN_PT`), used by the module's check, the messages (`NINE_PT` renamed) and the menu texts; fix the stale 9 pt test to 10.

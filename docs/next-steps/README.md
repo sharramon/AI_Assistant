@@ -29,83 +29,97 @@ The [Agent runtime](../agents/runtime.md) is built and runs: `.\.venv\Scripts\py
 
 ## Pending changes
 
-Changes you asked for, each with a note written before anything is built ([`app-update`](../../.claude/skills/app-update/SKILL.md) skill). Statuses: **proposed** · **approved** · **building** · **built (waiting on you)** (a restart or your check is left) · **done**. A note that is done with nothing waiting on you moves to the [archive](archive/README.md).
+Changes you asked for, each with a note written before anything is built ([`app-update`](../../.claude/skills/app-update/SKILL.md) skill). Statuses: **proposed** · **approved** · **building** · **built (waiting on you)** · **done**. A note that is done with nothing waiting on you moves to the [archive](archive/README.md).
 
-**Waiting for one restart (2026-11-13 batch):** the two notes below load together with one app restart, which the app asks you for first. The same batch also needs a `job_search` reload and a `task_agents` reload (the audit fixes' items 5, 7 and 8); a restart loads those too.
+- **One restart is waiting (2026-11-14).** The four builds of 2026-11-14 (sitting 9) changed the core and the contracts, so they load with the next start of the app. Everything older was loaded by the launch of 2026-11-13 23:52 or a reload since.
+- **One list of hand checks.** Every check you still owe is on [the hand-check list](hand-checks.md), merged into nine sittings. Results are written there, pass or fail, and a note is archived when its lines are ticked.
+- **The cap.** No new build starts while more than 10 notes wait on a hand check. Today 55 do.
+- **Small changes skip this table.** A change inside one module gets a line on that module's page and a commit, no note ([`app-update`](../../.claude/skills/app-update/SKILL.md)).
 
-| Change | Status | Date |
-|--------|--------|------|
-| [cv result fixes: an empty tool pick, and a clearer "no valid CV_RESULT"](cv-result-fixes.md) | built (waiting on you): tests pass; the `cv` reload (asked first) and a smoke test rerun are left. One cause for both smoke-test errors (cv_agent's stopped line had `"tool": ""`); read an empty pick as none, one-line refusals, `cv.job_finished` says "invalid" rather than "missing", one line in cv_agent's instructions; `cv` reload only | 2026-11-14 |
-| [A config folder outside the repo is protected like the repo's config/](outside-config-protected.md) | **built, waiting for the restart** (the 2026-11-13 batch): the handler adds the config folder in use (`ASSISTANT_CONFIG_DIR`) to its protected zone (writes refused, reads allowed); `protected_paths`, `PermissionsHandler`, `App`; decision 1 approved (same way as `config/`) | 2026-11-13 |
-| [Small code fixes from the architecture docs audit](audit-code-fixes.md) | **built, waiting for the restart** (the 2026-11-13 batch, plus a `job_search` and a `task_agents` reload): the core's one-line summary, the handler comment, two docstrings, job_search's doubled event, the rezi helper's prompt, and the module library's core row generated from `App.offers()` with a tripwire test | 2026-11-13 |
-| [job_search turns cv on only when its agent needs a CV](job-cv-start-order.md) | built (waiting on you): reloaded (2026-11-13); your smoke test is left. job_search's `needs = []`; `job.tailor_cv` (job agent only) turns cv on at the CV step (its card asked then), sends `cv.task` for the agent (cv's `[hand_off] modules`, `for_agent`), and on a Deny, failure or timeout the agent asks you about the base PDF untailored. The rule rewritten: `needs` only for "can't run without"; on-demand chaining allowed (modules.md, principle 17, decisions). Not built: `modules.off` on a failed module (a separate core change) | 2026-11-13 |
-| [A skill for the job and cv smoke test](job-cv-smoke-test-skill.md) | proposed: `job-cv-smoke-test` skill pointing at the smoke test page, its six steps in your order, never cv by hand; a CLAUDE.md Workflow line after your check | 2026-11-13 |
-| [Smoke test: job_search brings up cv when it needs a CV](smoke-test-job-cv.md) | proposed: a written test, nothing run; the fix it checks is built (run it after the reload). The six-step flow, a first check that cv is still off after job_search turns on, the cards in Manual mode, pass and fail per step, a Deny check for the fallback; known problem (a) fixed, (b) a separate core change | 2026-11-13 |
-| [Turning a module off by hand is never refused](manual-off-never-refused.md) | built (waiting on you): app restart. A manual off and `modules.remove` are never refused, the modules that need it stay on; `needs` is start order only (a needed module that fails no longer stops them); taking a grant back turns off only that module; a call to a module that's off answers "isn't on", and every agent asks you before turning it on (the job agent: cv, else your chosen PDF untailored). Tests pass apart from one docs-link test from the Restructuring section | 2026-11-13 |
-| [How modules should be laid out: CLAUDE.md contexts and call flows](module-layouts.html) | discussion page (nothing changed): today, step 1 (add-ons stay in the repo, the line made hard, CLAUDE.md trimmed, data outside), step 2 later (add-ons in their own folder); an approve line per step; the four layouts, core-line rules and base context in the appendix | 2026-11-13 |
-| [Module flow and piping: only the flowcharts](module-flow-and-piping.html) | draft (waiting on you, [note](module-flow-and-piping-note.md)): every picture from module-layouts and piping on one page, copied as drawn, with its legend, numbered-arrow list and ≠/! marks; the long text dropped; the two originals unchanged | 2026-11-13 |
-| [Core, Agent Hub and modules: a definition to approve](core-and-hub-definition.md) | approved 2026-11-13 (D1 to D7, the recommended answers, in the unattended run); step 1, the piping (R1 to R8), built and documented, waiting for the one restart at the end of the run. Progress and the later steps: [the restructuring checklist](restructuring-checklist.md). The proposal: every Agent Hub responsibility marked stays (coordination) or moves to the core (door, agent names, permission mode), the other holders of power, seven ports (new: Callers), core modules and add-ons, the three boundary rules with their tests, decisions D1 to D7, restructure sketch R1 to R8. Pages: [the definition](core-and-hub-proposal.html) and [the piping](piping.html) (every call flow today and suggested, checks present and missing), [module layouts](module-layouts.html) (where modules live), [agents and CLAUDE.md](agent-claude-md-options.md) (the CLAUDE.md cost). The verification pass found 20 gaps; step 1 closes them except the mic's single-name request, which still logs and allows (G13), and the Talker's ALLOW / DENY tags, which still act on any turn (G17: the Talker relays card answers only, never Auto). G19 and G20 are notes, not gaps | 2026-11-13 |
-| [Module folders: the checklist (what, why, how, and each item's check)](module-folders-checklist.md) | built (overnight, 2026-11-13): 20 of 20 done, each checked against the code; needs an app restart and hand checks; the morning report is at the top of the page | 2026-11-13 |
-| [Module folders: where each module and agent lives, before and after the restart](module-folders-launch-check.md) | findings (read-only check): all 14 modules in their folders; cv_agent and job_search_agent start in their in-repo workspaces after the restart (repo CLAUDE.md loads); the running app would start job_search in C:\Jobs\CV and likely fail cv; rezi's grant keeps extra repo access | 2026-11-13 |
-| [Agents and the repo's CLAUDE.md: options](agent-claude-md-options.md) | proposal (nothing changed): the `claudeMdExcludes` setting; three ways to keep the repo rules out of cv and job sessions; code in the module folder, your data outside the repo | 2026-11-13 |
-| [Module folders: what was promised, what was done, why it was called done](module-folders-audit.md) | findings: of the 14 items in the [module-folders plan](module-folders.html), docs done, 2 partly, 11 not done; neither agent's workspace moved; the plan was never started as a build, only a docs move was reported done, with no open list; ten safeguards proposed, waiting on you | 2026-11-13 |
-| [An agent in Auto gets no permission cards: one check at the gate](auto-skips-cards.md) | proposed: why Auto still shows cards (the core handler never reads the mode; the smoke test's cards were Manual ones), every place a card is raised, and one check in the handler's `_open`; four decisions waiting on you | 2026-11-13 |
-| [Job ↔ cv: module-to-module through named events](job-cv-finish-event.md) | fake-job check run 2026-11-12: the event path works (2.1–2.4 pass, 2.5 fail on a Hub race). Fixes for the race and the `section_order` case are on disk but **not verified** (suite stopped mid-run). Next, on your go: tests, restart, smoke test 4, the lost-events gap, the design-notes skill. The job agent calls `cv.task`; cv publishes `cv.job_finished` and `cv.job_submitted`; job_search wakes its agent; one path only | 2026-11-12 |
-| [Named module events: any module raises and hears custom events, reload only](named-module-events.md) | built: `ModuleEvent(name, source, data)`, `ctx.publish_named / subscribe_named / unsubscribe`; the way modules talk to each other (cv → job_search, [job-cv-finish-event](job-cv-finish-event.md)) | 2026-11-12 |
-| ["You" means the Talker and its worker together](you-means-the-pair.md) | built (waiting on you): `RELOAD: talker`, then ask a tab "can you look over the files" and check it hands the work over | 2026-11-10 |
-| [Agents talk to each other freely, and a question never makes an agent busy](agent-talk-and-questions.md) | built (waiting on you): hand checks 1 and 4 passed; 2 failed, then passed when redone with the fix in [cv-submit-delivers](cv-submit-delivers.md); cv_agent's repo write grants revoked ([handoff](handoff-3720fc90.md)) | 2026-11-10 |
-| [The Submit reaches the job agent by itself, and is never refused](cv-submit-delivers.md) | done: hand check passed 2026-11-10 (delivered by itself, once, with PDF and score); the small-text warning is covered by its automated test only | 2026-11-10 |
-| [cv_agent hears about the Submit, without being woken; the font floor back to 9 pt](cv-submit-notice.md) | built (waiting on you): one `AgentNotice` line for cv_agent's next turn when the watch delivers a Submit; 9 pt, a warning only; follow-up 1 as design A (cv_agent ends with status `"ready"` before your Submit, no NEED, no `cv.tool_result`). Waits on `RELOAD: cv`, then tested on your next real job | 2026-11-10 |
-| [The "Send JD and CV to Rezi" click reaches cv_agent](cv-rezi-click-signal.md) | parked: the user will ask for it after the current job application; fix agreed (publish `rezi_request`, the cv watcher delivers it to cv_agent as your yes), nothing built | 2026-11-10 |
-| [Permissions handler](permissions-handler.md) | proposed; its first piece (access lists, in the core) is built by agent-permissions | 2026-10-26 |
-| [Viewer edits write back to the Markdown](markdown-write-back.md) | built (waiting on you): not yet tried by hand in the real window | 2026-10-27 |
-| [Voice in](voice-in.md) | building; design moved to [Voice](../../src/assistant/modules/voice_in/docs/voice-service.md) | 2026-10-28 |
-| [Handoff question stops repeating](handoff-repeat-fix.md) | built (waiting on you): app restart (infra) and job_search reload left | 2026-11-08 |
-| [cv module: PDF in, PDF out](cv-pdf-only.md) | built (waiting on you): a `cv` reload, and your yes for the job agent's 3 files | 2026-11-09 |
-| [cv module: the CV Tool is its UI](cv-uses-cv-tool.md) | built (waiting on you): live since the cv reload; the later fixes (Internal items, truth check, sign-in prompt) load with this restart; ExampleCorp First Draft waits for your review | 2026-11-09 |
-| [cv agent: everything in one folder](cv-agent-folders.md) | built (waiting on you): `C:\Jobs\CV_Module` is cv_agent's workspace (copies; the originals stay until you say) | 2026-11-09 |
-| [Handoff: cv one folder + CV Tool build](handoff-2389decf.md) | built (waiting on the restart): the stale-task Hub fix, `cv.tool_draft`, `cv.tool_internal_round`, the truth check, the sign-in prompt; then the hand checks in its last section | 2026-11-09 |
-| [cv path: only cv.task for the job agent, a return address that survives a relaunch](cv-path-hardening.md) | built: part 1 (caller checks, `start_only_by`, the coordinator hand-off, the archive) and part 2 (`reply_to`, cleanup, round cap); loaded by the app restart; the four hand checks in its Build status are due | 2026-11-09 |
-| [The cv module at a glance](cv-module-flow.md) | built (waiting on you): merged into the cv module's overview page; kept until you say it can go | 2026-11-09 |
-| [Voice in: code design](voice-in.md#code-design-2026-11-02) | building: phase 1 steps 1 to 4 built, step 6's code built; your mic check left, step 7 next | 2026-11-02 |
-| [Handoff: voice in](handoff-voice-in.md) | building: where the voice-in build stands | 2026-11-03 |
-| [Voice streamer: reusable parts](voice-reusable-parts.md) | built (waiting on you): steps 0 to 4 built; the try on your mic is left | 2026-11-02 |
-| [Voice text cleanup (sentence case), then a hot-swap test](voice-text-cleanup.md) | built (waiting on you): `RELOAD: voice_in` worked; your mic checks left | 2026-11-03 |
-| [Voice: the layers in code, and whisper as a second engine](voice-layers-whisper.md) | built (waiting on you): loaded; your check: switch `[engine] name` to whisper | 2026-11-03 |
-| [Voice: two passes (live text while you talk, whisper cleans it piece by piece)](voice-two-pass.md) | built (waiting on you): real check passed, loaded; your check (step 3.5) | 2026-11-03 |
-| [Module system: one interface, a directory, menus everywhere](module-system.md) | built (waiting on you): restart test run; the mic checks (7, 8) and the `agent_hub` / `main_assistant` reloads are left | 2026-11-05 |
-| [Voice notes: a quick record-to-page module](voice-notes.md) | built (waiting on you): v1, own module, second press wins; your mic checks next | 2026-11-04 |
-| [Job agent: run the job project from the assistant](job-agent.md) | built (waiting on you): `job_search` module, stub search; access list settled by agent-permissions; the real runner open; restart needed | 2026-11-05 |
-| [Opening a page turns the viewer on](viewer-start-on-use.md) | built (waiting on you): app restart, then try SHOW and Open in viewer with the viewer off | 2026-11-05 |
-| [Temp UI: paste an image into the chat box](temp-ui-paste-image.md) | built (waiting on you): loaded with `RELOAD`; your paste checks by hand | 2026-11-05 |
-| [Multi-agent: several task agents at once](multi-agent.md) | built (waiting on you): chunks 1–7 built (cap: 3 extra agents, from config); app restart, then the checks in the handoff | 2026-11-05 |
-| [Task agents ask for their access when turned on](agent-permissions.md) | built (waiting on you): the permissions handler's first piece, in the core; 474 tests pass; app restart, then try the job_search card, Allow, and the rough Grants screen | 2026-11-05 |
-| [Usage tallies for all agents](usage-tallies.md) | built (waiting on the restart): totals per agent since launch, a dropdown with sub-agents nested and the Talker as its own row, in its own `usage` module | 2026-11-05 |
-| [The Main Assistant's session starts without the module door](door-at-session-start.md) | built (waiting on you): an idle worker restarts once when the door is up; app restart, then rerun the helper launch test | 2026-11-05 |
-| [Agent names: ids, named helpers, the duplicate check](agent-names.md) | built (restart pending): the Hub refuses a taken id; helpers launched by name with your yes; `job` → `job_search_agent` | 2026-11-05 |
-| [Temp UI: send a snip on its own, show it on the sent message, log every snip step](temp-ui-snip-send.md) | built (waiting on you): app restart, then send a snip alone, with text, spoken, and × one; check the log | 2026-11-05 |
-| [Temp UI: a plus button to open your own agent tab](plus-agent-tab.md) | built (waiting on you): `RELOAD: task_agents` and `RELOAD: temp_ui`, then press + and try ×; later `ctx.permissions.is_you` | 2026-11-05 |
-| [Agent talkers: every tab a pair, its own Talker and worker](agent-talkers.md) | built (waiting on you): hand checks 1–5 pass; check 6 (closing a tab) failed, fix proposed in the note below | 2026-11-05 |
-| [Closing a helper's tab ends its Talker at once; its usage row says "closed"](close-tab-ends-talker.md) | built (waiting on you): reload `task_agents`, `usage`, `temp_ui` (no restart), then redo hand check 6 | 2026-11-06 |
-| [Code review: the code against our principles, and a cleanup plan](code-review.md) | built (waiting on you): chunks 1–4 built (voice service safety, principles 18–22 and the code map, small fixes, one SHOW helper); waiting on the batched restart and your pick on chunks 5–8 | 2026-11-08 |
-| [Closing the tab you're in moves you to the Main Assistant's tab](closed-tab-moves-focus.md) | built (waiting on you): reload `agent_hub`, `temp_ui` (no restart), then close the tab you're on | 2026-11-06 |
-| [Voice text goes to the tab you pressed stop in](voice-to-stop-tab.md) | built, waiting on the restart: the exact version (`StopListening.agent_id`, a contract field); tests pass | 2026-11-06 |
-| [A new grant reaches a running agent without off and on](live-agent-grants.md) | built, waiting on the restart: plan B with the recommended answers (live grants, `permissions.request`, snips readable); tests pass | 2026-11-06 |
-| [Each agent's own Auto/Manual toggle, shown in the UI](per-agent-mode-toggle.md) | idea, for later; nothing built | 2026-11-06 |
-| [The Auto button sets the agent of the tab you're in](per-agent-auto-button.md) | built, waiting on the restart (with the others; a reload of `temp_ui` and `talker` would also do); tests pass | 2026-11-06 |
-| [Temp UI: switching tabs lands at the bottom, unless you'd scrolled up](temp-ui-tab-scroll.md) | built (waiting on you): `RELOAD: temp_ui`, then the six hand checks in the note | 2026-11-06 |
-| [Self-contained modules, like downloadable extensions](module-self-contained.md) | building: steps 0 to 2 and the standard docs layout built (three required pages: overview, architecture, tools from the menu; HTML in the standard frame); step 3 moved usage, console_io, assistant_view; umbrellas designed, not built | 2026-11-06 |
-| [Restarts that keep the agents running](restart-keep-agents.md) | proposed: keep and re-hook by default when harmless, Stop all as the option; three designs, C recommended; waiting on your check | 2026-11-06 |
-| [Extensions like a marketplace: what's built, what's missing](extension-marketplace.md) | proposed, answers in: extensions always in their own process, contracts loadable while running (overrides the restart rule), `cv` the pilot, store later; nine steps; waiting on your check | 2026-11-07 |
-| [Helpers' context reminder and reset](helper-context-reset.md) | built (waiting on you): reminders reach every pair (checked, tested); the Reset buttons now reset the pair of the tab you're in. `RELOAD: temp_ui` or the batched restart, then the three checks | 2026-11-07 |
-| [The restart note says everything the next launch needs](restart-note-complete.md) | built, waiting on the batched restart (a `RELOAD: talker` would also do): the app adds the tabs, agents, modes, open tasks and questions; the worker lists the changes waiting on the restart and their hand checks; tests pass | 2026-11-08 |
-| [Temp UI: drag the typing box taller or shorter](temp-ui-box-resize.md) | built, waiting on the batched restart (a `RELOAD: temp_ui` would also do): a drag handle on the box's top edge, one size for every tab, kept after sending; six hand checks | 2026-11-08 |
-| [A Chrome agent keeps its tab across a context reset](chrome-tab-after-reset.md) | built, waiting on the restart (2026-11-10 batch): a Chrome agent's handoff compacts the session instead of starting fresh; hand check: a Chrome task past a handoff still reaches its tab | 2026-11-10 |
-| [Close an agent's Chrome tabs when it's done with them](chrome-tabs-close.md) | built, waiting on the restart (2026-11-10 batch): the prompt rule plus one close turn at a Chrome task's end; tabs stay on a cancel or failure; hand check: a finished Chrome task leaves only the tabs you should act on | 2026-11-10 |
-| [Flash the app's taskbar icon when an agent needs you](taskbar-flash.md) | built, waiting on the restart (2026-11-10 batch): `flash_window` in `app_kit`, called by `temp_ui`; hand check: with the window in the back, a done or failed task, a question and a card each flash it; progress, replies and a cancel don't | 2026-11-10 |
-| [Usage: tokens only, clearer labels, two token fixes](usage-tokens-only.md) | built (waiting on you): no ~$ anywhere, labelled context and used, a session id so restarts keep totals, sub-agent tokens from each turn's result, and the temp UI's header following the selected tab's own worker and Talker; one app restart, then the hand checks | 2026-11-07 |
+### Building
 
-Finished notes (done, nothing waiting on you) are in the [archive](archive/README.md).
+| Change | What's left | Date |
+|--------|-------------|------|
+| Nothing is being built | | |
+
+### Waiting on your hand check
+
+Built and loaded. The sitting numbers are the sections of [the hand-check list](hand-checks.md): 1 the job and cv smoke test, 2 voice, 3 temp UI, 4 tabs and helpers, 5 permissions and modes, 6 core and modules, 7 cv and the CV Tool, 8 Chrome agents.
+
+| Change | Sitting | Also open | Date |
+|--------|---------|-----------|------|
+| [The Agent Hub's state survives a restart](state-survives-restart.md) | 9 | Needs the restart. A store port in the core (`ctx.store`), the Hub its first user | 2026-11-14 |
+| [Control goes through tool calls, and prompt-only rules are named](control-by-tool-call.md) | 9 | Needs the restart. `RELOAD:` / `ADD_MODULE:` lines gone, card answers only on your turn, `git push` blocked anywhere in a command | 2026-11-14 |
+| [A record per task, a trace per launch, and a replay set](task-records-and-traces.md) | 9 | Needs the restart. `task_records` is marked core, not add-on (see the decisions page) | 2026-11-14 |
+| [A version on the contracts and on saved files](contract-versions.md) | 9 | Needs the restart | 2026-11-14 |
+| [Closing the open work, and keeping it closed](closing-open-work.md) | 1 to 8 | Done apart from the sittings themselves; I could not run mine (the browser extension was not connected) | 2026-11-14 |
+| [cv result fixes: an empty tool pick, and a clearer "no valid CV_RESULT"](cv-result-fixes.md) | 1 | | 2026-11-14 |
+| [Smoke test: job_search brings up cv when it needs a CV](smoke-test-job-cv.md) | 1 | Ran twice in Auto on 2026-11-14; the Manual run with cards and a Deny is left. `modules.off` on a failed module isn't fixed | 2026-11-13 |
+| [job_search turns cv on only when its agent needs a CV](job-cv-start-order.md) | 1 | | 2026-11-13 |
+| [Job ↔ cv: module-to-module through named events](job-cv-finish-event.md) | 1, 7 | Why a bare `base_cv` file name is refused | 2026-11-12 |
+| [Small code fixes from the architecture docs audit](audit-code-fixes.md) | 4, 6 | | 2026-11-13 |
+| [Turning a module off by hand is never refused](manual-off-never-refused.md) | 6 | | 2026-11-13 |
+| [Core, Agent Hub and modules: a definition to approve](core-and-hub-definition.md) | 4, 5, 6 | Built 2026-11-13 ([checklist](restructuring-checklist.md)). Open by design: the mic's request only logs (G13), the Talker's ALLOW / DENY tags (G17), step 7 | 2026-11-13 |
+| [Module folders: the checklist](module-folders-checklist.md) | 1, 2, 6, 7 | Deleting the old folders it lists, after the checks | 2026-11-13 |
+| [An agent in Auto gets no permission cards: one check at the gate](auto-skips-cards.md) | 5 | `talker/restart.py`'s `ASKED` doesn't list `WAIT` | 2026-11-13 |
+| ["You" means the Talker and its worker together](you-means-the-pair.md) | 4 | | 2026-11-10 |
+| [Agents talk to each other freely, and a question never makes an agent busy](agent-talk-and-questions.md) | 5 | Checks 1, 2, 4 and 6 passed | 2026-11-10 |
+| [cv_agent hears about the Submit, without being woken; the font floor back to 9 pt](cv-submit-notice.md) | 7 | A rule file still says 10 pt | 2026-11-10 |
+| [The "Send JD and CV to Rezi" click reaches cv_agent](cv-rezi-click-signal.md) | 7 | | 2026-11-10 |
+| [A Chrome agent keeps its tab across a context reset](chrome-tab-after-reset.md) | 8 | | 2026-11-10 |
+| [Close an agent's Chrome tabs when it's done with them](chrome-tabs-close.md) | 8 | | 2026-11-10 |
+| [Flash the app's taskbar icon when an agent needs you](taskbar-flash.md) | 3 | | 2026-11-10 |
+| [cv module: the CV Tool is its UI](cv-uses-cv-tool.md) | 7 | Closes with the handoff below | 2026-11-09 |
+| [Handoff: cv one folder + CV Tool build](handoff-2389decf.md) | 7 | The cv manifest's one-line description | 2026-11-09 |
+| [cv path: only cv.task for the job agent, a return address that survives a relaunch](cv-path-hardening.md) | 7 | Two of its four checks were overtaken | 2026-11-09 |
+| [Handoff question stops repeating](handoff-repeat-fix.md) | 7 | | 2026-11-08 |
+| [Code review: the code against our principles, and a cleanup plan](code-review.md) | 2, 4, 5, 6 | All 14 chunks built | 2026-11-08 |
+| [The restart note says everything the next launch needs](restart-note-complete.md) | 4 | | 2026-11-08 |
+| [Temp UI: drag the typing box taller or shorter](temp-ui-box-resize.md) | 3 | | 2026-11-08 |
+| [Helpers' context reminder and reset](helper-context-reset.md) | 4 | | 2026-11-07 |
+| [Usage: tokens only, clearer labels, two token fixes](usage-tokens-only.md) | 3, 4 | Whether `modelUsage` counts a sub-agent's every call | 2026-11-07 |
+| [Closing a helper's tab ends its Talker at once; its usage row says "closed"](close-tab-ends-talker.md) | 4 | | 2026-11-06 |
+| [Closing the tab you're in moves you to the Main Assistant's tab](closed-tab-moves-focus.md) | 4 | | 2026-11-06 |
+| [Voice text goes to the tab you pressed stop in](voice-to-stop-tab.md) | 2 | | 2026-11-06 |
+| [A new grant reaches a running agent without off and on](live-agent-grants.md) | 5 | A starting-Auto config key is unanswered | 2026-11-06 |
+| [The Auto button sets the agent of the tab you're in](per-agent-auto-button.md) | 5 | | 2026-11-06 |
+| [Auto / Manual applies at once](live-permission-mode.md) | 5 | Its five checks are in the note | 2026-11-08 |
+| [Temp UI: switching tabs lands at the bottom, unless you'd scrolled up](temp-ui-tab-scroll.md) | 3, 4 | | 2026-11-06 |
+| [Module system: one interface, a directory, menus everywhere](module-system.md) | 2, 6 | Tests 1, 2, 4 (Auto) and 6 passed on 2026-11-05 | 2026-11-05 |
+| [Job agent: run the job project from the assistant](job-agent.md) | 5 | The real `job.search` runner is still a stub | 2026-11-05 |
+| [Opening a page turns the viewer on](viewer-start-on-use.md) | 6 | | 2026-11-05 |
+| [Temp UI: paste an image into the chat box](temp-ui-paste-image.md) | 3 | | 2026-11-05 |
+| [Multi-agent: several task agents at once](multi-agent.md) | 4 | Its full check list is in [the handoff](handoff-99c9ff7c.md) | 2026-11-05 |
+| [Task agents ask for their access when turned on](agent-permissions.md) | 5 | | 2026-11-05 |
+| [Agent names: ids, named helpers, the duplicate check](agent-names.md) | 4 | | 2026-11-05 |
+| [Temp UI: send a snip on its own, show it on the sent message, log every snip step](temp-ui-snip-send.md) | 3 | A snip sent alone passed on 2026-11-05 | 2026-11-05 |
+| [Temp UI: a plus button to open your own agent tab](plus-agent-tab.md) | 4 | | 2026-11-05 |
+| [Agent talkers: every tab a pair, its own Talker and worker](agent-talkers.md) | 4 | Checks 1 to 5 passed; check 6 is the close-tab check | 2026-11-05 |
+| [Voice notes: a quick record-to-page module](voice-notes.md) | 2 | | 2026-11-04 |
+| [Voice text cleanup (sentence case), then a hot-swap test](voice-text-cleanup.md) | 2 | | 2026-11-03 |
+| [Voice: the layers in code, and whisper as a second engine](voice-layers-whisper.md) | 2 | | 2026-11-03 |
+| [Voice: two passes (live text while you talk, whisper cleans it piece by piece)](voice-two-pass.md) | 2 | | 2026-11-03 |
+| [Handoff: voice in](handoff-voice-in.md) | 2 | | 2026-11-03 |
+| [Voice streamer: reusable parts](voice-reusable-parts.md) | 2 | Closes with the mic check | 2026-11-02 |
+| [Voice in](voice-in.md) | 2 | Step 7 (a second engine and the comparison script) isn't built: see the decisions below | 2026-10-28 |
+| [Viewer edits write back to the Markdown](markdown-write-back.md) | 6 | | 2026-10-27 |
+
+### Waiting on your decision
+
+Nothing is being built for these until you say.
+
+| Change | The decision | Date |
+|--------|--------------|------|
+| [Docs that say what is true now](docs-true-now.md) | Built, with nothing to try by hand: read its As built section, then it is archived | 2026-11-14 |
+| [A config folder outside the repo is protected like the repo's config/](outside-config-protected.md) | Built and loaded, with two automated tests and no hand check. Archive it? | 2026-11-13 |
+| [A skill for the job and cv smoke test](job-cv-smoke-test-skill.md) | Your yes to the skill's name and to one line in CLAUDE.md | 2026-11-13 |
+| [Module flow and piping: only the flowcharts](module-flow-and-piping.html) ([note](module-flow-and-piping-note.md)) and [module layouts](module-layouts.html) | Your look at the redrawn flowcharts (restructuring step 3), then whether the two original pages can go. Both layout steps on the module layouts page are built | 2026-11-13 |
+| [Extensions like a marketplace: what's built, what's missing](extension-marketplace.md) | Whether it still stands: `[core] module_folders` now loads outside add-ons in the app's own process, which this note ruled out | 2026-11-07 |
+| [Restarts that keep the agents running](restart-keep-agents.md) | Which design (C recommended) and its eight questions; its first step is a spike | 2026-11-06 |
+| [Each agent's own Auto/Manual toggle, shown in the UI](per-agent-mode-toggle.md) | The per-tab part is built; close it, or keep it for an "all agents" switch | 2026-11-06 |
+| [Voice in](voice-in.md), step 7 | Build the second engine and the comparison script, or drop the step now that whisper is the second pass | 2026-11-02 |
+
+Finished and superseded notes are in the [archive](archive/README.md).
 
 ## Next: voice in, phase 1
 

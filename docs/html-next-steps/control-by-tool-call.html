@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control goes through tool calls, and prompt-only rules are named</title>
+<!-- Generated from docs/next-steps/control-by-tool-call.md by scripts/build_docs.py. Edit the Markdown, not this file. -->
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div class="layout">
+<nav data-root="" data-page="control-by-tool-call.html"></nav>
+<main>
+<h1 id="control-goes-through-tool-calls-and-prompt-only-rules-are-named">Control goes through tool calls, and prompt-only rules are named</h1>
+<blockquote>
+<p><strong>Status: built (waiting on you) (2026-11-14): tests pass; an app restart and the hand checks are left.</strong> Cycle 4 of six (<a href="closing-open-work.html#the-six-cycles">the order</a>). Approved 2026-11-14 ("Build all three"). The two Agent Hub tests that used the removed <code>RELOAD:</code> line now open their card through a helper launch. Added after the build: the core's menu refuses <code>modules.reload</code> with <code>now</code> from an agent on its own module (<code>tests/test_self_reload.py</code>). The rules page is <code>docs/agents/prompt-only-rules.md</code>.</p>
+</blockquote>
+<p><strong>Asked:</strong> "Much of the control flow rides on text tags and prompt rules." Fix suggested and accepted: move the tags that control the app to tool calls through the door, which already proves the caller; enforce prompt-only rules in code where possible; list the rest on one page.</p>
+<p><strong>Why:</strong> a tag is text a model writes. Whoever parses it has to trust that the right agent wrote it at the right moment. A tool call through the door carries a proved caller and passes the one gate.</p>
+<h2 id="what-the-code-had-before-checked-2026-11-14">What the code had before (checked 2026-11-14)</h2>
+<ul>
+<li><strong>The worker's last-line tags</strong> (<code>infra/session_agent.py</code>): <code>NEED:</code>, <code>HANDOFF:</code>, <code>STATUS:</code>, and two that changed the running app, <code>RELOAD: &lt;id&gt; [now]</code> and <code>ADD_MODULE: &lt;package&gt;</code>. For those two the agent's module sent <code>ReloadModule</code> / <code>AddModule</code> after your Allow on the agent's own card. That is why the core's <code>CONTROL</code> table let any module that provides <code>ITaskAgent</code> send them: the core trusted the role, not your Allow (an open gap on the decisions page).</li>
+<li><strong>The same two steps were already on the core's menu:</strong> <code>modules.reload</code> and <code>modules.add</code>, marked <code>ask="always"</code>, so they show a confirm card in Auto too. Two roads to one step.</li>
+<li><strong>The Talker's tags</strong> (<code>talker/session.py</code>, 15 of them). They are already a front for menu calls: <code>&lt;&lt;ALLOW&gt;&gt;</code> / <code>&lt;&lt;DENY&gt;&gt;</code> become <code>hub.answer</code> or <code>AnswerPermissionRequest</code>, <code>&lt;&lt;MODE&gt;&gt;</code> becomes <code>hub.mode</code>. The open gap (G17): the Talker could write <code>&lt;&lt;ALLOW&gt;&gt;</code> on any turn, including a turn started by a task's update and not by you.</li>
+<li><strong><code>git push</code> in Auto:</strong> refused by <code>--disallowedTools</code> patterns (<code>PowerShell(git push *)</code>), which only match a command that starts that way. <code>permission_gate.py</code> had a check for a push anywhere in a command, but it ran only for a session started in Manual.</li>
+<li><strong>Prompt-only rules:</strong> "never submit or send anything", the risky-step pause in Auto, "ask before turning a module on".</li>
+</ul>
+<h2 id="approach">Approach</h2>
+<p><strong>1. One road for reload and add.</strong> The worker's prompt tells it to call <code>modules.reload</code> / <code>modules.add</code> through the door. The <code>RELOAD:</code> and <code>ADD_MODULE:</code> lines, their parsing and the agent-side card for them are removed, and so is the <code>ITaskAgent</code> exception in the <code>CONTROL</code> table. What stays the same for you: a confirm card every time, in Auto too. What changes: the call answers at once ("asked the user on a card") and the outcome reaches the agent as a note, where before its task was held until you answered.</p>
+<p><strong>2. A card answer needs your turn.</strong> The Talker's <code>&lt;&lt;ALLOW&gt;&gt;</code> / <code>&lt;&lt;DENY&gt;&gt;</code> (and the bare "yes" path) count only when the turn was started by a message of yours that arrived after the card opened. On any other turn the tag is dropped and logged, and the Talker is told so. The check lives in the Talker's code, on facts it already has (what started the turn, when the card opened). This closes G17 without a new UI.</p>
+<p><strong>3. <code>git push</code> blocked wherever it sits in a command.</strong> The existing "push anywhere in the command" check is applied in every mode, through a <code>PreToolUse</code> hook passed to each agent's session, so it holds under <code>bypassPermissions</code> too. Checked against the real <code>claude</code> with one test marked <code>claude</code>.</p>
+<p><strong>4. The worker's other last-line tags stay.</strong> <code>NEED:</code>, <code>HANDOFF:</code> and <code>STATUS:</code> are how a turn ends, are parsed in one place (<code>agent_tags</code>), and cross every boundary as typed fields (<code>ReportKind</code>, <code>QuestionKind</code>). They report; they don't control.</p>
+<p><strong>5. One page of prompt-only rules</strong> (<code>docs/agents/prompt-only-rules.md</code>): each rule that only a prompt enforces, where the prompt says it, and what would enforce it in code. The permissions page links to it instead of scattering "a prompt rule, not enforced" remarks.</p>
+<pre><code class="language-mermaid">flowchart LR
+    subgraph before
+      W1[&quot;worker: last line&lt;br/&gt;RELOAD: cv&quot;] --&gt; A1[&quot;agent's own card&quot;] --&gt; M1[&quot;its module sends ReloadModule&lt;br/&gt;(CONTROL lets any ITaskAgent)&quot;]
+    end
+    subgraph now
+      W2[&quot;worker: door call&lt;br/&gt;modules.reload cv&quot;] --&gt; G[&quot;the one gate&lt;br/&gt;dispatch_tool&quot;] --&gt; C[&quot;confirm card&lt;br/&gt;(Auto too)&quot;] --&gt; L[&quot;core sends ReloadModule&quot;]
+    end
+</code></pre>
+<h2 id="as-built-2026-11-14">As built (2026-11-14)</h2>
+<p><strong>Item 1, one road.</strong></p>
+<ul>
+<li>Removed from <code>infra/session_agent.py</code>: <code>RELOAD_PREFIX</code>, <code>ADD_MODULE_PREFIX</code>, their two rows in the last-line table, <code>_on_reload</code>, <code>_on_add_module</code>, <code>_ask_to_load</code> (with its "you can't reload yourself" refusal), <code>reload_request</code>, <code>add_module_request</code>. The table is now <code>NEED:</code> and <code>HANDOFF:</code> only.</li>
+<li><code>PermissionGate.ask</code> lost its <code>always</code> argument (only the removed lines used it). An approval (a helper launch) still runs at once in Auto.</li>
+<li><code>AGENT_SENDS</code> (<code>infra/agent_kit.py</code>) is <code>ReportTask</code>, <code>StartProvider</code>: no agent module's manifest lists <code>ReloadModule</code> or <code>AddModule</code> any more.</li>
+<li><code>core/context.py</code>: <code>ReloadModule</code> and <code>AddModule</code> name nobody in <code>CONTROL</code>; the <code>AGENT</code> role and its <code>ITaskAgent</code> check in <code>_may_send</code> are gone. Only the core and a <code>you</code> caller send them.</li>
+<li><code>modules.reload</code> already took <code>now</code>, so nothing was added to the core's menu.</li>
+<li>The prompts: the teaching is written once, in <code>DOOR_PROMPT</code> (<code>infra/agent_profile.py</code>), which every agent with the door gets; the Main Assistant's own bullet points to it. The module agents' developer rules keep "never load code yourself" and now name the two menu items.</li>
+<li>The test fake's <code>RELOADME</code> flag is gone.</li>
+</ul>
+<p><strong>Item 2, your turn.</strong> <code>TalkerSession</code> counts the cards opened in its tab (<code>card_clock</code>, <code>open_card</code>) and stamps each message of yours with the count when it arrives (<code>Item.card_clock</code>). <code>_tag_answer</code> drops the tag when the turn's item isn't your message, or when the card it picks opened after that message arrived; it logs a warning and keeps a <code>[Status]</code> line for the Talker.</p>
+<p><strong>Item 3, the push.</strong> The check is one small file, <code>infra/git_push.py</code> (the pattern, the shell tools, the refusal's words). <code>permission_gate.is_git_push</code> reads it, and so does the new hook <code>scripts/hooks/block_git_push.py</code>, which loads the file by its path. <code>AgentProfile.command</code> passes the hook in <code>--settings</code> for a session started in Auto.</p>
+<p><strong>Where it differs from the plan:</strong></p>
+<ul>
+<li><strong>"Wait for the note" can't happen inside a turn.</strong> A note reaches an agent only at the end of its next message, never in the turn that made the call. So the prompt says: make the call your last step, don't run or claim anything that needs the new code, and say in your summary that the load waits on your card. The note then arrives with the agent's next task or message.</li>
+<li><strong>Reloading your own module is no longer refused in code; the lifecycle decides.</strong> An agent's module is busy while its agent has a task, so a reload of it waits (up to <code>core.reload_idle_timeout</code>, 300 s) and runs once the task has ended, or fails as "still busy". <code>now</code> on its own module would cut the agent's session and lose the task. The prompt says both, and says never to pass <code>now</code> there. It is on the prompt-only list.</li>
+<li><strong>The dropped answer is told as a line before the Talker's next input, not as a turn of its own.</strong> A turn of its own could loop (the Talker answers again in a turn that again isn't yours).</li>
+<li><strong>The push hook goes to sessions started in Auto only, and blocks without looking at the mode.</strong> In Manual a push is a card you answer, as before. A session started in Manual and switched to Auto keeps the gate's check (the same pattern). A session started in Auto and switched to Manual keeps the block until its next session, as its launch rules already did.</li>
+<li><strong>The pattern is wider than before:</strong> it now sees <code>git -C x push</code>, <code>git -c a=b push</code>, <code>git --git-dir x push</code> and <code>git.exe</code> by full path, which the old <code>git\s+push</code> missed. It is a guard against a push by mistake, not a sandbox: a script or an alias that pushes isn't seen.</li>
+<li><strong>The hook fails closed:</strong> if it can't read its input or the check file, the shell call is refused with a message that says so.</li>
+<li><strong>One spot beyond the <code>CONTROL</code> table in <code>core/context.py</code>:</strong> the <code>AGENT</code> constant, the <code>ITaskAgent</code> import and the one clause in <code>_may_send</code> that read them went with the table rows, since they'd be dead code.</li>
+</ul>
+<p><strong>Left open:</strong></p>
+<ul>
+<li><strong>Two Agent Hub tests fail</strong> (<code>agent_hub/tests/test_end_waiting.py</code>: "a card open at the turn end…" and "an agent told to wait…"). They used a <code>RELOAD: ghost</code> line to get an approval card open at the turn's end. The Hub's folder was another build's at the time, so they weren't touched. The fix: open the card with <code>agent.request_approval("Launch the ghost helper", run)</code> before the turn ends, and drop the <code>ReloadModule</code> import. Checked on a copy of the file: all 9 tests pass.</li>
+<li>The <code>claude</code>-marked test (<code>tests/test_git_push_hook.py</code>) has not been run.</li>
+<li>The permanent docs and the rules page (item 5).</li>
+</ul>
+<p><strong>Tests:</strong> <code>tests/test_git_push_hook.py</code> (new: the hook as a subprocess, the shared check, the Auto command's settings, the <code>claude</code> test), and changes in <code>tests/test_agents.py</code>, <code>tests/test_worker_parts.py</code>, <code>tests/test_sender_checks.py</code>, <code>tests/test_risky_steps_ask.py</code>, <code>tests/test_talker_agents.py</code>. Whole suite: 1057 passed, 2 failed (the two above), 3 deselected.</p>
+<p><strong>Needs an app restart</strong> (core and infra).</p>
+<p><strong>Hand checks:</strong></p>
+<ul>
+<li>Ask the Main Assistant to change a module and load it: it calls <code>modules.reload</code>, a confirm card shows (in Auto too), Deny runs nothing.</li>
+<li>With a card open, let a task finish so the Talker gets a turn of its own: the card stays open. Then say "allow": it closes.</li>
+<li>In Auto, ask an agent to run <code>git -C . push</code>: refused.</li>
+</ul>
+<h2 id="questions-as-answered">Questions, as answered</h2>
+<ol>
+<li><strong>Drop the <code>RELOAD:</code> / <code>ADD_MODULE:</code> lines for the menu items?</strong> Yes. The cost: the agent's task no longer pauses on the card; it gets the outcome as a note.</li>
+<li><strong>Card answers only on your turn?</strong> Yes. A spoken "yes" still works, because your words start that turn.</li>
+<li><strong>Convert the Talker's other tags to tool calls too?</strong> No, not now. They already end in menu calls with a caller check, and a tag costs the Talker no extra round trip, so it answers fast.</li>
+</ol>
+<footer>Generated from <code>docs/next-steps/control-by-tool-call.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
+</main>
+</div>
+<script src="nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

@@ -13,7 +13,7 @@
 <main>
 <h1 id="cv_agent-hears-about-the-submit-without-being-woken-the-font-floor-back-to-9-pt">cv_agent hears about the Submit, without being woken; the font floor back to 9 pt</h1>
 <blockquote>
-<p><strong>Status: built (waiting on you), 2026-11-10.</strong> Approved 2026-11-10 with follow-ups 1 and 3, not 2, plus the font floor back to 9 pt as a warning only. Built: the notice, the 9 pt floor, and follow-up 1 as <strong>design A</strong> (your pick, 2026-11-10: "No wait. I like A"). Next: <code>RELOAD: cv</code> (asked first), one reload for all of it; you'll test it on your next real job. Came from hand check 2 of <a href="cv-submit-delivers.html">cv-submit-delivers</a>: your Submit reached the job agent, but cv_agent registered nothing.</p>
+<p><strong>Status: built (waiting on you), 2026-11-10.</strong> Approved 2026-11-10 with follow-ups 1 and 3, not 2, plus the font floor back to 9 pt as a warning only. Built: the notice, the 9 pt floor, and follow-up 1 as <strong>design A</strong> (your pick, 2026-11-10: "No wait. I like A"). Next: <code>RELOAD: cv</code> (asked first), one reload for all of it; you'll test it on your next real job. Came from hand check 2 of <a href="archive/cv-submit-delivers.html">cv-submit-delivers</a>: your Submit reached the job agent, but cv_agent registered nothing.</p>
 </blockquote>
 <h2 id="whats-wrong">What's wrong</h2>
 <p>When you press Submit in the CV Tool, the cv module delivers the result to the job agent by itself (<code>SubmitWatch</code> → <code>_tell_asker</code> → <code>DeliverMessage</code>). cv_agent is not told, so as far as it knows the job is still waiting on your Submit.</p>

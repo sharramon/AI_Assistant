@@ -13,7 +13,7 @@
 <main>
 <h1 id="archive">Archive</h1>
 <p>Finished change notes: done, with nothing waiting on you. They stay as a record of what was asked, decided and built; the design itself lives in the permanent docs. Active notes are on the <a href="../index.html#pending-changes">Next steps</a> page.</p>
-<p>Archived 2026-11-04.</p>
+<p>Archived 2026-11-04; 14 more on 2026-11-14, finished or superseded (a superseded note's row says what replaced it).</p>
 <table>
 <thead>
 <tr>
@@ -47,6 +47,11 @@
 <td><a href="permission-on-talker-side.html">Permission requests on the Talker side</a></td>
 <td>2026-10-26</td>
 <td>The worker's permission requests show on the Talker's side, not the worker's.</td>
+</tr>
+<tr>
+<td><a href="permissions-handler.html">Permissions handler</a></td>
+<td>2026-10-26</td>
+<td>Superseded: a per-module permissions handler; replaced by agent-permissions (the handler in the core) and the 2026-11-13 piping rebuild (the Callers port, one gate).</td>
 </tr>
 <tr>
 <td><a href="relaunch-keeps-window.html">Relaunch opens one fresh window</a></td>
@@ -172,6 +177,71 @@
 <td><a href="worker-context-reminder.html">Worker context reminder at 150k</a></td>
 <td>2026-11-03</td>
 <td>Past 150k the worker is reminded to find a reset point and hand off.</td>
+</tr>
+<tr>
+<td><a href="door-at-session-start.html">The Main Assistant's session starts without the module door</a></td>
+<td>2026-11-05</td>
+<td>Superseded: a session restart once the door was up; replaced by restructuring R4 (the core hosts the door, up before any module).</td>
+</tr>
+<tr>
+<td><a href="usage-tallies.html">Usage tallies for all agents</a></td>
+<td>2026-11-05</td>
+<td>Superseded: per-agent token and ~$ tallies; replaced by usage-tokens-only (tokens only, no ~$).</td>
+</tr>
+<tr>
+<td><a href="module-self-contained.html">Self-contained modules, like downloadable extensions</a></td>
+<td>2026-11-06</td>
+<td>Superseded: each module in its own folder; replaced by the module-folders plan (the module-folders checklist) and restructuring steps 4 and 6.</td>
+</tr>
+<tr>
+<td><a href="cv-module-flow.html">The cv module at a glance</a></td>
+<td>2026-11-09</td>
+<td>Superseded: a picture of the cv module on 2026-11-09; replaced by the cv module's overview page (<code>src/assistant/modules/cv/docs/README.md</code>).</td>
+</tr>
+<tr>
+<td><a href="cv-agent-folders.html">cv agent: everything in one folder</a></td>
+<td>2026-11-09</td>
+<td>Superseded: cv_agent's folder outside the repo; replaced by the module-folders plan (<code>modules/cv/workspace/</code>).</td>
+</tr>
+<tr>
+<td><a href="cv-pdf-only.html">cv module: PDF in, PDF out</a></td>
+<td>2026-11-09</td>
+<td>The cv module takes the base CV as a PDF and gives a PDF back; an <code>.odt</code> is refused everywhere.</td>
+</tr>
+<tr>
+<td><a href="cv-submit-delivers.html">The Submit reaches the job agent by itself, and is never refused</a></td>
+<td>2026-11-10</td>
+<td>The cv module watches the CV Tool's Submit and tells the job agent itself; a Submit is never refused.</td>
+</tr>
+<tr>
+<td><a href="handoff-privacy-cleanup.html">Handoff: personal-data cleanup and module docs into modules</a></td>
+<td>2026-11-12</td>
+<td>The build handoff for the placeholders, the <code>.gitignore</code> and each module's own docs folder; finished.</td>
+</tr>
+<tr>
+<td><a href="named-module-events.html">Named module events</a></td>
+<td>2026-11-12</td>
+<td>Any module raises and hears custom events (<code>ModuleEvent</code>, <code>publish_named</code>, <code>subscribe_named</code>).</td>
+</tr>
+<tr>
+<td><a href="agent-claude-md-options.html">Agents and the repo's CLAUDE.md: options</a></td>
+<td>2026-11-13</td>
+<td>Superseded: options for keeping the repo's CLAUDE.md out of module agents; replaced by the restructuring's module layout step 1 (<code>repo_claude_md = false</code>, the developer rules) and step 2 (<code>data_folder</code>).</td>
+</tr>
+<tr>
+<td><a href="handoff-93bcbd29.html">Handoff: job UI output folder, privacy paths, cv packages</a></td>
+<td>2026-11-13</td>
+<td>The build handoff for the output folder, the privacy paths and cv's packages; finished.</td>
+</tr>
+<tr>
+<td><a href="module-folders-audit.html">Module folders: what was promised, what was done</a></td>
+<td>2026-11-13</td>
+<td>Superseded: the audit of the module-folders plan; replaced by the module-folders checklist, which holds its safeguards and built the missing items.</td>
+</tr>
+<tr>
+<td><a href="module-folders-launch-check.html">Module folders: where each module and agent lives</a></td>
+<td>2026-11-13</td>
+<td>Superseded: a read-only check before the restart; replaced by restructuring step 4 (<code>repo_claude_md</code>, <code>data_folder</code>) and job-cv-start-order (when cv starts).</td>
 </tr>
 </tbody>
 </table>
