@@ -282,7 +282,6 @@ classDiagram
     class SessionTaskAgent {
         <<infra>>
         _task, _mode, _permission_mode
-        +set_context(key, notes)
         +restart_session() bool
     }
     class PermissionGate {
@@ -428,10 +427,10 @@ Each agent tab has one such loop, a `TalkerSession` with its own inbox and partn
 - **Only the main tab.** `<<RESTART>>` in a helper's tab answers that restarting is the Main Assistant's.
 - **A card first.** The tag opens a yes/no `confirm` card (`ctx.permissions.confirm`), in Auto too; the Talker passes your ALLOW on ([risky steps](../architecture/permissions.md#risky-steps-ask-even-in-auto)).
 - **Reset instructions.** On your Allow, `RestartFlow.ask` asks the worker for them: what was being worked on, what is done, what is left, which notes to read, every change in the Pending changes table of `docs/next-steps/README.md` that waits on a restart (its note and the hand checks now due), and which helpers it started.
-- **How it asks.** If the worker holds a task, the request goes into it with `hub.send` and `pause`. With no task, or when its task only holds a question for you, it goes as a small task of its own (`hub.start`); the question stays open and is listed in the note.
+- **How it asks.** If the worker holds a task, the request goes into it with `hub.send` and `pause`. With no task, or when the send isn't ok, it goes as a small task of its own (`hub.start`, with the main tab's history as context).
 - **Open questions never stop a restart.**
 - **The worker's reply.** It updates the task's change note, then replies with the instructions and a last line `RESTART_READY` (read with `agent_tags.last_line` in `RestartFlow.on_worker_update`).
-- **The app's own state section.** Under the instructions the Talker adds one (`RestartFlow.app_state`): the tab you were in, every agent with its description and mode, each open task with its state and any question waiting on you (behind a **!** or not, with `(context: <key>)` when it has a context key), then what a restart does (everyone back in Manual, no task carried over, launched helpers gone, autostart ones back idle, usage from zero, the waiting changes loaded).
+- **The app's own state section.** Under the instructions the Talker adds one (`RestartFlow.app_state`): the tab you were in, every agent with its description and mode, each open task with its state and text, then what a restart does (everyone back in Manual, no task and no question carried over, none asked again, launched helpers gone, autostart ones back idle, usage from zero, the waiting changes loaded).
 - **Then it restarts.** The Talker saves both to `restart_note` (`.claude/state/reset-instructions.md`) and sends the `ShutdownRequested(restart=True)` command (the core handles it).
 - **Fallback.** If the worker can't be reached, its task fails, or it doesn't answer within `restart_timeout` (120 s), the Talker saves its own last few exchanges instead and restarts anyway.
 - **The next start.** The note is the main tab's first input (`[Restart] The app was just restarted…`), and it is deleted once that turn has run. The Talker tells you where things stand and waits for your go.
@@ -456,8 +455,8 @@ flowchart TB
 |-----|------|
 | `<<WORK: task>>` | `hub.start(text, agent_id=its partner, context)`, context = the last few exchanges; the Hub's item sends on `StartTask` |
 | `<<LOOK>>`, `<<LOOK: agent>>` | `hub.status(task_id)` for its partner's task, or the named agent's; the result, with recent activity, comes back as a `[Status]` item |
-| `<<ASK: text>>` | `hub.send(text, task_id)`: a question, extra instruction, or your answer to a NEED; the Hub's item sends on `SendToTask(resume=true)` |
-| `<<PAUSE: text>>` | `hub.send(text, task_id, pause=true)`: `SendToTask(resume=false)` |
+| `<<ASK: text>>` | `hub.send(text, agent_id=its partner, context=the history)`: into its running task, else a new task; a question, extra instruction, or your answer to a NEED |
+| `<<PAUSE: text>>` | `hub.send(text, task_id, pause=true)` into its running task: `SendToTask(resume=false)` |
 | `<<PASS>>` | `hub.send(text=your message as typed, agent_id=its partner)`: into the agent's open task, or a new task if it has none |
 | `<<CANCEL>>`, `<<CANCEL: agent>>` | `hub.cancel(task_id)`: `CancelTask` |
 | `<<AGENTS>>` | `hub.agents`; the list comes back as a `[Status]` item, only when you ask |
@@ -488,17 +487,17 @@ flowchart TB
 ```mermaid
 stateDiagram-v2
     [*] --> idle
-    idle --> working: assign → send task (or an answer, the same task id)
+    idle --> working: assign → send task (always a new task)
     paused --> working: assign → drops the stopped task for the new one
     working --> settling: result, no tag (or its card open) → report turn_end
-    settling --> idle: the Hub answers wait → drop the task (session and open approval kept for it)
+    settling --> idle: the Hub answers wait (its card is open) → drop the task (session and open approval kept for it)
     settling --> idle: the Hub answers done → report done
     settling --> closing_tabs: done, but it used Chrome and closed no tab → one more turn
     closing_tabs --> idle: result → report done
     settling --> working: an approval's outcome came meanwhile → send it
     settling --> replying: a message came meanwhile → send it
     working --> idle: result is an error we didn't cause, or the process exited → report failed
-    working --> asking: result ends with NEED → report need, drop the task
+    working --> asking: result ends with NEED → report need, drop the task (it ends)
     asking --> idle: the Hub has the report
     working --> interrupting: message()
     interrupting --> replying: interrupted result → send wrapped message
@@ -513,11 +512,11 @@ stateDiagram-v2
     compacting --> working: result → send the continued-after-compacting message
 ```
 
-- **A question is a message:** after a `NEED` the agent holds no task and takes new work. The answer comes back as `assign` of the same task id with `question_key` set: in the live session if that still has the question (nothing ran since), otherwise in a fresh one, whose first message adds the module's notes for the key (`set_context`; by default the handoff note). Design: [questions are messages](../architecture/agents.md#questions-are-messages).
-- **The Hub decides wait or done:** a turn with no tag, or with its card still open, puts the agent in `settling` (active, so nothing new is given to it; a message meanwhile is held) and sends `turn_end` with the task's key.
-  - **`wait`:** the task ends waiting. It is dropped like a `need` (`_asked` set, so the live session takes it back), its open approval parked in the gate (`PermissionGate.park`), and what came while settling goes to the Hub as the task's `progress`; the agent is idle and free. An approval answered later reports its outcome the same way, and the Hub gives the task back with it.
+- **A question ends the task:** after a `NEED` the agent holds no task and takes new work. Nothing is kept or asked again: the answer, if any, comes as a new task (`assign`) with the conversation as `context`, in a fresh session like any task. Design: [questions are just context](../architecture/agents.md#questions-are-messages).
+- **The Hub decides wait or done:** a turn with no tag, or with its card still open, puts the agent in `settling` (active, so nothing new is given to it; a message meanwhile is held) and sends `turn_end`.
+  - **`wait`:** its card is still open: the task is left on it. The agent drops it (`_drop_waiting`), its open approval is parked in the gate (`PermissionGate.park`), and what came while settling goes to the Hub as the task's `progress`; the agent is idle and free. An approval answered later reports its outcome the same way, and the Hub passes it to the agent as a message (its running task, else a new task).
   - **`done`:** the end-of-task Chrome check, then `done`; a message or outcome that came meanwhile carries the task on instead. If its card was answered meanwhile and the action is still running, it waits for the outcome.
-  - Design: [a waiting task ends with a note](../architecture/agents.md#task-state).
+  - Design: [a turn that ends without a tag](../architecture/agents.md#task-state).
 - **Interrupt isn't failure:** in `interrupting` the agent knows it caused the `error_during_execution` result ([spike finding](spike.md#findings)) and doesn't report `failed`. A turn that finishes on its own before the interrupt lands drops the message and ends as a normal turn (logged).
 - **`message` and `cancel` return as soon as the interrupt is sent**; the rest happens as events arrive. So the Hub never waits on the agent while the agent is reporting to the Hub.
 - **Cancel fallback:** if no `result` arrives within `cancel_timeout` (5 s) of the interrupt, the process is closed; the next task starts a fresh session.
@@ -565,7 +564,7 @@ stateDiagram-v2
     working --> compacting: the same for an agent with Chrome → /compact in this session
     compacting --> working: compacted → send the continued-after-compacting message (if it failed, a fresh session)
     replying --> working: reply ends with HANDOFF (asked to reset, or the context reminder) → hands off the same way
-    working --> asking: HANDOFF after max handoffs → report need (the answer starts a fresh session on the note)
+    working --> asking: HANDOFF after max handoffs → report need (the task ends)
 ```
 
 ### Loading new code
@@ -578,7 +577,7 @@ After changing a main-app module and passing its tests, the Main Assistant loads
 - **So the call is its last step:** the shared door note in its prompt (`DOOR_PROMPT`) tells it to run, test and claim nothing that needs the new code before that note, not to call again, and to say in its summary that the load waits on your card and what to check once it's in. Only the prompt holds this ([rules only a prompt enforces](prompt-only-rules.md)).
 - **Its own module:** `now` on the module that runs the caller is refused ("your own module"), since it would cut the session and lose the task. The check is in the menu item's own code, which runs after your Allow, so the card still shows and the refusal arrives as the outcome note. Without `now` the reload of its own module waits until its task has ended. Core, contracts, `infra` and `app_kit` changes still need a restart, which its prompt says.
 - **Module agents never load code:** the developer rules tell them to say in their summary what needs loading.
-- **Known wait:** a reload waits while the module to reload is busy (`busy()`), up to `core.reload_idle_timeout`, then fails, unless `now`. The Agent Hub is busy while any agent holds a task or a message waits on a card.
+- **Known wait:** a reload waits while the module to reload is busy (`busy()`), up to `core.reload_idle_timeout`, then fails, unless `now`. The Agent Hub is busy while any agent holds a task or a message is on a card.
 
 ### Permission mode
 
@@ -603,7 +602,7 @@ Each agent runs in one of two [`PermissionMode`](../api/agents.md#permissionmode
     - Mid-turn the session is interrupted with the Auto rules (the risky-step rule included), answers briefly, then carries on; while it waits on you, the rules go with your next message.
     - The next task or handoff starts a real Auto session.
   - **to Manual while a task runs:** `now`. A process started in Auto is switched with the `set_permission_mode` control request (`acceptEdits`); one started in Manual just stops being answered by the agent, so cards come back. The session gets the Manual rules with its next message (no interrupt). If the control request fails, it's `next_task`.
-- **Risky steps in Auto:** the prompt tells it to end its turn with `NEED: Risky: <what and why>` before deleting data beyond the task, rewriting git history, changing secrets or settings, installing or removing packages, spending money or calling a paid service, sending anything outside the machine, or anything else hard to undo, and to ask when unsure. It reuses the normal `need` path; your answer gives the task back through `SendToTask`. This rests on the model's judgment, not a hard stop.
+- **Risky steps in Auto:** the prompt tells it to end its turn with `NEED: Risky: <what and why>` before deleting data beyond the task, rewriting git history, changing secrets or settings, installing or removing packages, spending money or calling a paid service, sending anything outside the machine, or anything else hard to undo, and to ask when unsure. It reuses the normal `need` path; your answer, if any, starts a new task. This rests on the model's judgment, not a hard stop.
 - **The one hard limit:** the `git push` block holds under `bypassPermissions` with no prompt (checked against the real `claude`, 2026-11-02). It is held three ways; the hook and the gate read one shared pattern (`infra/git_push.py`), the launch rules don't:
   - the launch rules (`AUTO_BLOCKED`, plain prefix rules) refuse a command that starts with `git push`;
   - the PreToolUse hook `scripts/hooks/block_git_push.py`, which `agent_profile.push_hook` passes in `--settings` to a session started in Auto, refuses a push anywhere in a command (`git -C x push`, `git -c a=b push`, `git --git-dir x push`, a quoted `git.exe`);
@@ -634,7 +633,7 @@ Each agent runs in one of two [`PermissionMode`](../api/agents.md#permissionmode
 | After a handoff kept in the session (an agent with Chrome) | `Task, continued after your context was compacted: <text>` … `You wrote a handoff in <note>. Read it first…` |
 | Reset mid-task (as a mid-task message) | `The user asked to reset your session. … end with the line HANDOFF: <that note's path>.` |
 | Context reminder (as a mid-task message) | `[Context check] Your context is at <n>k, past <limit>k: … Find a good reset point … end with HANDOFF: <that note's path>.` |
-| Answer to a NEED (the same task, assigned again) | `Answer to your question in task <id> ("<question>"): <answer>`; in a fresh session plus `[App] This is a fresh session: …` and the module's notes for the question's key |
+| An answer to a NEED | A new task: `New task: <the answer>` plus `Context: <the conversation>` |
 | An approval's outcome (a helper launch) | `[App] <action>: <outcome> Continue the task. …` |
 | Before a Chrome task ends, if its last turn closed no tab | `[App] Before this task ends: you used Chrome in it. Close each of your Chrome tabs you don't need any more …` |
 | After a live mode switch, at the end of its next message | `[App] The user switched you to <Manual or Auto> mode. From now on: …` |
@@ -671,15 +670,15 @@ sequenceDiagram
     C->>T: InputReceived
     T->>C: ResponseReady (joke)
     M->>H: ReportTask(need, "Modern or traditional style?")
-    Note over M: drops the task: idle, free for other work
-    H-->>T: TaskUpdated(need, idle)
+    Note over M: the task ends: idle, free for other work
+    H-->>T: TaskUpdated(done, need)
     Note over T: inbox: [Task update: need] → turn
     T->>C: ResponseReady "Quick question: modern or traditional?"
     You->>C: "Modern"
     C->>T: InputReceived
     Note over T: turn: ASK tag "modern"
-    T->>H: hub.send [SendToTask("modern", resume)]
-    H->>M: assign(same task id, "Answer to your question …"): no interrupt
+    T->>H: hub.send(agent_id, context=history)
+    H->>M: assign(a new task: "modern", with the conversation as context)
     M->>H: ReportTask(turn_end): the Hub answers done
     M->>H: ReportTask(done, "Wrote 3 poems to poems.txt")
     H-->>T: TaskUpdated(done)
@@ -695,6 +694,6 @@ The mid-task question flow (interrupt → reply → continue) is on the [archite
 - **The Hub is the only one that changes task state**, and from commands (`StartTask`, `SendToTask`, `CancelTask`, `ReportTask`, `AnswerPermission`), so dropped events never corrupt it. One event is read too: a `PermissionModeChanged` that answered an open card closes that card on the board.
 - **One turn at a time per session.** The Talker's inbox and the agent's mode guarantee nothing is written to a session mid-turn except an interrupt.
 - **The Talker waits on nobody:** while the Main Assistant works or is paused, the Talker keeps chatting.
-- **Nobody waits on a question:** an agent that asked you something has ended its turn and takes other work; your answer goes back as a message whenever you give it.
-- **Nobody waits on a card or a child:** a task whose turn ended with its approval card open, or with child tasks still running, ends waiting; its agent is free, and the outcome gives the task back.
+- **Nobody waits on a question:** an agent that asked you something has ended its task and takes other work; your answer, if any, starts a new task with the conversation as context. Nothing is queued.
+- **Nobody waits on a card or a child:** a task whose turn ended with its approval card open is left on it, and its agent is free; the action's outcome comes back as a message into its running task, else a new task. A task whose turn ended while child tasks ran ends with the agent's own `done`; the children's ends then start a new task for it.
 - **A message never cuts into a turn** unless it's a parent's own `hub.send` to its child, or the Talker's: other agents' messages and modules' `DeliverMessage` wait for the turn's end.

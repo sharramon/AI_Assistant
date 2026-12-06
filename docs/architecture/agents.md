@@ -53,7 +53,7 @@ The Hub holds four things, and nothing else of the agents:
 - **The task board:** every task, its state, its parent and children, its reports (`TaskBoard`).
 - **The focus:** which agent you're talking to (`Focus`).
 - **Held questions:** a question, card, reply or finished task from an agent out of focus waits behind the **!** on its tab until you open it.
-- **Message delivery:** agent-to-agent messages, never into a turn (`Delivery`, behind the `MessageGate`).
+- **Message delivery:** agent-to-agent messages, straight into the running task or a new task, nothing queued (`Delivery`, behind the `MessageGate`).
 
 It also runs the access-list review when the core asks (`ReviewAccessList`): a short task on the reviewer agent, whose notes go back onto the card (`AddCardNotes`). With the Hub off, the card says "not reviewed".
 
@@ -174,9 +174,9 @@ sequenceDiagram
     H->>M: assign task
     M->>H: hub.start: a child task (door → gate)
     H->>S: assign child task
-    M-->>H: turn_end: its task ends waiting on the child
+    M-->>H: turn_end, then done (its turn ended while the child runs)
     S-->>H: STATUS lines, done
-    H-->>M: the child's end, as a message into the same task
+    H-->>M: the child's end, as a message: a new task for the Main Assistant
     M-->>H: done
     H-->>T: TaskUpdated
     T->>You: "The environment is ready"
@@ -205,15 +205,15 @@ sequenceDiagram
     participant T as Talker
     participant H as Hub
     participant A as Agent
-    A->>H: ReportTask need (its turn ends, it's free)
+    A->>H: ReportTask need (the task ends, the agent is free)
     H-->>T: TaskUpdated: the question
     T->>You: "Realistic or stylized?"
     You->>T: "Stylized"
-    T->>H: hub.send (your answer)
-    H->>A: assign the same task: "Answer to your question …"
+    T->>H: hub.send (your answer, the conversation as context)
+    H->>A: a new task: the answer, with the conversation as context
 ```
 
-Communication is two-way: agents can ask the human for information, and the Talker stays responsive. A question never keeps an agent busy: it ends its turn, takes other work meanwhile, and your answer comes back as a message to the same task, whenever you give it ([questions are messages](#questions-are-messages)).
+Communication is two-way: agents can ask the human for information, and the Talker stays responsive. A question never keeps an agent busy: it ends its turn, takes other work meanwhile, and your answer, if you give one, comes as a new task with the conversation as context ([questions are just context](#questions-are-messages)).
 
 ## Task agents
 
@@ -225,7 +225,7 @@ Any agent that takes tasks provides **`ITaskAgent`** (`multiple = True`): the Ma
 
 | Method | Does | Like in Claude Code |
 |--------|------|---------------------|
-| `info()` | Id, description, capabilities, `state`: `active` (in a turn, or held in one by a permission card) or `idle` (takes new work, whatever questions it has open). Read on every lookup | |
+| `info()` | Id, description, capabilities, `state`: `active` (in a turn, or held in one by a permission card) or `idle` (takes new work). Read on every lookup | |
 | `assign(task)` | Accept or refuse a task. Returns at once, never waits for the work | Typing a new request |
 | `message(task_id, text, resume)` | Interrupt, answer quickly, then continue the task unless `resume` is false (stop or pause) | Typing while it works |
 | `cancel(task_id)` | Stop the task now. The session and its memory survive | Pressing Esc |
@@ -256,12 +256,12 @@ flowchart LR
 
 Solid: tool calls, commands and contract calls, which always return a `Result`. Dotted: events, which may be dropped.
 
-- **Talker → Hub:** every step that touches a task goes through the Hub's menu (`TalkerModule.hub` sends `InvokeTool`): `hub.start`, `hub.status` (status without bothering the agent), `hub.send` (a question, extra instruction, or your answer), `hub.cancel`, `hub.agents`, `hub.focus`, `hub.answer`, `hub.mode` (Manual only). The Talker's tags (`<<WORK: …>>`, `<<PASS>>`, `<<CANCEL>>` etc.) are a shorthand for these items ([the tags](../agents/runtime.md#the-talker-on-its-own)). Two plain commands go to the Hub as well: `ListAgents` (a read, to know which agents still run) and `ResetRequested` (its RESET tag for the tab's agent). To the core it sends `AnswerPermissionRequest` (your answer to a core card, as a relay) and `ShutdownRequested` (a restart, after its confirm card).
+- **Talker → Hub:** every step that touches a task goes through the Hub's menu (`TalkerModule.hub` sends `InvokeTool`): `hub.start`, `hub.status` (status without bothering the agent), `hub.send` (a question, extra instruction, or your answer; into the running task, else a new task), `hub.cancel`, `hub.agents`, `hub.focus`, `hub.answer`, `hub.mode` (Manual only). The Talker's tags (`<<WORK: …>>`, `<<PASS>>`, `<<CANCEL>>` etc.) are a shorthand for these items ([the tags](../agents/runtime.md#the-talker-on-its-own)). Two plain commands go to the Hub as well: `ListAgents` (a read, to know which agents still run) and `ResetRequested` (its RESET tag for the tab's agent). To the core it sends `AnswerPermissionRequest` (your answer to a core card, as a relay) and `ShutdownRequested` (a restart, after its confirm card).
 - **You never use keywords or flags.** You just talk; the Talker (a Claude too) infers from context whether you meant continue, pause, or cancel, and uses the matching item.
 - **Agents → Hub:** the same menu, through the door (`hub.start` for a child task, `hub.send`, `hub.suggest_focus`, …), each call carrying the caller its token proved.
 - **Agent → any UI:** the `AgentStateChanged` event whenever its `state` (active or idle) changes, so a UI shows it live. `ListAgents` (Hub) is the authoritative read.
 - **Hub → agent:** the `ITaskAgent` methods.
-- **Agent → Hub:** the `ReportTask(task_id, kind, text, key, card_open)` command, with `kind` = `progress` / `milestone` / `reply` / `need` / `permission` / `turn_end` / `done` / `failed`, and with a `need` or a `turn_end` its context `key`. A turn that ends with no last-line tag (or with its card open) reports `turn_end`, and the Hub answers whether the task ends waiting or is done ([task state](#task-state)). A command, not an event, because the Hub's state must not miss it.
+- **Agent → Hub:** the `ReportTask(task_id, kind, text, card_open)` command, with `kind` = `progress` / `milestone` / `reply` / `need` / `permission` / `turn_end` / `done` / `failed`. A turn that ends with no last-line tag (or with its card open) reports `turn_end`, and the Hub answers whether the agent drops the task (its card is open) or ends it itself ([task state](#task-state)). A command, not an event, because the Hub's state must not miss it.
 - **Hub → Talker and UIs:** the `TaskUpdated` event on every report and state change. The Talker can always re-read with `hub.status`.
 - **Agent → viewers:** the `AgentActivity` event, the agent's raw text and tool calls. Published by the agent module directly, since it's high-volume and only for viewing.
 
@@ -287,7 +287,7 @@ sequenceDiagram
 
 - **`resume=true`** (default): after the reply, the agent sends "continue the task" to its session itself.
 - **`resume=false`** (`hub.send` with `pause`): you said stop or pause. The agent replies and the task goes `idle`, still held by its agent; a later `hub.send` without `pause` (e.g. "carry on") continues it. A new task for that agent drops it. To abandon the task, use `hub.cancel`.
-- **Answering a question:** if the agent asked you something (`need`), its turn has ended and it dropped the task, so there's nothing to interrupt. Your answer gives the same task back to it ([questions are messages](#questions-are-messages)).
+- **Answering a question:** if the agent asked you something (`need`), its task has ended, so there's nothing to interrupt. Your answer starts a new task for it, with the conversation as context ([questions are just context](#questions-are-messages)).
 - The Talker infers `resume` from context; you never say a keyword. The reply is how it (and you) decide whether to cancel.
 
 **`cancel`** works like Esc: interrupt the turn, mark the task `cancelled`, keep the session (and its memory) for the next task. Closing the process is only the fallback if the interrupt doesn't end the turn within `cancel_timeout` (5 s); the next task then starts a fresh session.
@@ -299,8 +299,7 @@ The Hub owns the authoritative state (`TaskBoard` in `agent_hub/tasks.py`; `Task
 ```mermaid
 stateDiagram-v2
     [*] --> active: assign accepted
-    active --> idle: ReportTask need (the agent drops it, keeps nothing)
-    idle --> active: your answer (assigned again, same id)
+    active --> done: ReportTask need (a question ends the task)
     active --> idle: hub.send with pause (the agent still holds it)
     idle --> active: hub.send without pause
     active --> done: ReportTask done
@@ -309,45 +308,44 @@ stateDiagram-v2
     active --> cancelled: CancelTask
     idle --> cancelled: CancelTask
     idle --> done: a new task for its agent (a paused one only)
-    active --> idle: ReportTask turn_end, waiting on its card or a child task (ends waiting, the agent drops it)
-    idle --> active: the card's outcome, a child's end, or a message gives it back (same id)
+    active --> idle: ReportTask turn_end on an open card (the agent drops it)
+    idle --> done: hub.answer on that card (its outcome comes later, as a new task)
     done --> [*]
     failed --> [*]
     cancelled --> [*]
 ```
 
-Two live states: **active** (its agent is in a turn on it; a permission card mid-turn keeps it active) and **idle**. An idle task is either paused (you stopped it; its agent still holds it, and a new task for that agent ends it as done) or holds its agent's note (a `need`, or what it ended waiting on; the agent dropped it and is free: `TaskRecord.asked`). `progress`, `milestone`, `reply` and `permission` reports don't change the state. Each agent runs **one task at a time**; `assign` to an active agent is refused and `StartTask` returns `not_available`. An idle agent takes new work, whatever questions it has open. A task whose agent object was replaced by a reload is closed as failed the next time the board is read (`TaskBoard._close_replaced`). A task that was open when the app stopped ends as failed at the next start (`TaskBoard.end_stopped`).
+Two live states: **active** (its agent is in a turn on it; a permission card mid-turn keeps it active) and **idle**. An idle task is either paused (you stopped it; its agent still holds it, and a new task for that agent ends it as done) or is left on its open permission card (the agent dropped it and is free: `TaskRecord.card_dropped`). A `need` doesn't make a task idle: it ends it, `done`, and the finished record keeps the question. `progress`, `milestone`, `reply` and `permission` reports don't change the state. Each agent runs **one task at a time**; `assign` to an active agent is refused and `StartTask` returns `not_available`. An idle agent takes new work. A task whose agent object was replaced by a reload is closed as failed the next time the board is read (`TaskBoard._close_replaced`). A task that was open when the app stopped ends as failed at the next start (`TaskBoard.end_stopped`).
 
-**A waiting task ends with a note:** a task never sits in an open-ended pause, so an agent is never blocked by a card or a child. When a turn ends with no last-line tag (`NEED:`, `HANDOFF:`), or with its card (an approval: a helper launch in Manual) still open, the agent reports `turn_end` with the task's context key, and the Hub decides (`TaskBoard._settle`):
+**A turn that ends without a tag:** an agent is never blocked by a card or a child. When a turn ends with no last-line tag (`NEED:`, `HANDOFF:`), or with its card (an approval: a helper launch in Manual) still open, the agent reports `turn_end`, and the Hub decides (`TaskBoard._settle`):
 
-- **It waits** on its card, or on child tasks started with `tell_parent` (the default): it **ends waiting**, the way a `need` does. The agent drops it (its live session kept) and is free; the Hub's record is the note: what it waits on (`question_kind` `wait`; a card keeps `permission`), its key, its recent reports. The note outlives a Hub reload. An open approval stays in the agent's gate for that task (`PermissionGate.park`).
+- **Child tasks still running** (started with `tell_parent`, the default): the record is marked `waited`, and the Hub answers done, so the agent ends the task with its own `done`. The children's ends then reach the agent as messages, which start a new task for it. A child started with `tell_parent=False` doesn't count (its module reports the end itself).
+- **Its card still open:** the task is left `idle` on the card (`TaskRecord.card_dropped`), the agent drops it and is free. Answering the card (`hub.answer`) ends the task `done` ("permission allowed" or "denied"), and the action's outcome (a `progress` report) goes to the agent as a message: into its running task, else a new task. The record survives a Hub reload (`export_cards`).
 - **Otherwise** the task is done.
-- **What gives it back** (the same task id: into the live session if nothing ran since, else a fresh one with the key's notes): each child's end, the card's outcome, or your message. If the agent is busy then, it waits in `Delivery`. A child started with `tell_parent=False` doesn't count (its module reports the end itself).
 
 No queues, priorities, progress percentages, or crash resume. The Hub's own detail is on its [module page](../../src/assistant/modules/agent_hub/docs/architecture.md).
 
 ### Questions are messages
 
-A question never makes an agent busy.
+A question never makes an agent busy, and nothing is queued for it.
 
-- **A `NEED:` ends the turn.** The agent reports `need` with the question's context **key** (`ReportTask.key`; its module decides it: cv uses the job's folder, others the task's last handoff note), drops the task and is idle. The Hub keeps the task `idle` with its question (`TaskInfo.question_key`), behind the tab's **!**.
-- **Your answer is a message,** whenever you give it: the Hub assigns the same task id to the agent again, with "Answer to your question in task <id> (…): <answer>" and the key. If the agent is in a turn on other work, the answer waits and goes in when it's free (`hub.send` says "delivered: when its agent is free").
-- **The agent finds the context again.** If its session still has the question, it carries on there. If not (a relaunch, a reset, other work in between), it starts a fresh session and adds its module's notes for the key: the hook `SessionTaskAgent.set_context(key, notes)`, by default the handoff note ([`default_context`](../api/infra.md#sessiontaskagent)); cv adds the job's `job_start.json` summary and its handoff note.
+- **A `NEED:` ends its task.** The agent reports `need`, the Hub finishes the task `done` with the question kept on its record (`TaskInfo.question`), behind the tab's **!** when you're elsewhere, and the agent is free.
+- **Your answer, if any, is a new task.** The Talker passes it on with ASK (`hub.send` with no task id and the conversation as `context`): into the agent's running task if it has one, else a new task that carries the conversation, so the agent carries on from there. If you move on instead, the question is dropped; the Talker doesn't bring it up again and the agent doesn't re-ask it unless a new task truly needs it.
+- **Nothing is carried over.** No parked message, no saved delivery state, nothing over a restart: after an app restart each task that was open ends as failed, the **!** and held replies are cleared, and no question is asked again. Questions about earlier work are answered from the live chat and this launch's logs.
 - **A permission card** (a tool call mid-turn) keeps the turn active, and Allow or Deny lets it carry on.
-- **Open questions survive a Hub reload** (handed over in `export_state`) and don't hold up the reload. An app restart doesn't wait for them either: they're listed in the reset note with their context. After the restart the task that held the question ends as failed, with the question in its text ("the app stopped while this was open; it was waiting on: …"); nothing is resumed.
 
 ### Working together
 
 Several task agents run at once. The helpers beside the Main Assistant come from kinds of helper in config, in the [`task_agents`](../../src/assistant/modules/task_agents/docs/README.md) module, launched by name ([launching a helper](#launching-a-helper)); a big agent with code of its own is bundled with its own module. Both are built on the shared `ProfileAgent`.
 
 - **The focus:** the Hub keeps which agent you're talking to. At launch it's the coordinator (`[modules.agent_hub] coordinator`, the Main Assistant). Only the Talker moves it (`hub.focus`, after you said so) or a UI (`SetFocus`); the coordinator can only suggest a move (`hub.suggest_focus`), which the Talker asks you about. An agent that is gone loses the focus at once, back to the coordinator (`Focus.focused`).
-- **Held questions:** a `need` or `permission` from an agent out of focus is held on its task (the **!** on its tab) until you focus it; `FocusChanged` then releases it.
+- **Held questions:** a `need` (a finished task) or `permission` from an agent out of focus is held on its task (the **!** on its tab, meaning something unread) until you focus it; `FocusChanged` then releases it.
 - **Milestones to the coordinator:** each agent's prompt (the shared block from `AgentProfile`) asks for `STATUS:` lines at milestones, reported as `milestone`. The Hub feeds every other agent's milestones and ends, and each focus move, to the coordinator's `note`, read at the end of its next message. Never an interrupt: it would cost a full step at the coordinator's whole context.
-- **A child's end to its parent:** when a child task ends `done` or `failed`, the Hub sends its parent's agent the end as a message (`[Message from agent_hub] Your child task … ended …`), delivered like any `DeliverMessage`. A child started with `StartTask.tell_parent=False` tells no one: its module reports the end itself as a named event (`cv.task` → `cv.job_finished`, which job_search turns into a message for its agent). The coordinator as parent gets its feed line, and the message too when its task ended waiting on that child (`TaskBoard._to_parent`). A parent hands work over and ends its turn; the result wakes it ([Agent Hub](../../src/assistant/modules/agent_hub/docs/architecture.md)).
+- **A child's end to its parent:** when a child task ends `done` or `failed`, the Hub sends its parent's agent the end as a message (`[Message from agent_hub] Your child task … ended …`), delivered like any `DeliverMessage`. A child started with `StartTask.tell_parent=False` tells no one: its module reports the end itself as a named event (`cv.task` → `cv.job_finished`, which job_search turns into a message for its agent). The coordinator as parent gets its feed line, and the message too when its turn ended while that child ran (`waited`, `TaskBoard._to_parent`). A parent hands work over and ends its turn; the result starts a new task for it ([Agent Hub](../../src/assistant/modules/agent_hub/docs/architecture.md)).
 - **One road to the Hub:** agents and the Talker reach the Hub through its menu on the module door; every item knows its caller (`InvokeTool.caller`, set by the door from the session's token, never by the session). Others may cancel only their own child tasks.
 - **Agents message each other:** `hub.send` with `agent_id` works for every agent. Into its own child task a message goes straight in (it interrupts). Anything else goes through the Hub's **message gate**: the first message from A to B opens a permission card, "A wants to message B", with **Allow once** · **Always allow** · **Deny**. Always saves a grant under `agent_hub` for A's kind, one per direction ([permissions](permissions.md#messages-between-agents)). On Allow the message is delivered; on Deny or no answer A gets a `[messages]` note and nothing is sent. The Talker is never asked.
-- **Delivery never interrupts a turn** (`DeliverMessage`, handled by the Hub's `Delivery`): the text arrives as `[Message from <sender>] …`, into the agent's open task, or as a new task if it has none. An agent in a turn gets it when the turn ends; one that isn't running gets it when it starts. Messages to one agent keep their order. Modules use it too: the cv module's result at Submit ([cv](../../src/assistant/modules/cv/docs/architecture.md)).
-- **Limits:** besides the coordinator (not counted), at most `[modules.agent_hub] max_extra_agents` agents (3 by default) with an active task at once, and no two active agents writing the same folders, or one inside the other. The exception: a module's own folder (`src/assistant/modules/<id>`) under a wider grant such as the Main Assistant's whole repo, so a module agent can edit its own code while the Main Assistant works. An idle agent, or one whose task only holds a question, holds no folder. A free pick (`hub.start` with no `agent_id`) never lands on an agent whose own config says `named_only = true` ([`AgentInfo.named_only`](../api/agents.md#agentinfo)); anyone may still name it (cv_agent: `cv.task` starts it). `[modules.agent_hub] named_only` is an optional fallback list of ids, empty by default; `start_only_by` (optional, empty by default) names the only callers whose `hub.start` may start an agent.
+- **Delivery queues nothing** (`DeliverMessage`, handled by the Hub's `Delivery`): the text arrives as `[Message from <sender>] …` straight into the agent's running task (extra context to fold in, not a restart), or as a new task if it has none. An agent that isn't running, or refuses the new task, doesn't get it: the message is dropped and logged. Modules use it too: the cv module's result at Submit ([cv](../../src/assistant/modules/cv/docs/architecture.md)).
+- **Limits:** besides the coordinator (not counted), at most `[modules.agent_hub] max_extra_agents` agents (3 by default) with an active task at once, and no two active agents writing the same folders, or one inside the other. The exception: a module's own folder (`src/assistant/modules/<id>`) under a wider grant such as the Main Assistant's whole repo, so a module agent can edit its own code while the Main Assistant works. An idle agent, or one whose task is left on its card, holds no folder. A free pick (`hub.start` with no `agent_id`) never lands on an agent whose own config says `named_only = true` ([`AgentInfo.named_only`](../api/agents.md#agentinfo)); anyone may still name it (cv_agent: `cv.task` starts it). `[modules.agent_hub] named_only` is an optional fallback list of ids, empty by default; `start_only_by` (optional, empty by default) names the only callers whose `hub.start` may start an agent.
 - **The Talker's part** ([talker](../../src/assistant/modules/talker/docs/README.md)): one `TalkerSession` per agent tab, each with its partner agent; the module routes your input by its tab (else the focus) and each `TaskUpdated` to its agent's session. A session's tags act on its partner, it hears only its partner's updates, and it reaches the Hub through its menu with `InvokeTool`. PASS sends your words to its own agent unchanged (`hub.send(agent_id)`); a bare "yes" answers that tab's card when it has only one, and asks which when it has more.
 - **The coordinator delegates:** its prompt block tells it to use `hub.agents`, `hub.start` (a child task), `hub.status` / `hub.send` / `hub.cancel` on its own children, and `hub.suggest_focus`; only you move the focus. It launches a helper (`agents.launch`) only when you asked for one.
 - **In the temp UI** ([temp_ui](../../src/assistant/modules/temp_ui/docs/README.md)): one tab per big agent with a state dot and the **!**, the Main Assistant's in its own colour; a click moves the focus and brings the held items. A chat per tab under a "Talker · agent" header, the last 300 items of each replayed, not saved across a relaunch.
@@ -380,19 +378,19 @@ sequenceDiagram
     TA->>M: request_approval(action, run)
     M->>H: ReportTask(permission)
     H-->>You: the card: Allow / Deny
-    M->>H: ReportTask(turn_end): the task ends waiting on the card
+    M->>H: ReportTask(turn_end): the task is left on the card
     You->>H: AnswerPermission(allow)
     H->>M: answer_permission
     M->>TA: run()
     TA->>TA: ask for the kind's access, build the helper, provide it, claim its name
     TA->>H: StartTask(parent = the caller's task)
     M->>H: ReportTask(progress): the outcome
-    H->>M: the same task again: "[App] ... flight_search started on task ..."
+    H->>M: a new task: "[App] ... flight_search started on task ..."
 ```
 
 - **The card** is the same one a tool permission uses (the temp UI's Allow / Deny, the Talker's ALLOW / DENY, `AnswerPermission`). A launch asks in Manual; once you switch the calling agent to Auto with its button, it launches at once with no card: each pair's own mode governs its own asks. Deny, or no answer before the card times out, and nothing is built.
 - **On Allow** the helper is a `ProfileAgent` in its own sub-folder `<kind workspace>/<name>`, with its own transcript. Its task is the caller's child (`StartTask`), so the cap and the folder check apply. The outcome reaches the caller as its next message.
-- **The task waits, the agent doesn't:** the caller ends its turn after `agents.launch`. With the card still open, the task ends waiting on it and the caller is free; the outcome gives the task back. An answer that comes while the turn still runs is sent when the turn ends.
+- **The task waits, the agent doesn't:** the caller ends its turn after `agents.launch`. With the card still open, the task is left on it and the caller is free; the outcome comes back as a message into its running task, else a new task.
 - **Taken names:** a name the Main Assistant made up: it takes the suggested free one and tells you. A name you gave: it asks you again.
 - **Closing:** `agents.close(agent_id)` closes a launched helper with no task, frees its name, and takes it back with `ctx.withdraw`, without stopping `task_agents`. Launched helpers end with the module.
 
@@ -425,7 +423,7 @@ These are different things and aren't interchangeable:
 | **Transcripts** | Full record of an agent's activity | Stored; read on demand (e.g. the chat window) |
 | **Events** | Notifications of activity or state changes | Subscribers; may be dropped, so never the source of truth |
 
-The Hub stores and serves task state; deciding what's *relevant* stays with the agents. Task ids, parent/child tasks, cancellation and progress are built; idempotent submissions (so retries don't duplicate work) are not. The Hub saves its state through the store port (`ctx.store`) after every change: the focus, the waiting messages, and the task records (the open ones and the last 20 finished). After an app restart the focus, the finished records and the waiting messages come back, and each task that was open ends as failed ("the app stopped while this was open"). No task is resumed ([Agent Hub](../../src/assistant/modules/agent_hub/docs/architecture.md#owns-and-launches)).
+The Hub stores and serves task state; deciding what's *relevant* stays with the agents. Task ids, parent/child tasks, cancellation and progress are built; idempotent submissions (so retries don't duplicate work) are not. The Hub saves its state through the store port (`ctx.store`) after every change: the focus and the task records (the open ones and the last 20 finished). After an app restart the focus and the finished records come back, and each task that was open ends as failed ("the app stopped while this was open"). No task is resumed ([Agent Hub](../../src/assistant/modules/agent_hub/docs/architecture.md#owns-and-launches)).
 
 ## Good to know and known gaps
 

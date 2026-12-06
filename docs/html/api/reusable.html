@@ -52,7 +52,7 @@
 <td>interface</td>
 <td>The store port: a module's small state kept across an app restart (<code>load</code>, <code>save</code>, <code>clear</code>), one JSON file per module</td>
 <td><code>contracts/module.py</code>, <code>core/store.py</code> (<code>StateStore</code>, <code>StorePort</code>), <code>core/context.py</code></td>
-<td><code>agent_hub</code> (the focus, the waiting messages, the task records; one user)</td>
+<td><code>agent_hub</code> (the focus and the task records; one user)</td>
 </tr>
 <tr>
 <td><a href="modules.html#modulecontextpermissions"><code>ctx.permissions</code></a> (<code>ModulePermissions</code>)</td>
@@ -232,7 +232,7 @@
 <tr>
 <td><a href="agents.html#questionkind"><code>QuestionKind</code></a>, <code>RISKY_PREFIX</code></td>
 <td>enum, constant</td>
-<td>What a task's open question is (<code>permission</code>, <code>risky</code>, <code>need</code>, <code>wait</code>, none)</td>
+<td>What a task's open question is (<code>permission</code>, <code>risky</code>, <code>need</code>, none)</td>
 <td><code>contracts/agents.py</code></td>
 <td><code>agent_hub</code> sets it → <code>talker</code>, <code>temp_ui</code> read it</td>
 </tr>
@@ -286,16 +286,9 @@
 <td><code>agent_hub</code> (<code>hub.send</code> with <code>agent_id</code>; one user)</td>
 </tr>
 <tr>
-<td><code>Delivery.later</code> (<a href="agents.html#sendtotask">agents</a>)</td>
-<td>method</td>
-<td>An answer for a task whose agent is in a turn or not running: it waits, then goes into that task</td>
-<td><code>modules/agent_hub/delivery.py</code></td>
-<td><code>agent_hub</code> (<code>SendToTask</code>, <code>hub.send</code>; one user)</td>
-</tr>
-<tr>
-<td><code>TaskBoard.export_questions</code> / <code>restore</code> (<a href="../architecture/agents.html#questions-are-messages">agents</a>)</td>
+<td><code>TaskBoard.export_cards</code> / <code>restore</code> (<a href="../architecture/agents.html#questions-are-messages">agents</a>)</td>
 <td>methods</td>
-<td>The tasks holding a question for you, handed to the Hub's next copy across a reload</td>
+<td>The tasks left on a permission card, handed to the Hub's next copy across a reload</td>
 <td><code>modules/agent_hub/tasks.py</code></td>
 <td><code>agent_hub</code> (<code>export_state</code>, <code>init</code>; one user)</td>
 </tr>
@@ -502,20 +495,6 @@
 <td>An <code>ITaskAgent</code> on a <code>ClaudeSession</code>: the task state machine; SHOW tags are opened through <code>show_page</code> (the <code>IPageOpener</code> slot)</td>
 <td><code>infra/session_agent.py</code></td>
 <td><code>main_assistant</code>, <code>task_agents</code>, <code>job_search</code>, <code>cv</code> (through <code>ProfileAgent</code>)</td>
-</tr>
-<tr>
-<td><a href="infra.html#sessiontaskagent"><code>SessionTaskAgent.set_context</code></a></td>
-<td>method</td>
-<td>The owning module's hook for questions: a question's context key, and the notes a fresh session needs</td>
-<td><code>infra/session_agent.py</code></td>
-<td><code>cv</code> (<code>JobStartAgent.question_key</code>, <code>job_notes</code>; one user)</td>
-</tr>
-<tr>
-<td><a href="infra.html#sessiontaskagent"><code>default_context</code></a></td>
-<td>function</td>
-<td>A question's notes when its module has none: read your last handoff note first</td>
-<td><code>infra/session_agent.py</code></td>
-<td><code>SessionTaskAgent</code> (<code>set_context</code>'s default), <code>cv</code> (<code>job_notes</code>)</td>
 </tr>
 <tr>
 <td><a href="infra.html#permissiongate"><code>PermissionGate</code></a></td>

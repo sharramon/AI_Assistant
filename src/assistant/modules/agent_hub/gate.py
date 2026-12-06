@@ -4,7 +4,7 @@ The first message from A to B asks you on a permission card (Allow once · Alway
 through `ctx.permissions.ask` with the item `message:<B>`; "Always" is saved by the core's
 permissions handler under `agent_hub` and A's kind, so B → A is asked on its own. While the card
 is open the message waits here (later ones from A to B wait behind the same card); on Allow they
-go through the Hub's delivery (`Delivery.deliver`: never into a running turn). On Deny nothing is
+go through the Hub's delivery (`Delivery.deliver`: into B's running task, else a new task). On Deny nothing is
 sent and A gets a note saying so.
 
 Held messages are not handed over on a reload: `held()` makes the Hub's reload wait instead.

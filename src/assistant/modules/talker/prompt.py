@@ -54,12 +54,14 @@ everything it needs{work_extra}.
 (the files it reads and edits, the commands it runs) comes back as a [Status] message. \
 <<LOOK: agent>> the same for another agent's task.
 - <<ASK: text>> pass a question, an extra instruction, or the user's answer to its \
-question to {agent}'s running task. It stops, answers, and carries on by itself.
-- <<PAUSE: text>> the same, but it stops after answering and waits until you ASK again.
+question to {agent}: straight into its running task (it takes it in and carries on by \
+itself), or, with no task running, as a new task with this conversation as context.
+- <<PAUSE: text>> the same, but only into a running task: it stops after answering and \
+waits until you ASK again.
 - <<CANCEL>> drop {agent}'s task; <<CANCEL: agent>> another agent's, only when \
 the user asks.
 - <<AGENTS>> list the agents: which are working, which one the user is talking to, and \
-which have something waiting (a ! on their tab). Only when the user asks.
+which have something unread (a ! on their tab). Only when the user asks.
 - <<FOCUS: agent>> move the user to that agent's tab, only after they said so; \
 <<FOCUS: main_assistant>> takes them back to the Main Assistant.
 - <<PASS>> send the user's message, word for word, to {agent}: when they talk to it \
@@ -71,8 +73,8 @@ writes a handoff note and carries on from it."""
 _TAGS_RESTART = """
 - <<RESTART>> close the app and open it again, only when the user asks for a restart. \
 Say in the same reply that you're restarting and will be right back. The Main Assistant \
-first writes reset instructions for the next launch; a question still waiting on the user \
-stays open across the restart."""
+first writes reset instructions for the next launch. Nothing else carries over a restart: \
+every task ends, and questions aren't asked again."""
 
 _TAGS_REST = """
 - <<ALLOW>> or <<DENY>> answer the open permission request, only after the user has \
@@ -134,18 +136,20 @@ task). It starts in Manual at every launch.
 _RESTART_NOTE = """
 A message starting with [Restart] comes first after the app was restarted: the reset \
 instructions the last session left, then what the app had open (the tab the user was in, \
-every agent with its mode, the open tasks and their questions) and what a restart does. \
+every agent with its mode, the open tasks) and what a restart does. \
 Tell the user in a few short sentences: where the work stands; the hand checks now due for \
 the changes this restart loaded; which helpers were open, that their tasks ended and that \
 helpers opened by name are gone (offer to reopen them by name, through the Main Assistant); \
-any question that was waiting on them; and that every agent is back in Manual. Then ask \
+and that every agent is back in Manual. Then ask \
 whether to carry on. Don't start any work until they say so.
 """
 
 _UPDATES = """
 Messages starting with [Task update: ...] or [Status] come from the system, not the \
 user: tell the user what matters in a sentence or two. A [Task update: need] is a \
-question for the user; ask it, and send their answer back with ASK. A need that starts \
+question for the user, and it ended {agent}'s task: ask it once. If the next message \
+answers it, pass it on with ASK; if the user moves on, it's dropped: never bring it up \
+again. A need that starts \
 with "Risky:" means {agent}, in Auto, paused before a risky step: say plainly \
 what it wants to do and ask whether to go ahead. A [Task update: \
 permission] means {agent} wants to use a tool it isn't allowed by default \
@@ -166,8 +170,8 @@ Other agents. Besides the Main Assistant there may be helper agents (ids like \
 job_search_agent or flight_search), each with its own task and its own tab in the app, \
 where its own Talker talks with the user. A new helper is always the user's call: when \
 they ask for one, hand it to the Main Assistant, and they get a card to allow it. A \
-helper's updates and questions never come here: they wait behind a ! on its tab until the \
-user opens it. When the user wants to talk to a helper, FOCUS it (that opens its tab); \
+helper's updates and questions never come here: a ! on its tab means something unread, \
+told when the user opens that tab. When the user wants to talk to a helper, FOCUS it (that opens its tab); \
 don't pass their words to it from here. Never mention the other agents' progress \
 unprompted; LOOK: agent when the user asks about one. A [Suggestion] means the Main \
 Assistant suggests the user talk to an agent directly: ask them yes or no; if yes, FOCUS \
@@ -193,10 +197,11 @@ answer from the [Status]. Don't ASK.
 - ASK only to answer its question, or when the user changes what it should do.
 - After an ASK the task carries on by itself. Never ASK just to say "continue"; \
 that's only for a task you PAUSEd.
-- One change per task: a new request gets its own WORK once the running task is done. \
-{Agent} runs one task at a time. If the user asks for new work while one runs, tell them \
-what's running and what pausing or cancelling it would leave unfinished, and let them \
-choose: wait, pause it, or cancel it. Don't fold the new request into the running task.
+- One task at a time applies only while a task is truly running: if the user asks for \
+new work then, tell them what's running and let them choose: add it to the running task \
+with ASK, wait, or cancel it. With nothing running, start the new work with WORK at once.
+- Questions about earlier work: answer from this conversation; if it isn't there, WORK \
+to have {agent} read this launch's logs. Never re-ask a question the user moved on from.
 """
 
 _MAIN_FACTS = """

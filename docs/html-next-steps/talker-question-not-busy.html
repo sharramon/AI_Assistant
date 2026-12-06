@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A tab&#x27;s Talker knows a question doesn&#x27;t make its agent busy</title>
+<!-- Generated from docs/next-steps/talker-question-not-busy.md by scripts/build_docs.py. Edit the Markdown, not this file. -->
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div class="layout">
+<nav data-root="" data-page="talker-question-not-busy.html"></nav>
+<main>
+<h1 id="a-tabs-talker-knows-a-question-doesnt-make-its-agent-busy">A tab's Talker knows a question doesn't make its agent busy</h1>
+<blockquote>
+<p><strong>Status: superseded (2026-12-08)</strong> by <a href="questions-just-context.html">questions-just-context</a>: a question now ends its task, so nothing waits on an answer. Not built.</p>
+</blockquote>
+<p><strong>Asked:</strong> "After I asked for the 'waiting' state to go away, agents are still blocking future questions b/c it's waiting on answers for old questions. Why hasn't this been fixed?"</p>
+<h2 id="what-was-done-about-the-first-request">What was done about the first request</h2>
+<p>It was built on 2026-11-10: <a href="agent-talk-and-questions.html">agent-talk-and-questions</a>, step 3 (commit b654834). Its hand checks 1, 2, 4 and 6 passed. In the code:</p>
+<ul>
+<li>A <code>NEED:</code> ends the agent's turn and the agent goes idle (<code>session_agent.py</code> <code>_ask_user</code>, then <code>_send_reports</code> sets it idle once the Hub has the question).</li>
+<li>The Hub keeps the question on the task's record, which stays idle (<code>TaskRecord.asked</code>, <code>agent_hub/tasks.py</code>). <code>TaskBoard.start</code> counts only active tasks, so an agent holding a question takes a new task.</li>
+<li>The answer goes back into the same task id (<code>_answer</code>).</li>
+</ul>
+<p>Only the Hub and the agents were changed. Nothing was added to the Talker's prompt to say what this means, and the checks only tested a hand-off through the Hub, never a Talker that already had a question open.</p>
+<h2 id="why-it-still-blocks">Why it still blocks</h2>
+<p><strong>1. The Talker's own rules (the main cause).</strong> <code>talker/prompt.py</code> <code>_RULES</code> still says, from before the 11-10 build: "One change per task: a new request gets its own WORK once the running task is done. {Agent} runs one task at a time. If the user asks for new work while one runs, … let them choose: wait, pause it, or cancel it." Nothing says that a task holding a question isn't running. The <code>[Task update: need]</code> line and LOOK's status ("Waiting for the answer to: …") then make the open question look like a running task. So the Talker refuses on its own and never sends the WORK, which the Hub would have taken. In today's log (<code>talker-job_search_agent.jsonl</code>, 13:18) the Talker told you: "it's still waiting on your answer about the Amazon re-listing. It runs one task at a time, so I'll start Bedrock once that one is settled." At that moment job_search_agent was idle.</p>
+<p><strong>2. A routing bug in the Talker.</strong> <code>TalkerModule.task_of(agent)</code> (<code>talker/module.py:234</code>) returns the agent's <em>oldest</em> open task, and a task holding a question counts as open. Once a new task runs beside an old question, the tab's ASK, PAUSE and CANCEL go to the old question's task, not to the running one: an instruction arrives as "Answer to your question …", or CANCEL drops the question instead of stopping the work. The Hub's own <code>open_task_of</code> already prefers the task in progress. The Talker's copy doesn't.</p>
+<p><strong>3. Nothing ever retires a question.</strong> What clears one: your answer (the task carries on), a cancel (<code>hub.cancel</code> / CANCEL), the agent's own done or failed after the answer, and an app restart (<code>TaskBoard.end_stopped</code> ends every open task as failed). A module reload keeps the question (handover). A new task on the same agent leaves it on purpose (the 11-10 choice: "the question stays answerable however much happens in between"). So an unanswered question stays open until you cancel it. Its tab keeps the <strong>!</strong>, and the Talker and the agent keep bringing it up ("The open questions on the Intuitive job are still waiting too", cv tab, 14:54). Cancelling or restarting doesn't leave one behind; only ignoring it does.</p>
+<p><strong>In short:</strong> it was built for the Hub and the agents, but not for the Talker, which still follows the old rule (cause 1), and a stale question also catches the tab's later messages (cause 2). It isn't a stored "waiting" flag left over in the code.</p>
+<h2 id="the-fix-proposed">The fix (proposed)</h2>
+<p>Only in the <code>talker</code> module, so a reload of <code>talker</code> loads it (no app restart).</p>
+<ol>
+<li><strong>Prompt</strong> (<code>prompt.py</code>, <code>_RULES</code> and <code>_UPDATES</code>): "A task waiting on the user's answer isn't running: {agent} is free. When the user asks for new work, hand it over with WORK at once; the question stays open and can be answered later. Mention an open question once when it's useful, not in every reply." "One task at a time" then applies only to a task in a turn.</li>
+<li><strong>Status lines</strong> (<code>session.py</code> <code>describe_tasks</code> / <code>describe_agents</code>): a task holding a question reads "idle, waiting on your answer (the agent is free and takes new work)". Nothing in them suggests the agent is busy.</li>
+<li><strong>Routing</strong> (<code>module.py</code> <code>task_of</code>): keep which open tasks hold a question (from <code>TaskUpdated.question_kind</code>). ASK, PAUSE and CANCEL go to the agent's newest task that is in progress. Only when it has none do they go to its newest question. The user's answer to an older question while another task runs goes by its task id (open question 1).</li>
+<li><strong>Retiring a stale question</strong> (open question 2): recommended, nothing automatic. The Talker offers "drop it" when you move on, and CANCEL drops it.</li>
+<li><strong>Tests</strong> (<code>talker/tests/</code>): the prompt holds the new rule and no longer the old one; <code>task_of</code> with a question task plus a running one picks the running one; a WORK while a question is open starts a task (through the real Hub with fake <code>claude</code>); the status text for a question task says "free".</li>
+<li><strong>Docs:</strong> the talker module's <code>docs/architecture.md</code> (tags and routing); this note; rebuilt.</li>
+</ol>
+<h2 id="hand-check-after-the-reload">Hand check (after the reload)</h2>
+<ol>
+<li>Let a tab's agent ask you something, don't answer, and ask it for new work: the Talker starts it at once and mentions the open question at most once.</li>
+<li>While that new task runs, give it an extra instruction: it reaches the running task, not the old question.</li>
+<li>Then answer the old question: it reaches the old task.</li>
+</ol>
+<h2 id="open-questions">Open questions</h2>
+<ol>
+<li><strong>How the Talker answers an older question while another task runs:</strong> recommended, <code>&lt;&lt;ASK: task_id | text&gt;&gt;</code> (the task id comes in the <code>[Task update: need]</code> line); or answer only after the running task ends.</li>
+<li><strong>Should a new task on the same agent drop its older unanswered question by itself?</strong> Recommended: <strong>no</strong>, keep the 11-10 choice; the Talker offers to drop it.</li>
+<li><strong>The cap:</strong> the next-steps page says no new build starts while more than 10 notes wait on a hand check (55 do). Build this anyway? Recommended: <strong>yes</strong>, it's small, in one module, and blocks daily use.</li>
+</ol>
+<footer>Generated from <code>docs/next-steps/talker-question-not-busy.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
+</main>
+</div>
+<script src="nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

@@ -1516,8 +1516,7 @@
         "NEED": "'need'",
         "NONE": "''",
         "PERMISSION": "'permission'",
-        "RISKY": "'risky'",
-        "WAIT": "'wait'"
+        "RISKY": "'risky'"
       },
       "methods": {
         "of": "class (cls, kind: 'ReportKind | None', text: 'str') -> 'QuestionKind'"
@@ -1629,10 +1628,6 @@
         },
         "id": {
           "default": "factory <lambda>",
-          "type": "str"
-        },
-        "key": {
-          "default": "''",
           "type": "str"
         },
         "kind": {
@@ -2206,10 +2201,6 @@
         "id": {
           "type": "str"
         },
-        "question_key": {
-          "default": "None",
-          "type": "str | None"
-        },
         "text": {
           "type": "str"
         }
@@ -2244,10 +2235,6 @@
         "question": {
           "default": "None",
           "type": "str | None"
-        },
-        "question_key": {
-          "default": "''",
-          "type": "str"
         },
         "question_kind": {
           "default": "<QuestionKind.NONE: ''>",
@@ -2454,5 +2441,5 @@
       "signature": "(name: 'str', pattern: 'bool' = False) -> 'bool'"
     }
   },
-  "version": 1
+  "version": 2
 }

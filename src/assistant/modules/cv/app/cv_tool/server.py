@@ -153,9 +153,10 @@ def api(tool: Tool, path: str, q: dict[str, str], body: dict[str, Any]) -> Any:
         return {"ok": True}
     # the cv module's calls
     if path == "/api/job/import":
-        job = cvlib.import_request(body)
+        job, reused = cvlib.open_request(body)  # the same work folder again: its job, not a duplicate
         tool.imported(job)
-        return {"job_id": job["id"], "tool": job.get("tool", ""), "has_content": bool(job.get("content"))}
+        return {"job_id": job["id"], "tool": job.get("tool", ""), "has_content": bool(job.get("content")),
+                "reused": reused}
     if path == "/api/job/status":
         return cvlib.job_status(q["id"])
     if path == "/api/round":

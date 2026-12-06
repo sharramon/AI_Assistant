@@ -27,10 +27,6 @@ class Task(BaseModel):
     id: str
     text: str
     context: str = ""
-    # Set when the task answers a question the agent asked in it (the same task id, active
-    # again): the question's context key. The agent carries on in its live session if it still
-    # has the question; otherwise it adds its module's notes for the key (`set_context`).
-    question_key: str | None = None
 
 
 class PermissionMode(StrEnum):
@@ -75,8 +71,9 @@ class AgentInfo(BaseModel):
 
 class TaskState(StrEnum):
     """A live task is `active` (its agent is in a turn on it) or `idle`: stopped after a reply
-    (`hub.send` with pause), or holding the question its agent asked (a `need`; the agent dropped
-    it and is free, and the answer makes it active again). The ends: done, failed, cancelled."""
+    (`hub.send` with pause), or left on its open permission card (the agent dropped it and is
+    free; the card's outcome comes back as a new task). A `need` ends the task (done). The ends:
+    done, failed, cancelled."""
 
     ACTIVE = "active"
     IDLE = "idle"
@@ -98,14 +95,15 @@ class ReportKind(StrEnum):
     DONE = "done"
     FAILED = "failed"
     # A turn ended with no last-line tag, or with a card still open. The Hub decides: its Result
-    # value is `"wait"` (waiting on the card or on a child task: the task ends waiting, its note in
-    # the Hub's record, and the agent drops it like a `need`) or `"done"` (the agent ends the task
-    # as usual, with its own `done` report). `progress` on a task its agent dropped: new input for
-    # it (an approval's outcome), which the Hub gives back to the task.
+    # value is `"wait"` (its card is still open: the task is left idle on the card, and the agent
+    # drops it and is free) or `"done"` (the agent ends the task as usual, with its own `done`
+    # report; child tasks still running start a new task for it when they end). `progress` on a
+    # task left on its card, or after the card was answered: the action's outcome, which the Hub
+    # passes to the agent's running task or a new task.
     TURN_END = "turn_end"
 
 
-TURN_WAIT = "wait"  # the Hub's answer to a `turn_end`: the task ends waiting; its agent drops it, free
+TURN_WAIT = "wait"  # the Hub's answer to a `turn_end`: left on its open card; its agent drops it, free
 TURN_DONE = "done"  # the Hub's answer to a `turn_end`: nothing to wait on; the agent ends the task
 
 RISKY_PREFIX = "Risky:"  # a NEED starting with this: the agent, in Auto, paused before a risky step
@@ -114,15 +112,13 @@ RISKY_PREFIX = "Risky:"  # a NEED starting with this: the agent, in Auto, paused
 class QuestionKind(StrEnum):
     """What a task's open question is, typed, so no reader parses its text (principle 7). The Hub
     sets it from the report: `permission` (a tool request, answered with `AnswerPermission`),
-    `risky` (a `need` starting with `Risky:`), `need` (any other question), `wait` (the task ended
-    waiting on a child task, or on an approval's outcome; it starts again when that comes); `none`
-    when none."""
+    `risky` (a `need` starting with `Risky:`), `need` (any other question); `none` when none. A
+    `need` or `risky` question ends its task: it is kept only as the finished task's note."""
 
     NONE = ""
     NEED = "need"
     RISKY = "risky"
     PERMISSION = "permission"
-    WAIT = "wait"
 
     @classmethod
     def of(cls, kind: ReportKind | None, text: str) -> QuestionKind:
@@ -136,13 +132,13 @@ class QuestionKind(StrEnum):
 
 class TaskInfo(BaseModel):
     """A task as the Hub knows it. `recent` holds the latest reports, `activity` the agent's
-    latest text and tool calls (from `AgentActivity`), both newest last. `question` is its
-    open question or permission request; `held` means it, its `reply` or its end (`result`)
-    waits behind the agent's **!** until you focus that agent. `reply`: the agent's latest
-    reply, kept only while held. `parent_task_id`: the task that started it, if any.
-    `question_kind`: what `question` is (`QuestionKind`); `question` is the agent's own text.
-    `question_key`: the question's context key, from its agent (cv: the job's folder), so a late
-    answer finds its context again."""
+    latest text and tool calls (from `AgentActivity`), both newest last. `question` is an open
+    task's permission request, or the `need` a finished task ended with (its question, for the
+    read-out on focus; nothing waits on it). `held` means something unread: its question, its
+    `reply` or its end (`result`) waits behind the agent's **!** until you focus that agent.
+    `reply`: the agent's latest reply, kept only while held. `parent_task_id`: the task that
+    started it, if any. `question_kind`: what `question` is (`QuestionKind`); `question` is the
+    agent's own text."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -158,7 +154,6 @@ class TaskInfo(BaseModel):
     held: bool = False
     reply: str | None = None
     question_kind: QuestionKind = QuestionKind.NONE
-    question_key: str = ""
 
     @property
     def question_line(self) -> str:
@@ -185,8 +180,7 @@ class ITaskAgent(Contract):
     @abstractmethod
     async def assign(self, task: Task) -> Result:
         """Accept (`ok`) or refuse (`not_available` if active, `failed` if it can't start) a task.
-        An idle agent stopped on a task drops it for the new one. A task with `question_key` set
-        answers a question it asked: the same id, active again."""
+        An idle agent stopped on a task drops it for the new one."""
 
     @abstractmethod
     async def message(self, task_id: str, text: str, resume: bool = True) -> Result:
@@ -280,16 +274,15 @@ class StartTask(Command):
 
 
 class DeliverMessage(Command):
-    """A message for an agent from a module (or the Hub's own message gate), delivered without
-    ever interrupting a turn. Handled by the Agent Hub.
+    """A message for an agent from a module (or the Hub's own message gate). Handled by the
+    Agent Hub. Nothing is queued.
 
-    The text reaches the agent as `[Message from <sender>] <text>`: into its open task if it
-    has one (which also answers a question it waits on), else as a new task. An agent in a turn
-    gets it when the turn ends; one that isn't running gets it when it starts (kept across a
-    Hub reload and, saved by the Hub, an app restart). Messages to one agent keep their order.
+    The text reaches the agent as `[Message from <sender>] <text>`: straight into its running
+    task if it has one (extra context, even mid-turn), else as a new task. An agent that isn't
+    running, or that refuses the new task, doesn't get it: it is dropped and logged.
 
-    Result value: how it went, `"message <task id>"`, `"task <task id>"` or `"pending"`
-    (delivered later). `failed` if the agent refused the task for good."""
+    Result value: how it went, `"message <task id>"` or `"task <task id>"`. `not_available`
+    when it was dropped; `failed` if the agent refused it for good."""
 
     agent_id: str
     text: str
@@ -306,10 +299,9 @@ class GetTaskStatus(Command):
 
 
 class SendToTask(Command):
-    """A question, extra instruction, or answer for a task. `resume=False` pauses it. Into a task
-    holding its agent's question, the text is the answer: the agent gets "Answer to your question
-    ..." and the task is active again. While the agent is in a turn or not running, the Hub keeps the answer
-    and gives it when the agent is free: `ok` with the value `"pending"`."""
+    """Extra words for an open task its agent holds: straight in, even mid-turn (extra context,
+    not a restart). `resume=False` pauses it. Nothing is queued: a task left on its card, or one
+    whose agent isn't running, answers `not_available` (send to the agent for a new task)."""
 
     task_id: str
     text: str
@@ -349,16 +341,14 @@ class SetFocus(Command):
 
 
 class ReportTask(Command):
-    """Agent → Hub. A command, not an event, so the Hub's state never misses it. `key`: with a
-    `need` or a `turn_end`, the task's context key (the agent's module decides it, else its last
-    handoff note; "" for none).
-    `card_open`: with a `turn_end`, the agent's card (an approval) is still open; without it, a
-    card the Hub still lists was closed by the agent (a tool request that timed out)."""
+    """Agent → Hub. A command, not an event, so the Hub's state never misses it. A `need` ends
+    the task. `card_open`: with a `turn_end`, the agent's card (an approval) is still open;
+    without it, a card the Hub still lists was closed by the agent (a tool request that timed
+    out)."""
 
     task_id: str
     kind: ReportKind
     text: str
-    key: str = ""
     card_open: bool = False
 
 

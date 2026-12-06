@@ -14,15 +14,16 @@ D6): the core sends `ReviewAccessList`, the Hub runs it on the reviewer agent an
 
 Several agents may run at once, one task each: the coordinator plus at most `max_extra_agents`
 others (3 by default, from config), and never two whose agents write the same folder. The
-focus, the waiting messages and the task records are saved after every change (`ctx.store`); at
-an app start they come back, and each task that was open ends as failed (`start`). The
+focus and the task records are saved after every change (`ctx.store`); at an app start they come
+back, each task that was open ends as failed (`start`), and nothing else carries over. No message
+is ever queued: it goes into the agent's running task, else a new task, else it's dropped. The
 coordinator hears about the others through `ITaskAgent.note`: their `STATUS:` milestones,
 their ends, focus moves, and `AgentNotice` callbacks. Never an interrupt, never a wake.
 
 Its menu (`hub.*`, on the module door) is how the agents and the Talker reach it; each item
 knows its caller. An agent may message any other agent with `hub.send` and `agent_id`: its own
 child task straight in, as before; anyone else through the message gate (`gate.py`), which asks
-you once per direction on a permission card and never interrupts a turn. The Talker's mode switch (`hub.mode`, Manual only) and card answers
+you once per direction on a permission card. The Talker's mode switch (`hub.mode`, Manual only) and card answers
 (`hub.answer`) go through it too, so they get the menu's caller check.
 """
 
@@ -57,7 +58,6 @@ from assistant.contracts import (
     SetFocus,
     SetPermissionMode,
     StartTask,
-    Status,
     TaskUpdated,
 )
 
@@ -110,9 +110,9 @@ class AgentHubModule(ModuleProtocol):
         ctx.handle(ListAgents, self._list_agents)
         ctx.handle(StartTask, tasks.start)
         ctx.handle(GetTaskStatus, tasks.status)
-        ctx.handle(SendToTask, self._send)
+        ctx.handle(SendToTask, tasks.send)
         ctx.handle(CancelTask, tasks.cancel)
-        ctx.handle(ReportTask, self._report)
+        ctx.handle(ReportTask, tasks.report)
         ctx.handle(AnswerPermission, tasks.answer)
         ctx.handle(SetFocus, self._focus.set)
         ctx.handle(DeliverMessage, self._delivery.deliver)
@@ -125,7 +125,7 @@ class AgentHubModule(ModuleProtocol):
 
     def _build(self, kept: dict) -> None:
         """The parts that hold state, from what was kept: a reload's handover (`export_state`:
-        the questions) or the saved state (`_save`: every task record)."""
+        the tasks left on a card) or the saved state (`_save`: every task record)."""
         ctx = self._ctx
         self._tasks = TaskBoard(
             publish=self._publish_task, log=ctx.log, agents=self._agents, agent=self._agent,
@@ -134,12 +134,12 @@ class AgentHubModule(ModuleProtocol):
             max_extra=int(ctx.config.get("max_extra_agents", 3)),
             # A free-agent pick never lands on these, nor on an agent whose info() says named_only.
             restricted=frozenset(self._start_only_by) | self._named_only,
-            # A finished child task's end, as a message to its parent's agent (delivery is made below).
-            tell_parent=lambda agent_id, text, task_id="": self._delivery.tell(agent_id, text, task_id),
+            # A finished child task's end or a card's outcome, as a message to the agent (delivery is made below).
+            tell_parent=lambda agent_id, text: self._delivery.tell(agent_id, text),
             changed=self._save,
         )  # fmt: skip
-        self._tasks.restore(list(kept.get("tasks") or kept.get("questions") or []))
-        self._delivery = Delivery(self._tasks, self._agent, ctx.log, list(kept.get("waiting") or []), self._save)
+        self._tasks.restore(list(kept.get("tasks") or kept.get("cards") or []))
+        self._delivery = Delivery(self._tasks, self._agent, ctx.log)
         self._gate = MessageGate(ctx.permissions, self._delivery.deliver, self._note, ctx.log)
         self._focus = Focus(
             publish=ctx.publish, log=ctx.log, coordinator=self._coordinator,
@@ -149,37 +149,34 @@ class AgentHubModule(ModuleProtocol):
 
     async def start(self) -> None:
         """After an app stop (no handover): the tasks that were open then end as failed, published
-        like any task end, and a message that was waiting goes to its agent if it's free already."""
+        like any task end. Nothing else carries over (no question, no unread !)."""
         if self._after_stop:
             ended = self._tasks.end_stopped()
             if ended:
                 self._ctx.log.warning("%d task(s) were open when the app stopped; ended as failed: %s",
                                       len(ended), ", ".join(ended))  # fmt: skip
-            await self._delivery.flush()
 
     async def stop(self) -> None:
         await self._gate.close()
         await self._reviewer.close()
 
     def export_state(self) -> dict | None:
-        """For a reload: the focus, the messages still waiting and the questions waiting on you.
-        The claimed agent ids and the module door are the core's, so they outlive a reload anyway."""
-        return {"focus": self._focus.stored, "waiting": self._delivery.export(),
-                "questions": self._tasks.export_questions()}  # fmt: skip
+        """For a reload: the focus and the tasks left on an open card. The claimed agent ids and
+        the module door are the core's, so they outlive a reload anyway."""
+        return {"focus": self._focus.stored, "cards": self._tasks.export_cards()}
 
     def _save(self) -> None:
-        """Keep the state for the next app start (`ctx.store`): the focus, the messages still
-        waiting and every task record the board keeps (open and finished). The parts call it after
-        each change. A save that fails is logged, never raised: it must not break the Hub."""
+        """Keep the state for the next app start (`ctx.store`): the focus and every task record
+        the board keeps (open and finished). The parts call it after each change. A save that
+        fails is logged, never raised: it must not break the Hub."""
         try:
-            self._ctx.store.save({"focus": self._focus.stored, "waiting": self._delivery.export(),
-                                  "tasks": self._tasks.export_records()})  # fmt: skip
+            self._ctx.store.save({"focus": self._focus.stored, "tasks": self._tasks.export_records()})
         except Exception:
             self._ctx.log.exception("Couldn't save the Hub's state")
 
     def busy(self) -> str | None:
         """A reload waits while agents hold tasks (their records would be lost: no handover) and
-        while messages wait on a card. Questions waiting on you are handed over, so they don't count."""
+        while messages wait on a card. Tasks left on a card are handed over, so they don't count."""
         open_tasks, held = len(self._tasks.held_records()), self._gate.held()
         reasons = [f"{open_tasks} task(s) open"] * bool(open_tasks) + [f"{held} message(s) on a card"] * bool(held)
         return "; ".join(reasons) or None
@@ -187,7 +184,8 @@ class AgentHubModule(ModuleProtocol):
     # --- the menu (on the module door; every item knows its caller) ---
 
     @menu.item("hub.agents", "The big agents: state (active or idle; an idle one takes work, whatever it "
-               "asked), focused (the one the user talks to), holding a question (!), and their open task")  # fmt: skip
+               "asked), focused (the one the user talks to), which have something unread (!), and their "
+               "open task")  # fmt: skip
     async def agents_item(self, caller: str = "") -> Result:
         focused = self._focus.focused()
         lines = []
@@ -225,18 +223,22 @@ class AgentHubModule(ModuleProtocol):
         return await self._tasks.start(command)
 
     @menu.item("hub.send", "Pass words to a task or an agent. task_id: your own child task (the Talker: any), "
-               "straight in. agent_id: message that agent; its open task if it's your child, else it arrives "
-               "when its turn ends (into its open task or as a new task), and the first message to it asks the "
-               "user once on a card (Allow once / Always / Deny; the reply says 'waiting on the user's card'). "
-               "The Talker with neither: the focused agent",
+               "straight in. agent_id: message that agent; its open task if it's your child, else straight "
+               "into its running task, else a new task (nothing is queued), and the first message to it asks "
+               "the user once on a card (Allow once / Always / Deny; the reply says 'waiting on the user's "
+               "card'). The Talker with no task_id: the agent's (else the focused agent's) running task, else "
+               "a new task with `context`",
                {"text": {"type": "string", "minLength": 1, "description": "The words to pass on"},
                 "task_id": {"type": "string", "description": "Your own child task to send them into"},
                 "agent_id": {"type": "string", "description": "The agent to message"},
                 "pause": {"type": "boolean",
-                          "description": "true: the task stops after it answers and waits for your next send"}},
+                          "description": "true: the task stops after it answers and waits for your next send"},
+                "context": {"type": "string",
+                            "description": "Background used only if this starts a new task (the Talker: the "
+                                           "conversation)"}},
                required=["text"])  # fmt: skip
     async def send_item(self, text: str, task_id: str | None = None, agent_id: str | None = None,
-                        pause: bool = False, caller: str = "") -> Result:  # fmt: skip
+                        pause: bool = False, context: str = "", caller: str = "") -> Result:  # fmt: skip
         tasks = self._tasks
         if task_id is None and caller != TALKER:
             if not agent_id:
@@ -254,16 +256,15 @@ class AgentHubModule(ModuleProtocol):
             target = agent_id or self._focus.focused()
             record = tasks.open_task_of(target)
             if record is None:
-                started = await tasks.start(StartTask(text=text, agent_id=target))
+                started = await tasks.start(StartTask(text=text, agent_id=target, context=context))
                 return Result.ok({"agent_id": target, "task_id": started.value}) if started.is_ok else started
             task_id = record.id
         if (refused := tasks.may_steer(task_id, caller, anyone=caller == TALKER)) is not None:
             return refused
-        result = await self._send(SendToTask(task_id=task_id, text=text, resume=not pause))
+        result = await tasks.send(SendToTask(task_id=task_id, text=text, resume=not pause))
         if not result.is_ok:
             return result
-        value = {"agent_id": tasks.get(task_id).agent_id, "task_id": task_id}
-        return Result.ok(value | {"delivered": "when its agent is free"} if result.value == "pending" else value)
+        return Result.ok({"agent_id": tasks.get(task_id).agent_id, "task_id": task_id})
 
     @menu.item("hub.cancel", "Stop a task, like Esc (the Talker: any task; others: their child tasks)",
                {"task_id": {"type": "string", "minLength": 1, "description": "The task to stop"}},
@@ -314,32 +315,14 @@ class AgentHubModule(ModuleProtocol):
 
     # --- events and commands of its own ---
 
+    async def _on_state(self, event: AgentStateChanged | ModuleStateChanged) -> None:
+        """An agent may have gone (agents.close, modules.off, a module failing): off its tab at once."""
+        await self._focus.check(event)
+
     def _publish_task(self, event: TaskUpdated) -> None:
         """The board's `TaskUpdated`, seen by the reviewer first (a review's end), then published."""
         self._reviewer.on_task_updated(event)
         self._ctx.publish(event)
-
-    async def _send(self, command: SendToTask) -> Result:
-        """`SendToTask`: an answer to a question whose agent is in a turn (or not running) waits
-        and goes in when it's free (`ok "pending"`); everything else as the board says."""
-        result = await self._tasks.send(command)
-        record = self._tasks.get(command.task_id)
-        if result.status is Status.NOT_AVAILABLE and record is not None and record.asked:
-            return await self._delivery.later(record.agent_id, record.id, command.text)
-        return result
-
-    async def _report(self, command: ReportTask) -> Result:
-        """`ReportTask`, then a waiting message may go: an end frees the agent's slot on the board
-        (the agent's idle state can come before its end report does)."""
-        result = await self._tasks.report(command)
-        await self._delivery.flush()
-        return result
-
-    async def _on_state(self, event: AgentStateChanged | ModuleStateChanged) -> None:
-        """An agent may have gone (agents.close, modules.off, a module failing): off its tab at
-        once. One may have ended its turn or started: a waiting message may go now."""
-        await self._focus.check(event)
-        await self._delivery.flush()
 
     async def _on_notice(self, command: AgentNotice) -> Result:
         """`AgentNotice` (a command, D5): one line for the agent's next turn, labelled with the

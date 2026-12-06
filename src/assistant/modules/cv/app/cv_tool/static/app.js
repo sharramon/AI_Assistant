@@ -26,7 +26,7 @@ document.querySelectorAll("nav button").forEach((b) => b.onclick = () => goTab(b
 // ---------- jobs
 async function loadJobs(selectId) {
   const jobs = await call("/api/jobs");
-  $("#jobSel").innerHTML = jobs.length ? jobs.map((j) => `<option value="${esc(j.id)}">${esc(j.company)} – ${esc(j.role)} (${esc(j.id.slice(0, 10))})</option>`).join("")
+  $("#jobSel").innerHTML = jobs.length ? jobs.map((j) => `<option value="${esc(j.id)}">${esc(j.company)} – ${esc(j.role)} (${esc(j.id)})</option>`).join("")
     : `<option value="">No jobs yet: type a company and role, then New job</option>`;
   if (selectId) $("#jobSel").value = selectId;
   if ($("#jobSel").value) openJob($("#jobSel").value); else renderBar();

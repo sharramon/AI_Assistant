@@ -30,7 +30,6 @@ from assistant.infra.agent_tags import LastLineTags, find_tags, last_line, statu
 from assistant.infra.claude_session import ClaudeSession
 from assistant.infra.context_watch import ContextWatch
 from assistant.infra.handoff_keeper import (
-    CHROME_FRESH,
     COMPACT,
     HANDED_OFF,
     HANDED_OFF_COMPACTED,
@@ -63,16 +62,6 @@ HANDOFF_PREFIX = "HANDOFF:"
 EDIT_TOOLS = {"Edit": "file_path", "Write": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 MODE_CHANGED = "The user changed your permission mode; the new rules are below."
 MODE_RULES = "[App] The user switched you to {mode} mode. From now on:\n{access}"
-CONTEXT_AGAIN = (
-    "\n\n[App] This is a fresh session: you asked that question in an earlier one, which is gone. "
-    "To pick the work up again:\n{notes}\n" + CHROME_FRESH.strip()
-)
-NOTE_HINT = "Your last handoff note for this work is {key}; read it first."
-
-
-def default_context(key: str) -> str:
-    """The notes for a question's key when its module has none of its own: the handoff note."""
-    return NOTE_HINT.format(key=key) if key else ""
 
 
 class _Mode(StrEnum):
@@ -112,12 +101,11 @@ class SessionTaskAgent(ITaskAgent):
     continues the same task in a fresh session told to read that note, up to
     `max_handoffs` times per task; then it asks the user (a `need` report).
 
-    Two states outside: active or idle (`info().state`). A `NEED:` question ends the turn and
-    drops the task: the agent is idle at once (once the Hub has the report) and takes new work;
-    the Hub keeps the task, idle, holding the question and its context key (`set_context`'s
-    `key(task_id)`, else the task's last handoff note). The answer comes back as that same task
-    (`Task.question_key` set): into the live session if nothing ran since, else a fresh session
-    with the module's notes for the key (`set_context`'s `notes(key)`, default the handoff note).
+    Two states outside: active or idle (`info().state`). A `NEED:` question ends the task: the
+    agent is idle once the Hub has the report, and takes new work. Nothing stays open or is
+    asked again: the user's answer, if any, comes as a new task with the conversation as its
+    context, in a fresh session like any task. A turn that ends on an open permission card ends
+    the task too (`_drop_waiting`); the card's outcome comes back as a new task.
     Publishes `SessionUsage` whenever the session's usage changes (every call), and one
     per sub-agent whose tokens grew (`subagent_usage`).
     Opens the pages its text names with `<<SHOW: …>>` (`show_page`, through `IPageOpener`;
@@ -197,11 +185,9 @@ class SessionTaskAgent(ITaskAgent):
         self._cancel_timeout = cancel_timeout
         self._fresh_sessions = fresh_sessions
         self._handoffs = HandoffKeeper(max_handoffs)
-        self._asked: str | None = None  # the task whose question the live session still has
+        self._asking: str | None = None  # the task whose NEED is on its way to the Hub
         self._ended: set[str] = set()  # tasks whose DONE / FAILED report the Hub hasn't taken yet
         self._last_note = ""  # the current task's latest handoff note
-        self._question_key: Callable[[str], str] = lambda _task_id: ""
-        self._context_notes: Callable[[str], str] = default_context
         self._manual_claude_mode = manual_claude_mode
         self._permission_mode = PermissionMode.MANUAL
         self._live_mode = PermissionMode.MANUAL  # what the running process is in now
@@ -260,12 +246,6 @@ class SessionTaskAgent(ITaskAgent):
         """A live grant changed them (`ProfileAgent.set_access`): the next `info()` says so."""
         self._write_folders = tuple(folders)
 
-    def set_context(self, key: Callable[[str], str], notes: Callable[[str], str]) -> None:
-        """The owning module's hook for questions: `key(task_id)` is a question's context key (""
-        for none: the task's last handoff note is used), `notes(key)` what a fresh session needs to
-        pick the work up again when the answer comes ("" for nothing)."""
-        self._question_key, self._context_notes = key, notes
-
     @property
     def state(self) -> AgentState:
         return AgentState.IDLE if self._mode in _IDLE_MODES else AgentState.ACTIVE
@@ -302,48 +282,35 @@ class SessionTaskAgent(ITaskAgent):
         return f"{text}\n\n{block}" if block else text
 
     async def assign(self, task: Task) -> Result:
-        """A new task, or (with `question_key`) the answer to a question asked in `task.id`. A task
-        it was stopped on (paused) is dropped for it."""
+        """A new task (its text, with its context), in a fresh session with `fresh_sessions`. A
+        task it was stopped on (paused) is dropped for it."""
         if self._mode not in _IDLE_MODES:
             return Result.not_available(f"{self._agent_id} is active")
-        live = task.question_key is not None and task.id == self._asked and self._session.running
         if self._mode is _Mode.PAUSED:
             self._ctx.log.info("%s drops its stopped task %s for %s", self._agent_id, self._task and self._task.id, task.id)
             self._task, self._mode = None, _Mode.IDLE
             self._gate.clear()  # a card it was paused on goes with it
         try:
-            if not live:
-                await self._fresh_session(restart=self._fresh_sessions)
+            await self._fresh_session(restart=self._fresh_sessions)
         except Exception as exc:
             self._ctx.log.exception("Couldn't start the session")
             return Result.failed(f"{self._agent_id} couldn't start: {exc}")
         # Set before writing: the turn's events may arrive while send drains.
-        self._task, self._mode, self._asked = task, _Mode.WORKING, None
-        self._gate.unpark(task.id)  # given back before its approval's outcome came: it's this task's again
-        if not live:
-            self._handoffs.reset()
-            self._edits = {}
-            self._last_note = ""
-            self._chrome_used = False
+        self._task, self._mode, self._asking = task, _Mode.WORKING, None
+        self._gate.unpark(task.id)  # harmless: a parked card belongs to an ended task
+        self._handoffs.reset()
+        self._edits = {}
+        self._last_note = ""
+        self._chrome_used = False
         self._write_task_file(task.id)
         try:
-            await self._session.send(self._with_feed(self._first_text(task, live)))
+            await self._session.send(self._with_feed(_task_text(NEW_TASK, task)))
             self._used = True
         except Exception as exc:
             self._task, self._mode = None, _Mode.IDLE
             return Result.failed(f"{self._agent_id} couldn't take the task: {exc}")
         self._publish_state()
         return Result.ok()
-
-    def _first_text(self, task: Task, live: bool) -> str:
-        """A new task's first message; an answer as it is (the live session has the question), or
-        with the module's notes for its key (a fresh session doesn't)."""
-        if task.question_key is None:
-            return _task_text(NEW_TASK, task)
-        if live:
-            return task.text
-        notes = self._context_notes(task.question_key) if task.question_key else ""
-        return task.text + (CONTEXT_AGAIN.format(notes=notes) if notes else "")
 
     async def set_permission_mode(self, mode: PermissionMode) -> Result:
         """Set the mode; it applies at once (`now`). With no task, the next session starts in
@@ -407,7 +374,7 @@ class SessionTaskAgent(ITaskAgent):
         return await self.message(self._task.id, HandoffKeeper.reset_request(self._task.id))
 
     async def message(self, task_id: str, text: str, resume: bool = True) -> Result:
-        if self._mode is _Mode.ASKING and task_id == self._asked:  # its question is on the way to the Hub
+        if self._mode is _Mode.ASKING and task_id == self._asking:  # its question is on the way to the Hub
             return Result.not_available(f"{self._agent_id} has just asked a question in {task_id}; try again")
         if task_id in self._ended:  # its end report is on the way: the Hub mustn't mark it failed
             return Result.not_available(f"{self._agent_id} has just ended {task_id}; try again")
@@ -611,12 +578,11 @@ class SessionTaskAgent(ITaskAgent):
             self._settle(text)
 
     def _settle(self, text: str) -> None:
-        """The turn is over and nothing in it continues the task: report `turn_end` with the
-        task's context key; the Hub answers wait or done (`_after_settle`). Messages meanwhile
-        wait (`message`)."""
+        """The turn is over and nothing in it continues the task: report `turn_end`; the Hub
+        answers wait (its card is open) or done (`_after_settle`). Messages meanwhile wait
+        (`message`)."""
         self._mode, self._done_text, self._settle_closed_tab = _Mode.SETTLING, text, self._closed_tab
-        key = self._question_key(self._task.id) or self._last_note if self._task else ""
-        self._report(ReportKind.TURN_END, text, key=key, card_open=self._gate.request is not None)
+        self._report(ReportKind.TURN_END, text, card_open=self._gate.request is not None)
 
     def _after_settle(self, task_id: str, result: Result) -> None:
         """The Hub's answer to `turn_end`. Wait: the task ends waiting (`_drop_waiting`). Done
@@ -655,12 +621,10 @@ class SessionTaskAgent(ITaskAgent):
         await self._send(text)
 
     def _drop_waiting(self, task_id: str, came: str) -> None:
-        """The Hub ended the task waiting: drop it like a question (the live session kept, so the
-        input that starts it again goes on here if nothing ran since) and be free. Its open
-        approval stays in the gate for it. What came while it settled goes back to the Hub, which
-        gives the task back with it."""
-        self._activity("ended waiting: the Hub keeps its note, and starts it again when that comes")
-        self._asked = task_id
+        """The Hub left the task on its open card: drop it and be free. Its open approval stays
+        in the gate for it. What came while it settled goes to the Hub, which passes it on to
+        this agent's running task or a new task."""
+        self._activity("ended on its open card; the outcome comes back as a new task")
         self._gate.park(task_id)
         self._task, self._mode = None, _Mode.IDLE
         self._pending.clear()
@@ -669,8 +633,8 @@ class SessionTaskAgent(ITaskAgent):
             self._on_parked(task_id, came)
 
     def _on_parked(self, task_id: str, text: str) -> None:
-        """New input for a task this agent dropped waiting (an approval's outcome): to the Hub
-        as that task's `progress`; the Hub gives the task back with it."""
+        """New input for a task this agent dropped on its card (an approval's outcome): to the
+        Hub as that task's `progress`; the Hub passes it on as a new task (or into a running one)."""
         self._report(ReportKind.PROGRESS, text, task_id=task_id)
 
     def _after_closing_tabs(self, is_error: bool) -> None:
@@ -690,29 +654,27 @@ class SessionTaskAgent(ITaskAgent):
     # --- last-line tags (the `_last_line` table) ---
 
     def _on_need(self, question: str) -> bool:
-        self._ask_user(question, live=True)
+        self._ask_user(question)
         return True
 
-    def _ask_user(self, question: str, live: bool) -> None:
-        """Report the question with its context key and drop the task: the agent turns idle
-        once the Hub has the report (`_send_reports`). With `live`, the answer may carry on in
-        this session; otherwise it starts a fresh one."""
+    def _ask_user(self, question: str) -> None:
+        """Report the question, which ends the task: the agent turns idle once the Hub has the
+        report (`_send_reports`). The answer, if any, comes as a new task."""
         task = self._task
         if task is None:
             return
-        self._report(ReportKind.NEED, question, key=self._question_key(task.id) or self._last_note)
-        self._asked = task.id if live else None
+        self._report(ReportKind.NEED, question)
+        self._asking = task.id
         self._task, self._mode = None, _Mode.ASKING
         self._pending.clear()
         self._gate.clear()
 
     def _on_handoff(self, note: str) -> bool:
         """Continue the task in a fresh session that reads `note`, or ask the user after too many:
-        a question like any other, whose answer starts a fresh session (with a fresh allowance)
-        pointed at the note."""
+        a question like any other, which ends the task (the question names the note)."""
         self._last_note = note
         if not self._handoffs.take():
-            self._ask_user(self._handoffs.too_many(note), live=False)
+            self._ask_user(self._handoffs.too_many(note))
             return True
         compact = self._can_compact()
         self._report(ReportKind.PROGRESS, self._handoffs.progress(note, compacted=compact))
@@ -832,8 +794,7 @@ class SessionTaskAgent(ITaskAgent):
             self._mode = _Mode.IDLE
             self._publish_state()
 
-    def _report(self, kind: ReportKind, text: str, key: str = "", card_open: bool = False,
-                task_id: str = "") -> None:  # fmt: skip
+    def _report(self, kind: ReportKind, text: str, card_open: bool = False, task_id: str = "") -> None:
         """Queue a report on the current task (or `task_id`, one it dropped). One worker sends
         them in order, so the Hub sees them as they happened."""
         task_id = task_id or (self._task.id if self._task else "")
@@ -841,8 +802,7 @@ class SessionTaskAgent(ITaskAgent):
             return
         if kind in (ReportKind.DONE, ReportKind.FAILED):
             self._ended.add(task_id)
-        self._reports.put_nowait(ReportTask(task_id=task_id, kind=kind, text=text, key=key,
-                                            card_open=card_open))  # fmt: skip
+        self._reports.put_nowait(ReportTask(task_id=task_id, kind=kind, text=text, card_open=card_open))
         if self._report_worker is None or self._report_worker.done():
             self._report_worker = asyncio.create_task(self._send_reports(), name=f"{self._agent_id}:reports")
 

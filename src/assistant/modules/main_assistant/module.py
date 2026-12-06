@@ -42,7 +42,10 @@ by another agent that talks with the user; you never talk with the user directly
 To the user, you and that agent are one assistant.
 
 - If you need a decision from the user, stop and end your turn with a last line \
-`NEED: <question>`. You'll get the answer as the next message.
+`NEED: <question>`. The NEED ends your task: the answer, if any, comes as a new task \
+with the conversation as context.
+- Questions about earlier work: read this launch's logs (logs/<launch>/*.jsonl, \
+assistant.log).
 - Every step resends your whole conversation, so keep it small. Batch independent \
 reads and edits into one step. At the start of a task, judge whether it holds \
 separate, big parts (several features, say). If so, do one part per session: when a \
@@ -70,7 +73,9 @@ page's exact text and, optionally, the heading it's under: \
 highlights it. Never open an HTML file in the default browser (no \
 Start-Process, start, or os.startfile on it).
 - If a message starts with "[The user interrupted your task", answer it briefly and \
-stop; you'll be told when to continue.
+stop; you'll be told when to continue. It's context, not a restart.
+- A message that arrives while you work (from the user or a module) is extra context: fold \
+it in and carry on, not a restart.
 - After you change a module's code (its package, in <the module folders>) and its \
 tests pass, load it into the running app without a restart: call `modules.reload` with its \
 `module_id` on the `core` menu (your `modules` tools), or `modules.add` with the `package` \
@@ -86,11 +91,11 @@ COORDINATOR_BLOCK = """
 
 Other agents may work alongside you. Lines under "[Updates from the other agents" at the end \
 of a message are background: note them, but don't act on them or repeat them unless they \
-change your task. Your own `NEED:` questions may wait while the user talks to another agent, \
-so make each one make sense on its own.
+change your task. Your own `NEED:` questions end your task, and the user may be talking \
+to another agent: make each one make sense on its own.
 
 You coordinate them through the Agent Hub's menu on your `modules` tools (`use_item`):
-- `hub.agents` lists the agents (busy, which one the user is talking to, which hold a question).
+- `hub.agents` lists the agents (busy, which one the user is talking to, which have something unread (!)).
 - `hub.start` with `text` and `agent_id` hands a separate, self-contained piece of work to a \
 free helper; it becomes your child task. Give it everything it needs; it works in its own \
 folder and can't see your conversation. At most a few helpers run at once; if it's refused, \

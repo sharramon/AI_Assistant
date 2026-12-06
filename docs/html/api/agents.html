@@ -23,7 +23,7 @@
 <p>Abstract. Who this agent is and whether it's active. Called on every lookup, never cached.</p>
 <h3 id="itaskagentassign"><code>ITaskAgent.assign</code></h3>
 <p><code>async assign(self, task: Task) -&gt; Result</code></p>
-<p>Abstract. Accept or refuse a task. <strong>Returns at once and never waits for the work</strong>; the agent reports back with <a href="#reporttask"><code>ReportTask</code></a>. Starts the agent's process first if it isn't running. An idle agent takes it whatever questions it has open; a task it was stopped on (paused) is dropped for it. A task with <code>question_key</code> set is the answer to a question the agent asked in that task id: it carries on in its live session if that still has the question, else in a fresh one with its module's notes for the key (<a href="infra.html#sessiontaskagent"><code>SessionTaskAgent.set_context</code></a>).</p>
+<p>Abstract. Accept or refuse a task. <strong>Returns at once and never waits for the work</strong>; the agent reports back with <a href="#reporttask"><code>ReportTask</code></a>. Starts the agent's process first if it isn't running. An idle agent takes it; a task it was stopped on (paused) is dropped for it. Every task is new: an answer to a question the agent asked (its <code>NEED</code> ended that task) arrives as a new task whose <code>context</code> carries the conversation.</p>
 <p><strong>Returns</strong></p>
 <table>
 <thead>
@@ -114,7 +114,7 @@
 <p><strong>Returns:</strong> <code>ok</code> once stopped, <code>invalid_arguments</code> if it's not this agent's current task.</p>
 <h3 id="itaskagentanswer_permission"><code>ITaskAgent.answer_permission</code></h3>
 <p><code>async answer_permission(self, task_id: str, allow: bool) -&gt; Result</code></p>
-<p>Abstract. Answer the task's open permission request (the one its last <code>permission</code> report announced), once. Returns as soon as the answer is written; the tool then runs (or doesn't) in the same turn. A task that ended waiting on its card is answered here too.</p>
+<p>Abstract. Answer the task's open permission request (the one its last <code>permission</code> report announced), once. Returns as soon as the answer is written; the tool then runs (or doesn't) in the same turn. A task left on its card (its agent dropped it) is answered here too: it ends <code>done</code>, and the action's outcome comes later as a new task.</p>
 <p><strong>Returns:</strong> <code>ok</code>; <code>invalid_arguments</code> if it's not this agent's current task or no request is open (already answered, timed out, or ended by an interrupt); <code>failed</code> if the session couldn't be written to.</p>
 <h3 id="itaskagentset_permission_mode"><code>ITaskAgent.set_permission_mode</code></h3>
 <p><code>async set_permission_mode(self, mode: PermissionMode) -&gt; Result</code></p>
@@ -215,7 +215,7 @@ auto = names.mode("flight_search") is PermissionMode.AUTO
 </code></pre>
 <p><strong>Defined in:</strong> <code>src/assistant/contracts/agents.py</code>. Provided by the core (<code>Callers</code> in <code>src/assistant/core/callers.py</code>). Design: <a href="../architecture/agents.html#agent-names">agent names</a>. <strong>Tests:</strong> <code>tests/test_callers.py</code>, <code>tests/test_agent_names.py</code></p>
 <h2 id="task"><code>Task</code></h2>
-<p><code>Task(id: str, text: str, context: str = "", question_key: str | None = None)</code></p>
+<p><code>Task(id: str, text: str, context: str = "")</code></p>
 <p>A unit of work the Hub assigns. Frozen. The other data types and all commands and events below are defined in <code>src/assistant/contracts/agents.py</code> too.</p>
 <table>
 <thead>
@@ -240,11 +240,6 @@ auto = names.mode("flight_search") is PermissionMode.AUTO
 <td><code>context</code></td>
 <td><code>str</code></td>
 <td>Relevant conversation context from the Talker</td>
-</tr>
-<tr>
-<td><code>question_key</code></td>
-<td><code>str | None</code></td>
-<td>Set when the task answers a question the agent asked in it (the same id, active again): the question's context key (<code>""</code> for none). None for a new task</td>
 </tr>
 </tbody>
 </table>
@@ -326,9 +321,9 @@ auto = names.mode("flight_search") is PermissionMode.AUTO
 <p>Auto also skips the core's access, grant, revoke and message cards for that agent (<a href="core.html#permissionshandler"><code>PermissionsHandler</code></a>). It never skips a <code>confirm</code> card, so an agent's <code>modules.reload</code> or <code>modules.add</code> asks in Auto too.</p>
 <p>Design: <a href="../agents/runtime.html#permission-mode">permission mode</a>.</p>
 <h2 id="taskstate"><code>TaskState</code></h2>
-<p><code>class TaskState(StrEnum)</code>: <code>ACTIVE</code>, <code>IDLE</code>, <code>DONE</code>, <code>FAILED</code>, <code>CANCELLED</code>. Values are the lowercase names. <code>ACTIVE</code>: its agent is in a turn on it (a permission card mid-turn keeps it active). <code>IDLE</code>: stopped after a reply (<code>hub.send</code> with pause; its agent still holds it), or holding the question its agent asked (a <code>need</code>; the agent dropped it and is free, and the answer makes it active again), or ended waiting (on child tasks, its card, or an approval's outcome). The last three are final: <code>state.is_final</code>. Transitions: <a href="../architecture/agents.html#task-state">task state</a>.</p>
+<p><code>class TaskState(StrEnum)</code>: <code>ACTIVE</code>, <code>IDLE</code>, <code>DONE</code>, <code>FAILED</code>, <code>CANCELLED</code>. Values are the lowercase names. <code>ACTIVE</code>: its agent is in a turn on it (a permission card mid-turn keeps it active). <code>IDLE</code>: stopped after a reply (<code>hub.send</code> with pause; its agent still holds it), or left on its open permission card (the agent dropped it and is free; the card's outcome comes back as a new task). A <code>need</code> ends the task (<code>DONE</code>). The last three are final: <code>state.is_final</code>. Transitions: <a href="../architecture/agents.html#task-state">task state</a>.</p>
 <h2 id="taskinfo"><code>TaskInfo</code></h2>
-<p><code>TaskInfo(id: str, agent_id: str, text: str, state: TaskState, recent: tuple[str, ...] = (), activity: tuple[str, ...] = (), question: str | None = None, result: str | None = None, parent_task_id: str | None = None, held: bool = False, reply: str | None = None, question_kind: QuestionKind = QuestionKind.NONE, question_key: str = "")</code></p>
+<p><code>TaskInfo(id: str, agent_id: str, text: str, state: TaskState, recent: tuple[str, ...] = (), activity: tuple[str, ...] = (), question: str | None = None, result: str | None = None, parent_task_id: str | None = None, held: bool = False, reply: str | None = None, question_kind: QuestionKind = QuestionKind.NONE)</code></p>
 <p>Frozen. A task as the Hub knows it.</p>
 <table>
 <thead>
@@ -372,17 +367,12 @@ auto = names.mode("flight_search") is PermissionMode.AUTO
 <tr>
 <td><code>question</code></td>
 <td><code>str | None</code></td>
-<td>The open question or permission request: the agent's own text, with no prefix added. For a task that ended waiting, what it waits on</td>
+<td>The open permission request, or the <code>need</code> a finished task ended with (read out once on focus): the agent's own text, with no prefix added</td>
 </tr>
 <tr>
 <td><code>question_kind</code></td>
 <td><a href="#questionkind"><code>QuestionKind</code></a></td>
-<td>What <code>question</code> is: <code>permission</code>, <code>risky</code>, <code>need</code>, <code>wait</code>, or <code>none</code> (<code>""</code>, the default). Set by the Hub; readers check it instead of parsing the text</td>
-</tr>
-<tr>
-<td><code>question_key</code></td>
-<td><code>str</code></td>
-<td>The question's context key, from its agent's report (<a href="#reporttask"><code>ReportTask.key</code></a>; cv: the job's folder), so a late answer finds its context again. <code>""</code> for none</td>
+<td>What <code>question</code> is: <code>permission</code>, <code>risky</code>, <code>need</code>, or <code>none</code> (<code>""</code>, the default). Set by the Hub; readers check it instead of parsing the text</td>
 </tr>
 <tr>
 <td><code>result</code></td>
@@ -409,7 +399,7 @@ auto = names.mode("flight_search") is PermissionMode.AUTO
 <p><code>task.question_line</code>: the question for a person or an agent to read, <code>Permission: &lt;text&gt;</code> for a permission request, else the text (<code>""</code> with none). The Talker's task lines and the restart note use it.</p>
 <h2 id="questionkind"><code>QuestionKind</code></h2>
 <p><strong>Reusable</strong> · Used by: <code>agent_hub</code> sets it (<code>QuestionKind.of</code>); <code>talker</code>, <code>temp_ui</code> read it</p>
-<p><code>class QuestionKind(StrEnum)</code>: <code>NONE = ""</code>, <code>NEED = "need"</code>, <code>RISKY = "risky"</code>, <code>PERMISSION = "permission"</code>, <code>WAIT = "wait"</code>. <code>WAIT</code>: the task ended waiting, on child tasks or on an approval's outcome; the question is what it waits on ("waiting on child task 3fa2 (cv)"), set by the Hub (<code>TaskBoard._settle</code>, and <code>TaskBoard.answer</code> once a waiting task's card is answered), never by <code>of</code>. A task that ended waiting on its card keeps <code>PERMISSION</code>, so the card stays shown. What a task's open question is, on <a href="#taskinfo"><code>TaskInfo</code></a> and <a href="#taskupdated"><code>TaskUpdated</code></a>, so no reader parses a text prefix (<a href="../architecture/principles.html">principle 19</a>). <code>QuestionKind.of(kind, text)</code> is the one place the text is read: a <code>permission</code> report is <code>PERMISSION</code>; a <code>need</code> starting with <code>RISKY_PREFIX</code> (<code>"Risky:"</code>, also in the contracts) is <code>RISKY</code>; any other <code>need</code> is <code>NEED</code>; anything else <code>NONE</code>.</p>
+<p><code>class QuestionKind(StrEnum)</code>: <code>NONE = ""</code>, <code>NEED = "need"</code>, <code>RISKY = "risky"</code>, <code>PERMISSION = "permission"</code>. What a task's question is, on <a href="#taskinfo"><code>TaskInfo</code></a> and <a href="#taskupdated"><code>TaskUpdated</code></a>, so no reader parses a text prefix (<a href="../architecture/principles.html">principle 19</a>). <code>QuestionKind.of(kind, text)</code> is the one place the text is read: a <code>permission</code> report is <code>PERMISSION</code>; a <code>need</code> starting with <code>RISKY_PREFIX</code> (<code>"Risky:"</code>, also in the contracts) is <code>RISKY</code>; any other <code>need</code> is <code>NEED</code>; anything else <code>NONE</code>.</p>
 <h2 id="listagents"><code>ListAgents</code></h2>
 <p><code>ListAgents()</code> (command)</p>
 <p>Every registered agent, whether it's active or idle, and its permission mode. Handled by the Agent Hub, which reads <a href="#itaskagentinfo"><code>ITaskAgent.info</code></a> from each provider. For UIs and the Talker.</p>
@@ -420,13 +410,13 @@ active = [a.agent_id for a in result.value if a.active]
 </code></pre>
 <h2 id="starttask"><code>StartTask</code></h2>
 <p><code>StartTask(text: str, context: str = "", agent_id: str | None = None, parent_task_id: str | None = None, tell_parent: bool = True)</code> (command)</p>
-<p>Give work to a free (idle) agent, or to <code>agent_id</code> only. Handled by the Agent Hub. <code>parent_task_id</code> is set by the Hub's <code>hub.start</code> item for an agent's child task, or by a module that starts an agent for a caller (<code>cv.task</code>). <code>context</code> goes to the agent doing the task. <code>tell_parent=False</code>: the Hub sends the parent's agent no message when this task ends, because the module that started it reports the end itself as a named event (<code>cv.task</code>: <code>cv.job_finished</code>). The parent link stays, so the parent's agent may still <code>hub.send</code> to the task. Several agents may run at once, one task each: the coordinator plus at most <code>[modules.agent_hub] max_extra_agents</code> (3) other agents with an active task; past that, <code>not_available</code>. Only active tasks count for the cap and the folder check: a task holding a question ties up no agent. A free pick (no <code>agent_id</code>) skips an agent whose <a href="#agentinfo"><code>AgentInfo.named_only</code></a> is true (set in its own config section), and the agents in the Hub's fallback lists <code>[modules.agent_hub] named_only</code> and <code>start_only_by</code>.</p>
+<p>Give work to a free (idle) agent, or to <code>agent_id</code> only. Handled by the Agent Hub. <code>parent_task_id</code> is set by the Hub's <code>hub.start</code> item for an agent's child task, or by a module that starts an agent for a caller (<code>cv.task</code>). <code>context</code> goes to the agent doing the task. <code>tell_parent=False</code>: the Hub sends the parent's agent no message when this task ends, because the module that started it reports the end itself as a named event (<code>cv.task</code>: <code>cv.job_finished</code>). The parent link stays, so the parent's agent may still <code>hub.send</code> to the task. Several agents may run at once, one task each: the coordinator plus at most <code>[modules.agent_hub] max_extra_agents</code> (3) other agents with an active task; past that, <code>not_available</code>. Only active tasks count for the cap and the folder check: a task left on its card ties up no agent. A free pick (no <code>agent_id</code>) skips an agent whose <a href="#agentinfo"><code>AgentInfo.named_only</code></a> is true (set in its own config section), and the agents in the Hub's fallback lists <code>[modules.agent_hub] named_only</code> and <code>start_only_by</code>.</p>
 <p><strong>Returns:</strong> <code>Result.ok(task_id)</code>; <code>not_available</code> if no agent is free, the cap is reached, or the agent would write a folder another active task's agent writes (<a href="#agentinfo"><code>AgentInfo.write_folders</code></a>); <code>invalid_arguments</code> for an unknown <code>agent_id</code>; the agent's own result if it couldn't start.</p>
 <h2 id="delivermessage"><code>DeliverMessage</code></h2>
 <p><strong>Reusable</strong> · Used by: <code>cv</code> sends (to its own agent, at your Send to Rezi click) and <code>job_search</code> sends (waking its agent with cv's events); <code>agent_hub</code> handles (<code>Delivery</code>, <code>delivery.py</code>) and its message gate delivers through it</p>
 <p><code>DeliverMessage(agent_id: str, text: str, sender: str)</code> (command)</p>
-<p>A message for an agent from a module (or the Hub's own message gate), delivered <strong>without ever interrupting a turn</strong>. Handled by the Agent Hub. The text reaches the agent as <code>[Message from &lt;sender&gt;] &lt;text&gt;</code>: into its open task if it has one (which also answers a question it waits on), else as a new task. An agent in a turn gets it when the turn ends; one that isn't running gets it when it starts. Messages to one agent keep their order. What waits is handed over on a Hub reload and survives an app restart: the Hub saves it (<a href="modules.html#modulecontextstore"><code>ctx.store</code></a>) and, at the next start, delivers it once its agent is free. Unlike an <a href="#agentnotice"><code>AgentNotice</code></a>, it wakes the agent.</p>
-<p><strong>Returns:</strong> <code>Result.ok(how)</code>, <code>how</code> one of <code>"message &lt;task id&gt;"</code> (into its open task), <code>"task &lt;task id&gt;"</code> (a new task) or <code>"pending"</code> (delivered later); <code>failed</code> if the agent refused the task for good.</p>
+<p>A message for an agent from a module (or the Hub's own message gate), delivered at once, <strong>nothing queued</strong>. Handled by the Agent Hub. The text reaches the agent as <code>[Message from &lt;sender&gt;] &lt;text&gt;</code>: straight into its running task if it has one (extra context to fold in, even mid-turn), else as a new task. An agent that isn't running, or that refuses the new task (busy, the cap, a folder clash), doesn't get it: the message is dropped and logged. Nothing is handed over on a reload or saved across a restart. Unlike an <a href="#agentnotice"><code>AgentNotice</code></a>, it wakes the agent.</p>
+<p><strong>Returns:</strong> <code>Result.ok(how)</code>, <code>how</code> one of <code>"message &lt;task id&gt;"</code> (into its running task) or <code>"task &lt;task id&gt;"</code> (a new task); <code>not_available</code> when it was dropped (the agent isn't running, or refused the new task); <code>failed</code> if the agent refused it for good.</p>
 <h2 id="gettaskstatus"><code>GetTaskStatus</code></h2>
 <p><code>GetTaskStatus(task_id: str | None = None)</code> (command)</p>
 <p>Task status from the Hub, without disturbing the agent.</p>
@@ -434,15 +424,15 @@ active = [a.agent_id for a in result.value if a.active]
 <h2 id="sendtotask"><code>SendToTask</code></h2>
 <p><code>SendToTask(task_id: str, text: str, resume: bool = True)</code> (command)</p>
 <p>A question, extra instruction, or your answer for a task. The Hub calls <a href="#itaskagentmessage"><code>ITaskAgent.message</code></a> and updates the state: <code>resume=False</code> makes it <code>IDLE</code>, otherwise <code>ACTIVE</code>.</p>
-<p>Into a task that holds its agent's question, the text is the answer: the Hub assigns the same task id to the agent again (<a href="#itaskagentassign"><code>ITaskAgent.assign</code></a> with <code>question_key</code>), with the text <code>Answer to your question in task &lt;id&gt; ("&lt;question&gt;"): &lt;text&gt;</code>, and the task is <code>ACTIVE</code> again. If the agent is in a turn on other work (or not running), the answer waits and goes in when it's free: <code>ok("pending")</code> (the Hub's <code>Delivery.later</code>).</p>
-<p><strong>Returns:</strong> the agent's <code>Result</code>, <code>ok("pending")</code> for an answer that waits, or <code>invalid_arguments</code> for an unknown or finished task. <code>not_available</code> when the task's agent is no longer running, or no longer holds the task after a reload; the Hub then ends the task as <code>FAILED</code>.</p>
+<p>Into a task its agent holds, the text goes straight in as extra context. A task left on its permission card, or one that has ended (a <code>need</code> ends its task), takes no message: <code>not_available</code>; the Talker then starts a new task for the agent, with the conversation as context (<code>hub.send</code> with <code>agent_id</code> and <code>context</code>).</p>
+<p><strong>Returns:</strong> the agent's <code>Result</code>, or <code>invalid_arguments</code> for an unknown or finished task. <code>not_available</code> when the task's agent is no longer running, or no longer holds the task after a reload; the Hub then ends the task as <code>FAILED</code>.</p>
 <h2 id="canceltask"><code>CancelTask</code></h2>
 <p><code>CancelTask(task_id: str)</code> (command)</p>
 <p>Stop a task, like Esc. The Hub calls <a href="#itaskagentcancel"><code>ITaskAgent.cancel</code></a> and marks it <code>CANCELLED</code>. A task holding a question is cancelled without calling the agent (it dropped the task already).</p>
 <p><strong>Returns:</strong> the agent's <code>Result</code>, or <code>invalid_arguments</code> for an unknown or finished task.</p>
 <h2 id="answerpermission"><code>AnswerPermission</code></h2>
 <p><code>AnswerPermission(task_id: str, allow: bool)</code> (command)</p>
-<p>Allow or deny the task's open permission request, once. Sent by a UI (the temp UI's buttons); the Talker (<code>&lt;&lt;ALLOW&gt;&gt;</code> / <code>&lt;&lt;DENY&gt;&gt;</code>) uses the Hub's <code>hub.answer</code> item, which does the same. The Talker passes its answer on only in a turn your message started, for a card that was already open when the message arrived; otherwise the answer is dropped and logged, and the Talker is told. The Hub calls <a href="#itaskagentanswer_permission"><code>ITaskAgent.answer_permission</code></a>, keeps the task <code>ACTIVE</code>, and publishes <code>TaskUpdated</code> with <code>kind=None</code> and <code>text</code> "permission allowed" or "permission denied". A task that ended waiting on this card stays <code>IDLE</code>: its question becomes "waiting on the outcome of: …" (<code>question_kind</code> <code>wait</code>), and the outcome gives the task back to its agent.</p>
+<p>Allow or deny the task's open permission request, once. Sent by a UI (the temp UI's buttons); the Talker (<code>&lt;&lt;ALLOW&gt;&gt;</code> / <code>&lt;&lt;DENY&gt;&gt;</code>) uses the Hub's <code>hub.answer</code> item, which does the same. The Talker passes its answer on only in a turn your message started, for a card that was already open when the message arrived; otherwise the answer is dropped and logged, and the Talker is told. The Hub calls <a href="#itaskagentanswer_permission"><code>ITaskAgent.answer_permission</code></a>, keeps the task <code>ACTIVE</code>, and publishes <code>TaskUpdated</code> with <code>kind=None</code> and <code>text</code> "permission allowed" or "permission denied". A task left on this card (its turn ended on it, so its agent dropped it and is free) ends <code>DONE</code> with the text "permission allowed" or "permission denied", and the action's outcome comes later as a new task for its agent.</p>
 <p><strong>Returns:</strong> the agent's <code>Result</code>, <code>invalid_arguments</code> for an unknown or finished task, or <code>not_available</code> when its agent is no longer running.</p>
 <h2 id="setpermissionmode"><code>SetPermissionMode</code></h2>
 <p><strong>Reusable</strong> · Used by: <code>temp_ui</code> (the Manual | Auto button) and <code>agent_hub</code> (its <code>hub.mode</code> item, for the Talker's <code>&lt;&lt;MODE: manual&gt;&gt;</code>, Manual only) send; the core handles (<code>App._set_mode</code>)</p>
@@ -450,8 +440,8 @@ active = [a.agent_id for a in result.value if a.active]
 <p>Switch a task agent between Manual and Auto. <strong>Handled by the core</strong> (the modes are the core's, decision D2 in <a href="../architecture/decisions.html">decisions</a>): Auto only when the stamped <a href="messaging.html#command"><code>sent_by</code></a> is the core or a caller that is you (<code>[core.permissions] you</code>, <code>Callers.may_set_auto</code>); Manual from anyone. The <a href="core.html#callers">Callers port</a> records the mode first, then the core calls <a href="#itaskagentset_permission_mode"><code>ITaskAgent.set_permission_mode</code></a> on the agent found among the <code>ITaskAgent</code> providers; if the agent refuses, the old mode is put back. <strong>Only you switch to Auto</strong>, with the button; the Talker only ever asks for Manual (<code>hub.mode</code> refuses Auto; a relay of your card answers never sets Auto), and the Main Assistant has no route to it. It isn't a <a href="modules.html#modulecontextsend">control command</a>: the handler checks the mode itself.</p>
 <p><strong>Returns:</strong> the agent's <code>Result</code>; <code>not_available</code> for Auto from anyone but you ("Only the user switches an agent to Auto, with the app's button"); <code>invalid_arguments</code> for an unknown agent.</p>
 <h2 id="reporttask"><code>ReportTask</code></h2>
-<p><code>ReportTask(task_id: str, kind: ReportKind, text: str, key: str = "", card_open: bool = False)</code> (command)</p>
-<p>Sent by an agent to the Hub. A command rather than an event so the Hub's state never misses it. <code>key</code>: with a <code>need</code> or a <code>turn_end</code>, the task's context key (the agent's module decides it, through <a href="infra.html#sessiontaskagent"><code>SessionTaskAgent.set_context</code></a>; <code>""</code> for none). The Hub keeps it as <a href="#taskinfo"><code>TaskInfo.question_key</code></a>. <code>card_open</code>: with a <code>turn_end</code>, the agent's card is still open; without it, a <code>permission</code> question the Hub still lists is closed (a tool request that timed out).</p>
+<p><code>ReportTask(task_id: str, kind: ReportKind, text: str, card_open: bool = False)</code> (command)</p>
+<p>Sent by an agent to the Hub. A command rather than an event so the Hub's state never misses it. <code>card_open</code>: with a <code>turn_end</code>, the agent's card is still open; without it, a <code>permission</code> question the Hub still lists is closed (a tool request that timed out).</p>
 <table>
 <thead>
 <tr>
@@ -463,8 +453,8 @@ active = [a.agent_id for a in result.value if a.active]
 <tbody>
 <tr>
 <td><code>progress</code></td>
-<td>What it's doing. For a task that ended waiting, new input for it (an approval's outcome): the Hub gives the task back with it</td>
-<td>unchanged (<code>ACTIVE</code> once given back)</td>
+<td>What it's doing. For a task left on its card (or one whose card was answered), the action's outcome: the Hub ends the task if it is open and passes the text on to the agent as a message (its running task, else a new task)</td>
+<td>unchanged</td>
 </tr>
 <tr>
 <td><code>reply</code></td>
@@ -473,8 +463,8 @@ active = [a.agent_id for a in result.value if a.active]
 </tr>
 <tr>
 <td><code>need</code></td>
-<td>A question for you; the turn has ended, and the agent dropped the task and is free. In Auto, a <code>need</code> starting with <code>Risky:</code> is a pause before a risky step (<code>question_kind</code> <code>risky</code>, else <code>need</code>). The answer gives the same task back (<a href="#sendtotask"><code>SendToTask</code></a>)</td>
-<td><code>IDLE</code> (with its question)</td>
+<td>A question for you; it ends the task, and the agent is free. In Auto, a <code>need</code> starting with <code>Risky:</code> is a pause before a risky step (<code>question_kind</code> <code>risky</code>, else <code>need</code>). The answer, if any, comes as a new task with the conversation as context</td>
+<td><code>DONE</code> (the record keeps the question)</td>
 </tr>
 <tr>
 <td><code>permission</code></td>
@@ -488,8 +478,8 @@ active = [a.agent_id for a in result.value if a.active]
 </tr>
 <tr>
 <td><code>turn_end</code></td>
-<td>A turn ended with no last-line tag, or with its card open. The Hub decides: waiting on its card or on open child tasks (<code>tell_parent</code>) → the task <strong>ends waiting</strong>: the agent drops it and is free, and the record keeps the note (what it waits on, <code>key</code>) until the card's outcome, a child's end or a message gives it back; else nothing changes and the agent sends its own <code>done</code></td>
-<td><code>IDLE</code> (with its note: <code>question_kind</code> <code>wait</code>, or <code>permission</code> for its card) or unchanged</td>
+<td>A turn ended with no last-line tag, or with its card open. The Hub decides: its card still open → the task is left <code>IDLE</code> on it: the agent drops it and is free, until the card's outcome; child tasks still running (<code>tell_parent</code>) → the record is marked <code>waited</code> (their end starts a new task for its agent) and the agent sends its own <code>done</code>; else the agent sends its own <code>done</code></td>
+<td><code>IDLE</code> (its card, <code>question_kind</code> <code>permission</code>) or unchanged</td>
 </tr>
 <tr>
 <td><code>done</code></td>
@@ -504,10 +494,10 @@ active = [a.agent_id for a in result.value if a.active]
 </tbody>
 </table>
 <p><code>ReportKind</code> is a <code>StrEnum</code> with these values.</p>
-<p><strong>Returns:</strong> <code>ok</code>, or <code>invalid_arguments</code> for an unknown or finished task. For a <code>turn_end</code>, the value is <code>TURN_WAIT</code> (<code>"wait"</code>: the agent drops the task like a <code>need</code>, its live session and any open approval kept for it) or <code>TURN_DONE</code> (<code>"done"</code>: it ends the task as usual); both are in <code>assistant.contracts</code>.</p>
+<p><strong>Returns:</strong> <code>ok</code>, or <code>invalid_arguments</code> for an unknown or finished task. For a <code>turn_end</code>, the value is <code>TURN_WAIT</code> (<code>"wait"</code>: the task is left on its open card; the agent drops it and is free, with the approval kept for it) or <code>TURN_DONE</code> (<code>"done"</code>: it ends the task as usual); both are in <code>assistant.contracts</code>.</p>
 <h2 id="taskupdated"><code>TaskUpdated</code></h2>
 <p><code>TaskUpdated(task_id: str, state: TaskState, kind: ReportKind | None = None, text: str = "", agent_id: str = "", parent_task_id: str | None = None, held: bool = False, question_kind: QuestionKind = QuestionKind.NONE)</code> (event)</p>
-<p>Published by the Hub on every report and state change; the Talker listens. <code>question_kind</code>: what the task's open question is now (<a href="#questionkind"><code>QuestionKind</code></a>), so the Talker and the temp UI tell a permission request or a risky step from its kind, not its text. <code>kind</code> is <code>None</code> for changes the Hub made itself (start, with <code>text</code> "started"; <code>SendToTask</code>; <code>AnswerPermission</code>, with "permission allowed" / "permission denied"; a card answered by a switch to Auto, with "permission allowed (Auto)"; cancel). <code>held</code>: the task's question, reply or end waits behind its agent's <strong>!</strong> (a <code>need</code>, <code>permission</code>, <code>reply</code>, <code>done</code> or <code>failed</code> while another agent has the focus). May be dropped; <code>GetTaskStatus</code> is authoritative.</p>
+<p>Published by the Hub on every report and state change; the Talker listens. <code>question_kind</code>: what the task's open question is now (<a href="#questionkind"><code>QuestionKind</code></a>), so the Talker and the temp UI tell a permission request or a risky step from its kind, not its text. <code>kind</code> is <code>None</code> for changes the Hub made itself (start, with <code>text</code> "started"; <code>SendToTask</code>; <code>AnswerPermission</code>, with "permission allowed" / "permission denied"; a card answered by a switch to Auto, with "permission allowed (Auto)"; cancel). <code>held</code>: the task's question, reply or end waits behind its agent's <strong>!</strong> (a <code>need</code>, <code>permission</code>, <code>reply</code>, <code>done</code> or <code>failed</code> while another agent has the focus); in <code>hub.agents</code> it means something unread. May be dropped; <code>GetTaskStatus</code> is authoritative.</p>
 <h2 id="the-focus">The focus</h2>
 <p>The <strong>focus</strong> is the agent you're talking to. The Hub keeps it: the coordinator (<code>[modules.agent_hub] coordinator</code>, <code>main_assistant</code> by default) to begin with, kept across a Hub reload and an app restart (saved through <code>ctx.store</code>), and back to the coordinator when the focused agent stops running. A <code>need</code>, <code>permission</code>, <code>reply</code>, <code>done</code> or <code>failed</code> from an agent out of focus is held (<a href="#taskinfo"><code>TaskInfo.held</code></a>) until you focus that agent, so nothing lands in another tab's chat. Design: <a href="../architecture/agents.html#working-together">Working together</a>.</p>
 <h3 id="setfocus"><code>SetFocus</code></h3>
@@ -543,7 +533,7 @@ active = [a.agent_id for a in result.value if a.active]
 <tr>
 <td><code>hub.agents</code></td>
 <td>anyone</td>
-<td>The task agents: <code>agent_id</code>, <code>description</code>, <code>state</code> (<code>active</code> or <code>idle</code>; an idle one takes work, whatever it asked), <code>permission_mode</code>, <code>focused</code>, <code>held</code> (a question, reply or finished task waiting behind its <strong>!</strong>), <code>task_id</code> (its open task, else its newest task holding a question)</td>
+<td>The task agents: <code>agent_id</code>, <code>description</code>, <code>state</code> (<code>active</code> or <code>idle</code>; an idle one takes work), <code>permission_mode</code>, <code>focused</code>, <code>held</code> (something unread behind its <strong>!</strong>: a question, reply or finished task), <code>task_id</code> (its open task)</td>
 </tr>
 <tr>
 <td><code>hub.status(task_id?)</code></td>
@@ -556,9 +546,9 @@ active = [a.agent_id for a in result.value if a.active]
 <td><a href="#starttask"><code>StartTask</code></a>; the caller's open task becomes the new task's parent. Its end (<code>done</code> or <code>failed</code>) comes back to the parent's agent as a message: <code>[Message from agent_hub] Your child task &lt;id&gt; on &lt;agent&gt; ended &lt;state&gt;: &lt;result&gt;</code> (cut at 4000 characters; the coordinator: only its feed line)</td>
 </tr>
 <tr>
-<td><code>hub.send(text, task_id?, agent_id?, pause?)</code></td>
+<td><code>hub.send(text, task_id?, agent_id?, pause?, context?)</code></td>
 <td>the Talker any task; others: <code>task_id</code> only for their child tasks, <code>agent_id</code> for any agent</td>
-<td><a href="#sendtotask"><code>SendToTask</code></a>. The Talker with no <code>task_id</code>: to <code>agent_id</code>'s open task (its tab's agent; default the focused agent), or a new task on it. Another agent with <code>agent_id</code> (not itself): into that agent's open task straight away if it's the caller's child (this interrupts); otherwise through the message gate: a card the first time ("X wants to message Y": Allow once · Always allow · Deny; no card for a sender in Auto, which counts as Allow once), then <a href="#delivermessage"><code>DeliverMessage</code></a> (never into a turn). <code>ok({"agent_id", "task_id"})</code>; plus <code>"delivered": "when its agent is free"</code> for an answer that waits; <code>ok({"agent_id", "how"})</code> through the gate, <code>how</code> being <code>"waiting on the user's card"</code> or the delivery's value. Design: <a href="../architecture/permissions.html#messages-between-agents">permissions</a></td>
+<td><a href="#sendtotask"><code>SendToTask</code></a>. The Talker with no <code>task_id</code>: into <code>agent_id</code>'s running task (its tab's agent; default the focused agent), else a new task on it with <code>context</code> (the conversation). Another agent with <code>agent_id</code> (not itself): into that agent's open task straight away if it's the caller's child (this interrupts); otherwise through the message gate: a card the first time ("X wants to message Y": Allow once · Always allow · Deny; no card for a sender in Auto, which counts as Allow once), then <a href="#delivermessage"><code>DeliverMessage</code></a> (straight into its running task, else a new task; nothing queued). <code>ok({"agent_id", "task_id"})</code>; <code>ok({"agent_id", "how"})</code> through the gate, <code>how</code> being <code>"waiting on the user's card"</code> or the delivery's value. Design: <a href="../architecture/permissions.html#messages-between-agents">permissions</a></td>
 </tr>
 <tr>
 <td><code>hub.cancel(task_id)</code></td>
@@ -587,7 +577,7 @@ active = [a.agent_id for a in result.value if a.active]
 </tr>
 </tbody>
 </table>
-<p>Refused callers get <code>not_available</code>. Every item also passes the core's <a href="tools.html#the-ask-first-gate">ask-first gate</a>; none is marked <code>ask</code> today (<code>hub.cancel</code> is your word through the Talker, or can be undone). The UI's own buttons send <code>AnswerPermission</code> and <code>SetPermissionMode</code> as commands. The module door and the agent names are the core's, not the Hub's; besides its menu it handles <code>ListAgents</code>, <code>StartTask</code>, <code>GetTaskStatus</code>, <code>ReportTask</code>, <code>DeliverMessage</code>, <code>SendToTask</code>, <code>CancelTask</code>, <code>AnswerPermission</code>, <code>SetFocus</code>, <code>AgentNotice</code>, <code>ResetRequested</code> and <a href="messaging.html#reviewaccesslist"><code>ReviewAccessList</code></a>. Code: <code>AgentHubModule</code> (<code>module.py</code>) wires a <code>TaskBoard</code> (<code>tasks.py</code>), a <code>Focus</code> (<code>focus.py</code>), a <code>Delivery</code> (<code>delivery.py</code>), a <code>MessageGate</code> (<code>gate.py</code>) and a <code>Reviewer</code> (<code>review.py</code>: runs an access list's review as a task on the named reviewer, answers with <code>AddCardNotes</code>, cancels it at the timeout); tests in <code>agent_hub/tests/</code> (<code>test_agent_hub_parts.py</code> for the parts, <code>test_review.py</code>, <code>test_saved_state.py</code>). The Hub saves the focus, the waiting messages and its task records through <a href="modules.html#modulecontextstore"><code>ctx.store</code></a> after every change. At a start after an app stop, the finished records come back and each task that was open ends as <code>FAILED</code> ("the app stopped while this was open"); tasks are not resumed.</p>
+<p>Refused callers get <code>not_available</code>. Every item also passes the core's <a href="tools.html#the-ask-first-gate">ask-first gate</a>; none is marked <code>ask</code> today (<code>hub.cancel</code> is your word through the Talker, or can be undone). The UI's own buttons send <code>AnswerPermission</code> and <code>SetPermissionMode</code> as commands. The module door and the agent names are the core's, not the Hub's; besides its menu it handles <code>ListAgents</code>, <code>StartTask</code>, <code>GetTaskStatus</code>, <code>ReportTask</code>, <code>DeliverMessage</code>, <code>SendToTask</code>, <code>CancelTask</code>, <code>AnswerPermission</code>, <code>SetFocus</code>, <code>AgentNotice</code>, <code>ResetRequested</code> and <a href="messaging.html#reviewaccesslist"><code>ReviewAccessList</code></a>. Code: <code>AgentHubModule</code> (<code>module.py</code>) wires a <code>TaskBoard</code> (<code>tasks.py</code>), a <code>Focus</code> (<code>focus.py</code>), a <code>Delivery</code> (<code>delivery.py</code>), a <code>MessageGate</code> (<code>gate.py</code>) and a <code>Reviewer</code> (<code>review.py</code>: runs an access list's review as a task on the named reviewer, answers with <code>AddCardNotes</code>, cancels it at the timeout); tests in <code>agent_hub/tests/</code> (<code>test_agent_hub_parts.py</code> for the parts, <code>test_review.py</code>, <code>test_saved_state.py</code>). The Hub saves the focus and its task records through <a href="modules.html#modulecontextstore"><code>ctx.store</code></a> after every change. At a start after an app stop, the finished records come back and each task that was open ends as <code>FAILED</code> ("the app stopped while this was open"); tasks are not resumed.</p>
 <h2 id="agentstatechanged"><code>AgentStateChanged</code></h2>
 <p><code>AgentStateChanged(agent_id: str, state: AgentState = AgentState.IDLE, change: Literal["state", "opened", "closed"] = "state")</code> (event)</p>
 <p>Published by the agent module whenever its <a href="#agentstate"><code>state</code></a> changes (active or idle), so a UI can show it live without polling. <code>change</code> says what happened: <code>"state"</code> (the default), or <code>"opened"</code> / <code>"closed"</code> for an agent that isn't a module of its own (a helper inside <code>task_agents</code>), so UIs add or drop its tab. May be dropped; <a href="#listagents"><code>ListAgents</code></a> is authoritative.</p>

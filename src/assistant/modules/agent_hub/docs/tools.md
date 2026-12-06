@@ -6,7 +6,7 @@ Its menu, as the main AI sees it (`modules.menu`). Every item is called with `mo
 
 ## `hub.agents`
 
-The big agents: state (active or idle; an idle one takes work, whatever it asked), focused (the one the user talks to), holding a question (!), and their open task
+The big agents: state (active or idle; an idle one takes work, whatever it asked), focused (the one the user talks to), which have something unread (!), and their open task
 
 No arguments.
 
@@ -30,7 +30,7 @@ Start a task on a free agent (or the one named); your open task becomes its pare
 
 ## `hub.send`
 
-Pass words to a task or an agent. task_id: your own child task (the Talker: any), straight in. agent_id: message that agent; its open task if it's your child, else it arrives when its turn ends (into its open task or as a new task), and the first message to it asks the user once on a card (Allow once / Always / Deny; the reply says 'waiting on the user's card'). The Talker with neither: the focused agent
+Pass words to a task or an agent. task_id: your own child task (the Talker: any), straight in. agent_id: message that agent; its open task if it's your child, else straight into its running task, else a new task (nothing is queued), and the first message to it asks the user once on a card (Allow once / Always / Deny; the reply says 'waiting on the user's card'). The Talker with no task_id: the agent's (else the focused agent's) running task, else a new task with `context`
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
@@ -38,6 +38,7 @@ Pass words to a task or an agent. task_id: your own child task (the Talker: any)
 | `task_id` | string | no | Your own child task to send them into |
 | `agent_id` | string | no | The agent to message |
 | `pause` | boolean | no | true: the task stops after it answers and waits for your next send |
+| `context` | string | no | Background used only if this starts a new task (the Talker: the conversation) |
 
 ## `hub.cancel`
 

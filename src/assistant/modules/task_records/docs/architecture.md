@@ -33,7 +33,7 @@ It includes:
 - its sub-agents' calls and the wrapped tools reported under it (`SessionUsage` with `parent` set to the agent and `kind` `subagent` or `tool`).
 
 It does not include:
-- the time the task sat with a question it asked you, or ended waiting on a child task or a card: its agent dropped it then and may have worked on another task, whose line gets those tokens;
+- the time the task sat left on a card: its agent dropped it then and may have worked on another task, whose line gets those tokens (a `need` ends its task, so it holds no time);
 - child tasks on other agents: each has its own line, tied by `parent_task_id`;
 - the Talker's tokens, also the Talker of the agent's own tab (it reports under the agent, with `kind` `claude`).
 
@@ -82,7 +82,7 @@ classDiagram
 
 - **A record per open task.** The first `TaskUpdated` seen for a task opens its record (a plain dict): its ids, its start time, and the agent's token total at that moment. Every later update is applied to it, and a final state turns it into the line and closes it.
 - **Counts come from the report's kind**, never from its text: `need` is a question, `permission` a card, `milestone` a milestone.
-- **Tokens by stretch.** At each update the module reads the agent's total from its own `UsageLedger`. What was added since the last update counts if the agent held the task over that stretch (`held`: the task was active, or idle with no question open).
+- **Tokens by stretch.** At each update the module reads the agent's total from its own `UsageLedger`. What was added since the last update counts if the agent held the task over that stretch (`held`: the task was active, or idle with no card open).
 - **The ledger** is the same part the `usage` module uses, in a copy of its own: this module needs nothing from `usage` and works with it off.
 - **A reload** hands the open records, the recent lines and the ledger to the new copy (`export_state`), so a task that started before the reload still gets its line. An update published while the module is being swapped is missed: a missed report makes a count one short, and a missed end leaves that task without a line.
 - **A task first seen at its end** (the module was turned on mid-task, or the Hub ended the tasks left open by an app restart) gets a line with 0 seconds and 0 tokens.

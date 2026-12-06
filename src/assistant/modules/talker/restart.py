@@ -2,9 +2,9 @@
 
 A `<<RESTART>>` (main tab only) asks the worker for reset instructions (a reply ending
 `RESTART_READY`), saves them to `restart_note` with the app's own state section under them (the
-tab you were in, every agent and its mode, the open tasks and their questions, what a restart
-does), and sends the `ShutdownRequested(restart=True)` command (after your Allow on its confirm
-card); the launcher starts the app again. At the
+tab you were in, every agent and its mode, the open tasks, what a restart does), and sends the
+`ShutdownRequested(restart=True)` command (after your Allow on its confirm card); the launcher
+starts the app again. At the
 next start the note is the main tab's first input, then it's deleted. Any stop that isn't a
 restart deletes it too.
 """
@@ -15,10 +15,8 @@ import asyncio
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from assistant.contracts import ListAgents, QuestionKind, ReportKind, ShutdownRequested, TaskState, TaskUpdated
+from assistant.contracts import ListAgents, ReportKind, ShutdownRequested, TaskUpdated
 from assistant.infra import last_line
-
-ASKED = (QuestionKind.NEED, QuestionKind.RISKY)  # a task holding one of these was dropped by its agent
 
 if TYPE_CHECKING:
     from assistant.modules.talker.module import TalkerModule
@@ -88,22 +86,16 @@ class RestartFlow:
             self.note.unlink(missing_ok=True)
 
     async def ask(self) -> None:
-        """Ask the worker for reset instructions: a message to the task it holds, or a small task
-        of its own (also when its task holds a question for you: that question stays open, and the
-        app's state section lists it). The restart follows its `RESTART_READY` reply, or `timeout`
-        with a note of our own."""
+        """Ask the worker for reset instructions: a message into its running task, else (no task,
+        or the send refused) a small task of its own with the conversation as context. The restart
+        follows its `RESTART_READY` reply, or `timeout` with a note of our own."""
         talker = self._talker
         if self._timer is not None or self.restarting:
             return  # already on its way
-        task = None
+        result = None
         if (task_id := talker.task_of(talker.worker_id)) is not None:
-            status = await talker.hub("hub.status", task_id=task_id)
-            if status.is_ok and status.value and not status.value[0].state.is_final:
-                task = status.value[0]
-        asked = task is not None and task.state is TaskState.IDLE and task.question_kind in ASKED
-        if task is not None and not asked:
-            result = await talker.hub("hub.send", text=WRITE_RESET_NOTE, task_id=task.id, pause=True)
-        else:
+            result = await talker.hub("hub.send", text=WRITE_RESET_NOTE, task_id=task_id, pause=True)
+        if result is None or not result.is_ok:
             result = await talker.hub("hub.start", text=WRITE_RESET_NOTE, agent_id=talker.worker_id,
                                       context=self.history_text())  # fmt: skip
         if not result.is_ok:
@@ -151,7 +143,7 @@ class RestartFlow:
 
     async def app_state(self) -> str:
         """Facts for the next launch: the tab you were in, every agent with its mode, each open
-        task with its question, then what a restart does. Never stops a restart."""
+        task, then what a restart does. Never stops a restart."""
         talker = self._talker
         focus = talker.focus
         lines = [APP_STATE_HEAD, f"- The user was in {talker.name(focus)}'s tab ({focus})."]
@@ -167,12 +159,7 @@ class RestartFlow:
                 for task in (t for t in tasks if t.agent_id == info.agent_id):
                     text = " ".join(task.text.split())
                     text = text if len(text) <= TASK_TEXT_MAX else text[:TASK_TEXT_MAX] + "..."
-                    line = f"  - task {task.id} ({task.state.value}): {text}"
-                    if task.question:
-                        line += f"; waiting on the user: {task.question_line}"
-                        line += " (behind its tab's !)" if task.held else ""
-                        line += f" (context: {task.question_key})" if task.question_key else ""
-                    lines.append(line)
+                    lines.append(f"  - task {task.id} ({task.state.value}): {text}")
         except Exception as exc:  # noqa: BLE001 - the restart goes on without the details
             talker.ctx.log.warning("Couldn't read the agents for the restart note: %s", exc)
             lines.append(f"- The agents and tasks couldn't be read ({exc}).")

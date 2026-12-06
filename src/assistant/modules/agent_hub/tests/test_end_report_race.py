@@ -1,10 +1,10 @@
-"""A message waits while the agent is in a turn; the turn ends before its DONE report reaches the Hub.
-The old task must end DONE (not "reloaded" FAILED) and the message must go in as a new task."""
+"""A message goes straight into the agent's running task; the turn ends before its DONE report reaches
+the Hub. The task must end DONE (not "reloaded" FAILED)."""
 
 import asyncio
 import logging
 
-from assistant.contracts import AgentStateChanged, DeliverMessage, ReportKind, ReportTask, StartTask, Task, TaskState
+from assistant.contracts import DeliverMessage, ReportKind, ReportTask, StartTask, Task, TaskState
 from assistant.infra import SessionTaskAgent
 from assistant.modules.agent_hub.delivery import Delivery
 from assistant.modules.agent_hub.tasks import TaskBoard
@@ -18,36 +18,27 @@ async def test_a_turn_end_before_its_done_report_does_not_fail_the_task():
                       focused=lambda: "", feed=lambda line: None, coordinator="main_assistant",
                       max_extra=3)  # fmt: skip
     delivery = Delivery(board, lambda _id: agent, log)
-    release, flushes = asyncio.Event(), []
+    release = asyncio.Event()
 
     async def send(command):  # the Hub gets the report late
         if isinstance(command, ReportTask):
             await release.wait()
             return await board.report(command)
 
-    def publish(event):
-        if isinstance(event, AgentStateChanged):
-            flushes.append(asyncio.ensure_future(delivery.flush()))
-
-    ctx.send, ctx.publish = send, publish
+    ctx.send = send
     agent = SessionTaskAgent(session, ctx, "worker", "a worker")
     old = (await board.start(StartTask(text="apply to Acme", agent_id="worker"))).value
-    assert (await delivery.deliver(DeliverMessage(agent_id="worker", text="the CV is ready", sender="cv"))).value \
-        == "pending"  # in its turn
+    sent = await delivery.deliver(DeliverMessage(agent_id="worker", text="the CV is ready", sender="cv"))
+    assert sent.value == f"message {old}"  # straight into its running task, nothing queued
 
     session.working = False
     session.on_event({"type": "assistant", "message": {"content": [{"type": "text", "text": "All done."}]}})
     session.on_event({"type": "result", "is_error": False})
     await asyncio.sleep(0.05)  # idle is published; the DONE report is still on its way
-    await asyncio.gather(*flushes)
     assert board.get(old).state is not TaskState.FAILED
     release.set()
     await asyncio.sleep(0.05)
-    await asyncio.gather(*flushes)
     assert board.get(old).state is TaskState.DONE
-    assert not delivery.waiting()
-    new = board.open_task_of("worker")
-    assert new is not None and new.id != old and "the CV is ready" in new.text
     await agent.close()
 
 

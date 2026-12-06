@@ -30,8 +30,9 @@ def agent_tokens(ledger: UsageLedger, agent_id: str) -> int:
 
 def held(event: TaskUpdated) -> bool:
     """Whether the task's agent holds it after this update: in a turn (a permission card holds it
-    there too), or stopped on it after a reply. A task holding a question its agent asked, or
-    ended waiting, was dropped: its agent is free and may work on another task."""
+    there too), or stopped on it after a reply. A task left on its open card was dropped: its
+    agent is free and may work on another task. A `need` ends the task (state done), so it is
+    never held."""
     return event.state is TaskState.ACTIVE or (
         event.state is TaskState.IDLE and event.question_kind is QuestionKind.NONE)  # fmt: skip
 

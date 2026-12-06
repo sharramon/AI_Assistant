@@ -62,20 +62,7 @@ async def test_restart_with_an_idle_worker_saves_its_note_and_keeps_it(tmp_path)
     assert note.rstrip().endswith(AFTER_RESTART)
 
 
-async def test_restart_note_lists_a_task_waiting_on_the_user(tmp_path):
-    app = _app(tmp_path)
-    replies, _ = _queues(app)
-    await app.start()
-    try:
-        app.bus.publish(InputReceived(text="<<WORK: poems ASKME>>", source="test"))
-        await next_matching(replies, lambda e: e.text.startswith("[Task update: need]"))
-        state = await app._lifecycle._active["talker"][0].restart.app_state()
-    finally:
-        await app.stop()
-    assert "  - task " in state and "poems ASKME" in state and "waiting on the user: Which style?" in state
-
-
-async def test_the_restart_goes_ahead_and_the_question_stays_open(tmp_path):
+async def test_the_restart_goes_ahead_and_the_question_is_not_carried_over(tmp_path):
     app = _app(tmp_path)
     replies, _ = _queues(app)
     await app.start()
@@ -88,7 +75,7 @@ async def test_the_restart_goes_ahead_and_the_question_stays_open(tmp_path):
         await app.stop()
     note = (tmp_path / "state" / "reset.md").read_text(encoding="utf-8")
     assert "part one done" in note
-    assert "poems ASKME" in note and "waiting on the user: Which style?" in note  # the question stayed open
+    assert "poems ASKME" not in note and "waiting on the user" not in note  # a NEED ended its task: nothing carries over
 
 
 async def test_restart_without_a_worker_writes_its_own_note(tmp_path):

@@ -266,21 +266,48 @@ HEADS = {"introduction": "summary", "summary": "summary", "profile": "summary", 
          "accomplishments": "awards", "publications": "publications"}
 
 
+_SITE = re.compile(r"^(https?://)?(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(/\S*)?$", re.I)
+
+
+def contact_link(part):
+    """A contact part as a clickable link that shows its short text (linkedin.com/in/x, x.github.io), else None."""
+    low = part.lower()
+    if "@" in part or not ("linkedin" in low or _SITE.match(part)):
+        return None
+    www = "www." if "linkedin" in low and not low.startswith(("www.", "http")) else ""
+    href = part if low.startswith("http") else f"https://{www}{part}"
+    return {"text": part, "href": href, "visible": True}
+
+
+def contact_split(parts):
+    """The standing two-line header: line one the headline, phone, email and place; line two the links."""
+    links = [x for x in (contact_link(p) for p in parts) if x]
+    rest = [p for p in parts if not contact_link(p)]
+    return [line for line in (rest, links) if line]
+
+
+def contact_lines(c):
+    """The contact as lines of items: a list of lists is one line each; a flat list (an older job) is one line."""
+    items = c.get("contact") or []
+    if any(isinstance(x, list) for x in items):
+        return [x if isinstance(x, list) else [x] for x in items if x]
+    return [list(items)] if items else []
+
+
+def contact_text(x):
+    return x.get("text", "") if isinstance(x, dict) else str(x)
+
+
 def parse_cv(name):
     """Best-effort: base CV paragraphs -> editable content. Check the result in tab 3."""
     p = odt_paras(name)
     c = {"name": p[0] if p else "", "contact": [], "summary": "", "skills": [], "experience": [],
          "education": [], "awards": [], "publications": [], "education_first": False}
-    if len(p) > 1 and "|" in p[1]:
-        parts = [x.strip() for x in p[1].split("|")]
+    if len(p) > 1 and re.search(r"[|•]", p[1]):
+        parts = [x.strip() for x in re.split(r"[|•]", p[1]) if x.strip()]
         m = re.search(r"\(\d{3}\).*", parts[0])
         parts[0] = m.group(0) if m else parts[0]
-        for x in parts:
-            if x.startswith("linkedin") or x.startswith("http"):
-                c["contact"].append({"text": x, "href": "https://www." + x if x.startswith("linkedin") else x,
-                                     "visible": True})
-            else:
-                c["contact"].append(x)
+        c["contact"] = contact_split(parts)
     sec, entry, edu = None, None, None
     for t in p[2:]:
         key = HEADS.get(t.strip().lower())
@@ -620,7 +647,8 @@ a.vis {{ color: {lay['link_color']}; text-decoration: underline; text-decoration
             return f"<span><a{cls} href='{E(x.get('href', ''))}'>{E(x.get('text', ''))}</a></span>"
         return f"<span>{E(x)}</span>"
 
-    h.append("<div class='contact'>" + "".join(contact_item(x) for x in c.get("contact", [])) + "</div>")
+    h.append("<div class='contact'>" + "".join("<div>" + "".join(contact_item(x) for x in line) + "</div>"
+                                               for line in contact_lines(c)) + "</div>")
     h.append(f"<h2>SUMMARY</h2><p class='sum'>{E(c.get('summary', ''))}</p>")
     h.append("<h2>SKILLS</h2>")
     for k, v in c.get("skills", []):
@@ -742,8 +770,8 @@ def parse_checks(pdf_path, c):
     checks = [(f"one page (it has {pages})", pages == 1)]
     for h in ["SUMMARY", "SKILLS", "EXPERIENCE", "EDUCATION"]:
         checks.append((f"heading {h}", h.lower() in pdf))
-    for x in c.get("contact", []):
-        t = x["text"] if isinstance(x, dict) else x
+    for x in (x for line in contact_lines(c) for x in line):
+        t = contact_text(x)
         checks.append((f"contact {t}", _flat(t) in pdf))
     for e in c.get("experience", []):
         checks.append((f"job {e.get('title', '')}", _flat(e.get("title", "")) in pdf))
@@ -888,6 +916,36 @@ def import_request(req):
         shutil.rmtree(job_dir(job["id"]), ignore_errors=True)  # no half-made jobs
         raise
     return job
+
+
+def job_for_work_dir(work_dir):
+    """The job already made for this work folder (archived ones left out), or None. More than one: the
+    newest not yet submitted, else the newest."""
+    if not work_dir:
+        return None
+    same = os.path.normcase(os.path.normpath(work_dir))
+    found = []
+    for d in os.listdir(JOBS):
+        if d.startswith("_"):
+            continue
+        j = _load_json(os.path.join(JOBS, d, "job.json"), None)
+        if j and j.get("work_dir") and os.path.normcase(os.path.normpath(j["work_dir"])) == same:
+            submitted = os.path.exists(os.path.join(JOBS, d, "ready.flag"))
+            found.append((not submitted, j.get("created", ""), d, j))
+    return max(found, key=lambda x: x[:3])[3] if found else None
+
+
+def open_request(req):
+    """The cv module's import: the job already made for the request's work_dir, reused as it is (its
+    content, versions and rounds kept; only a missing pick is filled from the request), else a new job
+    (import_request). Gives (job, reused)."""
+    job = job_for_work_dir(req.get("work_dir"))
+    if job is None:
+        return import_request(req), False
+    if not job.get("tool") and req.get("tool") in ("Internal", "Rezi"):
+        job["tool"] = req["tool"]
+        save_job(job)
+    return job, True
 
 
 def process_inbox():
@@ -1047,7 +1105,7 @@ def apply_internal_draft(job, reorder=True, add=()):
 
 def cv_text(c):
     """Plain resume text, in page order, for pasting into Rezi."""
-    out = [c.get("name", ""), " | ".join(x["text"] if isinstance(x, dict) else x for x in c.get("contact", [])),
+    out = [c.get("name", ""), *(" | ".join(contact_text(x) for x in line) for line in contact_lines(c)),
            "", "SUMMARY", c.get("summary", ""), "", "SKILLS"]
     out += [f"{k}: {v}" for k, v in c.get("skills", [])]
     edu = ["", "EDUCATION"] + [ed.get("degree", "") + (" | " + " | ".join(ed.get("detail", [])) if ed.get("detail") else "")

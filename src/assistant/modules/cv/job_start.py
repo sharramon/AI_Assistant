@@ -11,7 +11,9 @@ one, and a missing or empty rule file. `start_block` is what the worker gets und
 `JobStartAgent` is the `ITaskAgent` the module provides for its worker. It holds the worker's
 `SessionTaskAgent` and passes every call through, but a task (or a message to a task not set up
 yet) with a `CV_REQUEST:` line is set up first. If the set-up fails, the task is refused, so no job
-starts without its folder and rules. Tasks without a `CV_REQUEST:` line pass unchanged.
+starts without its folder and rules. A task without a `CV_REQUEST:` line passes with the latest
+job's notes added (`[App] Your latest cv job`), if there is one: a NEED ended the task that set it
+up, so the user's answer comes as a new task, and the worker picks the job up from its folder.
 """
 
 from __future__ import annotations
@@ -28,7 +30,6 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from assistant.contracts import AgentInfo, AgentState, ITaskAgent, PermissionMode, Result, Task
-from assistant.infra.session_agent import default_context
 from assistant.modules.cv.data import CvJob, CvRequest, SkillRef
 from assistant.modules.cv.handoff import has_request, job_line, read_request
 
@@ -152,12 +153,11 @@ def write_record(folder: Path, record: dict) -> None:
 
 
 def job_notes(key: str) -> str:
-    """What a fresh session needs to pick a cv job up again when your answer comes: for a job
-    folder, its `job_start.json` in brief (company, role, folder, files, the reply) and its handoff
-    notes; for any other key, the default (that key as the handoff note)."""
+    """What a new task needs to pick a cv job up again: for a job folder, its `job_start.json` in
+    brief (company, role, folder, files, the reply) and its handoff notes; "" for anything else."""
     folder = Path(key) if key else None
     if folder is None or not (folder / "job_start.json").is_file():
-        return default_context(key)
+        return ""
     record = read_record(folder)
     request, job = record.get("request") or {}, record.get("job") or {}
     lines = [f"The cv job for {request.get('company', '?')} ({request.get('role', '?')}) is in {folder}."]
@@ -211,7 +211,8 @@ def _sha(data: bytes) -> str:
 class JobStartAgent(ITaskAgent):
     """The worker as the Hub sees it: every call goes to the worker's own agent, after a job's set-up.
     Until `attach`, it reports active and refuses tasks (the worker is starting). It remembers each
-    task's job folder: that is the key of a question the task asks (`question_key`, for `job_notes`)."""
+    task's job folder (`job_folder`) and the latest job set up (`_last`): a task with no
+    `CV_REQUEST:` line gets that job's notes and is mapped to its folder (`continued`)."""
 
     def __init__(self, start: JobStart, agent_id: str, description: str, log: logging.Logger | None = None) -> None:
         self._start = start
@@ -219,14 +220,20 @@ class JobStartAgent(ITaskAgent):
         self._description = description
         self._log = log
         self._inner: ITaskAgent | None = None
-        self._jobs: dict[str, str] = {}  # task id -> its job's folder (the tasks whose job is set up)
+        self._jobs: dict[str, str] = {}  # task id -> its job's folder (set up, or continued)
+        self._last = ""  # the latest job folder set up
+        self._continued: set[str] = set()  # tasks with no CV_REQUEST, given the latest job's notes
 
     def attach(self, inner: ITaskAgent) -> None:
         self._inner = inner
 
-    def question_key(self, task_id: str) -> str:
-        """A question's context key: its task's job folder ("" if it has none)."""
+    def job_folder(self, task_id: str) -> str:
+        """The task's job folder ("" if it has none)."""
         return self._jobs.get(task_id, "")
+
+    def continued(self, task_id: str) -> bool:
+        """True for a task with no `CV_REQUEST:` that was given the latest job's notes."""
+        return task_id in self._continued
 
     def info(self) -> AgentInfo:
         if self._inner is None:
@@ -237,29 +244,37 @@ class JobStartAgent(ITaskAgent):
         inner = self._inner
         if inner is None:
             return Result.not_available(f"{self._agent_id} is starting")
-        # Active: it refuses the task itself, and nothing is set up for a task it won't take. An
-        # answer to a question goes as it is: its job is set up already.
-        if inner.info().active or task.question_key is not None:
+        # Active: it refuses the task itself, and nothing is set up for a task it won't take.
+        if inner.info().active:
             return await inner.assign(task)
         try:
             text, folder = await self._set_up(task.text)
         except JobStartError as exc:
             return Result.failed(f"{self._agent_id}: the job can't start: {exc}")
+        continued = False
+        if not folder and self._last:  # no job given: the latest one's notes, to pick it up from
+            notes = await asyncio.to_thread(job_notes, self._last)
+            if notes:
+                text, folder, continued = f"{text}\n\n[App] Your latest cv job:\n{notes}", self._last, True
         result = await inner.assign(task.model_copy(update={"text": text}))
         if result.is_ok and folder:
             self._jobs[task.id] = folder
+            if continued:
+                self._continued.add(task.id)
         return result
 
     async def message(self, task_id: str, text: str, resume: bool = True) -> Result:
         inner = self._inner
         if inner is None:
             return Result.not_available(f"{self._agent_id} is starting")
-        if task_id not in self._jobs and has_request(text):  # a job given after the task started
+        # A job given after the task started (also into a task that only had the latest job's notes).
+        if (task_id not in self._jobs or task_id in self._continued) and has_request(text):
             try:
                 text, folder = await self._set_up(text)
             except JobStartError as exc:
                 return Result.failed(f"{self._agent_id}: the job can't start: {exc}")
             self._jobs[task_id] = folder
+            self._continued.discard(task_id)
         return await inner.message(task_id, text, resume)
 
     async def _set_up(self, text: str) -> tuple[str, str]:
@@ -277,6 +292,7 @@ class JobStartAgent(ITaskAgent):
             raise JobStartError(f"the job's folder couldn't be set up: {exc}") from exc
         if self._log is not None:
             self._log.info("cv job set up in %s (copy %s, %d rule file(s))", job.work_dir, Path(job.base_cv_copy).name, len(job.skills))  # fmt: skip
+        self._last = job.work_dir
         return f"{text}\n\n{block}", job.work_dir
 
     async def cancel(self, task_id: str) -> Result:

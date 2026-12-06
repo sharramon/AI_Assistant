@@ -409,8 +409,9 @@ class TalkerSession:
     async def _tag_pass(self, tag: str, argument: str, item: Item) -> None:
         if not item.input_id:
             return  # only the user's own message passes through
-        # No task id: this tab's agent, word for word.
-        result = await self.talker.hub("hub.send", text=item.text, agent_id=self.partner)
+        # No task id: this tab's agent, word for word: its running task, else a new task with this conversation.
+        result = await self.talker.hub("hub.send", text=item.text, agent_id=self.partner,
+                                       context="\n".join(self.history))  # fmt: skip
         if not result.is_ok:
             self.status(f"Couldn't pass that to {self.talker.name(self.partner)}: {result.error}")
 
@@ -480,11 +481,16 @@ class TalkerSession:
             self.status(f"Couldn't cancel the task: {result.error}")
 
     async def _tag_send(self, tag: str, argument: str, item: Item) -> None:
-        """ASK / PAUSE: a message to this tab's agent's task (PAUSE also pauses it)."""
-        if (task_id := self.talker.task_of(self.partner)) is None:
-            self.status("There's no task to send that to.")
-            return
-        result = await self.talker.hub("hub.send", text=argument, task_id=task_id, pause=tag == "PAUSE")
+        """ASK: a message to this tab's agent: into its running task, else a new task with this
+        conversation as context. PAUSE: into its running task only, which then pauses."""
+        if tag == "PAUSE":
+            if (task_id := self.talker.task_of(self.partner)) is None:
+                self.status("There's no running task to pause.")
+                return
+            result = await self.talker.hub("hub.send", text=argument, task_id=task_id, pause=True)
+        else:
+            result = await self.talker.hub("hub.send", text=argument, agent_id=self.partner,
+                                           context="\n".join(self.history))  # fmt: skip
         if not result.is_ok:
             self.status(f"Couldn't reach the task: {result.error}")
 
@@ -503,13 +509,13 @@ def tokens_text(tokens: int) -> str:
 
 
 def describe_agents(agents: list[dict]) -> str:
-    """`hub.agents` as lines: names and marks only, never a held question's text."""
+    """`hub.agents` as lines: names and marks only, never a held item's text."""
     if not agents:
         return "No agents are running."
     lines = []
     for agent in agents:
         marks = [m for m, on in (("talking to the user", agent.get("focused")), ("working", agent.get("state") == "active"),
-                                 ("has something waiting (!)", agent.get("held"))) if on]  # fmt: skip
+                                 ("has something unread (!)", agent.get("held"))) if on]  # fmt: skip
         lines.append(f"{agent['agent_id']}: {', '.join(marks) or 'idle'}")
     return "\n".join(lines)
 
@@ -521,7 +527,8 @@ def describe_tasks(tasks: list[TaskInfo]) -> str:
     for task in tasks:
         lines.append(f"Task {task.id} is {task.state}: {task.text}")
         if task.question:
-            lines.append(f"  Waiting for the answer to: {task.question_line}")
+            asked = "Asked the user" if task.state.is_final else "Open request"
+            lines.append(f"  {asked}: {task.question_line}")
         lines += [f"  {report}" for report in task.recent[-3:]]
         if task.activity and not task.state.is_final:
             lines.append("  Recent activity, newest last:")

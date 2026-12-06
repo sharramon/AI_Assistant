@@ -59,12 +59,13 @@ async def test_held_question_is_said_on_focus_and_your_words_pass_unchanged(tmp_
         app.bus.publish(InputReceived(text="Berlin, remote is fine <<PASS>>", source="test"))
         echoed = await next_matching(replies, lambda e: "Berlin" in e.text)
         assert echoed.agent_id == "helper" and "[Focus]" not in echoed.text
-        # The question was a message to an idle agent: the answer is the same task, given back to it.
-        answer = f'Answer to your question in task {task} ("Which city?"): Berlin, remote is fine <<PASS>>'
-        await wait_until(lambda: ("assign", task, answer) in helper.calls)
+        # The question ended its task: the answer is a new task for the helper (with the chat as context).
+        await wait_until(lambda: any(c[0] == "assign" and c[1] != task and c[2].startswith("Berlin, remote is fine")
+                                     for c in helper.calls))
+        new_task = next(c[1] for c in helper.calls if c[0] == "assign" and c[1] != task)
         assert not any(c[0] in ("assign", "message") for c in main.calls)
 
-        await app.router.send(ReportTask(task_id=task, kind=ReportKind.REPLY, text="Searching Berlin"))
+        await app.router.send(ReportTask(task_id=new_task, kind=ReportKind.REPLY, text="Searching Berlin"))
         reply = await next_matching(replies, lambda e: "Searching Berlin" in e.text)
         assert reply.text == "[Task update: reply] Searching Berlin" and reply.agent_id == "helper"  # its own tab
     finally:

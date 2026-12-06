@@ -85,7 +85,7 @@
 </tr>
 <tr>
 <td>State store</td>
-<td>The eighth port: each module's <code>ctx.store</code> keeps its small state across a restart, one JSON file per module in <code>[core] state_dir</code> (<code>data/state</code> in the shipped config, gitignored; none set: kept in memory only). The Agent Hub keeps its focus, waiting messages and task records there</td>
+<td>The eighth port: each module's <code>ctx.store</code> keeps its small state across a restart, one JSON file per module in <code>[core] state_dir</code> (<code>data/state</code> in the shipped config, gitignored; none set: kept in memory only). The Agent Hub keeps its focus and task records there</td>
 <td><code>src/assistant/core/store.py</code></td>
 <td><a href="core.html#responsibility">core</a></td>
 </tr>

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A question is just context: nothing queued, nothing held open</title>
+<!-- Generated from docs/next-steps/questions-just-context.md by scripts/build_docs.py. Edit the Markdown, not this file. -->
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div class="layout">
+<nav data-root="" data-page="questions-just-context.html"></nav>
+<main>
+<h1 id="a-question-is-just-context-nothing-queued-nothing-held-open">A question is just context: nothing queued, nothing held open</h1>
+<blockquote>
+<p><strong>Status: built (2026-12-08), waiting on a restart, then the hand check below.</strong> Contracts went to version 2. The full suite passes (1100) and ruff is clean; nothing here is checked in the running app yet. You approved it with both open decisions: a result that arrives for a waiting task starts a new task, and it's built despite the cap on notes waiting for a hand check. It supersedes <a href="talker-question-not-busy.html">talker-question-not-busy</a> and item 6 of <a href="no-hang-and-talker-replies.html">no-hang-and-talker-replies</a>.</p>
+</blockquote>
+<p><strong>Asked (many times):</strong> questions should behave like Claude Code. Nothing is queued, a question is just context, and you can move on to a new question without the old one coming back.</p>
+<p><strong>The rule this note builds:</strong> there is <strong>no queue anywhere</strong>: not for your answers, your questions, or a module's messages to its agent. Nothing is parked, nothing is saved across a restart. A question never stays open, is never held, and is never re-asked. Every new message goes straight into the running task, or starts a new task with the conversation as context. Permission cards stay as they are: they are real approval prompts, not questions.</p>
+<p><strong>Why it never happened:</strong> the worker really does stop waiting when it asks. But the waiting was moved into the Agent Hub and the Talker's rules instead of being removed. Six mechanisms (A to F below) keep an unanswered question alive, route your next message into it, queue it, and re-ask it.</p>
+<h2 id="before-what-happens-today">Before: what happens today</h2>
+<pre><code class="language-mermaid">flowchart TD
+    U1[&quot;Step 1: You ask for something&quot;] --&gt; W1[&quot;Step 2: Worker writes NEED&lt;br/&gt;and drops the task&lt;br/&gt;session_agent.py:696-707&quot;]
+    W1 --&gt; H1[&quot;Step 3: Hub keeps the task OPEN,&lt;br/&gt;holding the question (A)&lt;br/&gt;agent_hub/tasks.py:387-391&lt;br/&gt;and tasks.py:77-84&lt;br/&gt;Nothing times it out.&lt;br/&gt;It survives a Hub reload&lt;br/&gt;tasks.py:187-189&quot;]
+    H1 --&gt; U2[&quot;Step 4: You move on&lt;br/&gt;and ask something new&quot;]
+    U2 --&gt; R1[&quot;Step 5: Hub picks the old&lt;br/&gt;question's task for it (B)&lt;br/&gt;tasks.py:177-181 open_task_of&lt;br/&gt;agent_hub/module.py:253-259&lt;br/&gt;Talker task_of returns&lt;br/&gt;the OLDEST task&lt;br/&gt;talker/module.py:234&quot;]
+    R1 --&gt; R2[&quot;Step 6: Your words are&lt;br/&gt;wrapped as 'Answer to your&lt;br/&gt;question in task X' (B)&lt;br/&gt;tasks.py:119 and 311-312&quot;]
+    R2 --&gt; Q1{&quot;Worker busy?&quot;}
+    Q1 -- yes --&gt; Q2[&quot;Step 7: Parked in a queue,&lt;br/&gt;saved across restarts (D)&lt;br/&gt;agent_hub/delivery.py:93-100&lt;br/&gt;module.py:322-329&quot;]
+    Q1 -- no --&gt; F1
+    Q2 --&gt; F1[&quot;Step 8: A fresh session gets&lt;br/&gt;the OLD job's notes (C)&lt;br/&gt;CONTEXT_AGAIN&lt;br/&gt;infra/session_agent.py:338-346&quot;]
+    F1 --&gt; F2[&quot;Step 9: Worker re-reads&lt;br/&gt;the old job and asks again (F)&lt;br/&gt;cv/worker.py:40-41 and 59 gates&quot;]
+    F2 --&gt; H1
+    H1 --&gt; T1[&quot;Step 10: Talker: one task&lt;br/&gt;at a time, wait, pause&lt;br/&gt;or cancel (E)&lt;br/&gt;talker/prompt.py:196-199&lt;br/&gt;talker/prompt.py:147-148&lt;br/&gt;talker/session.py:524&quot;]
+    H1 --&gt; X1[&quot;Step 11: After a restart:&lt;br/&gt;closed as failed, kept&lt;br/&gt;behind the tab's !&lt;br/&gt;and read out again (A, E)&lt;br/&gt;tasks.py:209-219&lt;br/&gt;talker/prompt.py:74&quot;]
+</code></pre>
+<p>The loop from step 9 back to step 3 is the re-asking you keep seeing. Today's evidence: your "open the CV Tool for Atoms" reached cv as "Answer to your question in task 93dbdcf0 …" (<code>cv_agent.jsonl</code> line 38); 11 of cv's messages this launch were wrapped that way.</p>
+<h2 id="after-what-this-note-proposes">After: what this note proposes</h2>
+<pre><code class="language-mermaid">flowchart TD
+    U1[&quot;Step 1: You ask for something&quot;] --&gt; W1[&quot;Step 2: Worker writes NEED&quot;]
+    W1 --&gt; E1[&quot;Step 3: The task ENDS.&lt;br/&gt;The question is only text&lt;br/&gt;in the chat and the log.&lt;br/&gt;Nothing stays open,&lt;br/&gt;nothing waits.&quot;]
+    E1 --&gt; U2[&quot;Step 4: Your next message,&lt;br/&gt;whatever it is&quot;]
+    M1[&quot;Step 4b: A module's message&lt;br/&gt;to its agent&quot;] --&gt; Q1
+    U2 --&gt; Q1{&quot;Is a task running&lt;br/&gt;right now?&quot;}
+    Q1 -- yes --&gt; R1[&quot;Step 5a: It goes straight&lt;br/&gt;into that running task&lt;br/&gt;as an extra instruction.&lt;br/&gt;No queue, nothing parked&quot;]
+    Q1 -- no --&gt; R2[&quot;Step 5b: It starts a NEW task,&lt;br/&gt;with the Talker's conversation&lt;br/&gt;as context. If it answers&lt;br/&gt;the question, the worker&lt;br/&gt;sees that in the context.&quot;]
+    U2 --&gt; O1[&quot;Question about old work?&quot;]
+    O1 --&gt; L1[&quot;Answered from the live chat,&lt;br/&gt;or the worker reads&lt;br/&gt;logs/launch/*.jsonl&lt;br/&gt;and assistant.log&quot;]
+    R2 --&gt; D1[&quot;You moved on? The question&lt;br/&gt;is simply dropped.&lt;br/&gt;Never brought up again.&quot;]
+</code></pre>
+<h2 id="a-to-f-side-by-side">A to F side by side</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Today</th>
+<th>New behaviour</th>
+<th>Files that change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>A.</strong> A question keeps its task open</td>
+<td><code>NEED</code> leaves the task open holding the question, with no time-out; it survives reloads; after a restart it is closed as failed and read out behind the tab's <strong>!</strong></td>
+<td>A <code>NEED</code> ends the task. The question lives only in the chat and the log</td>
+<td><code>agent_hub/tasks.py</code> (<code>asked</code>, <code>NEED</code> case, handover, <code>end_stopped</code>), <code>infra/session_agent.py</code></td>
+</tr>
+<tr>
+<td><strong>B.</strong> Routing into the old question</td>
+<td>A message with no task id goes to the newest task holding a question and is wrapped as "Answer to your question in task X"; the Talker's <code>task_of</code> picks the oldest open task</td>
+<td>A message goes to the task running now, or starts a new task with the conversation as context. No <code>ANSWER</code> wrapper, no asked fallback, newest running task first</td>
+<td><code>agent_hub/tasks.py</code> (<code>open_task_of</code>, <code>ANSWER</code>, <code>_answer</code>), <code>agent_hub/module.py</code>, <code>talker/module.py</code> (<code>task_of</code>), <code>talker/session.py</code></td>
+</tr>
+<tr>
+<td><strong>C.</strong> Fresh session re-reads the old job</td>
+<td>An "answer" to a gone session starts a fresh one with the old job's notes (<code>CONTEXT_AGAIN</code>), so it re-orients and re-asks</td>
+<td>A new task gets the conversation plus a pointer to this launch's logs; earlier work is read only when the message is about it</td>
+<td><code>infra/session_agent.py</code>; cv rebuilds its state from the job folder instead of its <code>question_key</code> resume (<code>cv/</code>)</td>
+</tr>
+<tr>
+<td><strong>D.</strong> The queue</td>
+<td>If the worker is busy, an answer (or a module's message, such as job_search to its agent) is parked behind its other messages and saved across restarts</td>
+<td>The queue is removed. Anything for a busy worker, from you or from a module, goes straight into its running task (as ASK already does); for an idle worker it starts a new task with the context. Nothing is parked, nothing is saved across a restart</td>
+<td><code>agent_hub/delivery.py</code> (the waiting list and its saved copy removed), <code>agent_hub/module.py</code></td>
+</tr>
+<tr>
+<td><strong>E.</strong> Talker rules</td>
+<td>"One task at a time … wait, pause or cancel"; "send their answer back with ASK"; "Waiting for the answer to"; questions carried over a restart</td>
+<td>"One at a time" only for a task truly running. "If the next message answers it, pass it on with the context; if the user moves on, the question is dropped; never bring it up again." Old work: answer from the chat or have the worker read the logs</td>
+<td><code>talker/prompt.py</code>, <code>talker/session.py</code></td>
+</tr>
+<tr>
+<td><strong>F.</strong> Worker prompts</td>
+<td>"These wait until the user turns to you"; "Your NEED questions may wait"; cv's start and review gates each leave an open question</td>
+<td>"A NEED ends your task. The user may answer or move on; if they move on, the question is gone. Don't re-ask unless the new task truly needs it." Same for the cv gates</td>
+<td><code>infra/agent_profile.py</code>, <code>main_assistant/module.py</code>, <code>cv/worker.py</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="what-breaks-or-needs-care">What breaks or needs care</h2>
+<ul>
+<li><strong>The ! on tabs.</strong> Today it marks an open question. It becomes "unread" only: shown when a question arrives, cleared once you've seen the tab.</li>
+<li><strong><code>task_records</code> question counts.</strong> Records count asked tasks; with no asked state those counts change meaning (a question becomes an event on a finished task).</li>
+<li><strong>The restart summary.</strong> It lists questions that were waiting; that part goes. Nothing is carried over a restart.</li>
+<li><strong>Tests built on answer-by-task-id:</strong> <code>test_end_waiting</code>, <code>test_saved_state</code>, <code>test_stale_task</code> and the talker restart tests get rewritten for the new routing.</li>
+<li><strong>Running turns can be interrupted.</strong> Today the queue guarantees nothing cuts into a running turn; without it, a message (yours or a module's) lands in the running task straight away. That is the point, but the worker prompts must say a mid-turn message is context to take in, not a restart.</li>
+<li><strong>Saved deliveries.</strong> The queue's saved copy goes; anything in it at the first restart after the build is dropped, not delivered.</li>
+<li><strong>Exact-session answers go.</strong> An answer no longer reaches the exact old session; the worker gets it as context in a new task.</li>
+<li><strong>It needs an app restart</strong>, not a module reload: <code>infra/session_agent.py</code> and <code>infra/agent_profile.py</code> are shared code.</li>
+<li><strong>Not touched:</strong> permission cards (a real card you press) stay as they are.</li>
+</ul>
+<h2 id="decisions-for-you">Decisions for you</h2>
+<p>Already settled by you, so not open: <strong>no queue anywhere</strong>. A module's message to its agent (job_search to its agent, say) is dropped from the queue like everything else: it goes straight into the running task, or starts a new task with its text as context. <strong>Permission cards stay as they are</strong>: real approval prompts, not questions.</p>
+<ol>
+<li><strong>The WAIT kind</strong> (a task waiting on a child task or an approval's result): when the result arrives, it starts a new task instead of holding the old one open? Recommended: <strong>yes</strong>. The delivery code already falls back to that, so nothing stays open waiting.</li>
+<li><strong>The cap</strong> (no new build while more than 10 notes wait on a hand check): build this anyway? Recommended: <strong>yes</strong>. It blocks daily use.</li>
+</ol>
+<h2 id="hand-check-after-the-restart">Hand check (after the restart)</h2>
+<ol>
+<li>Let an agent ask you something, then ask about something else: the new request starts at once, and the old question never comes back.</li>
+<li>While a task runs, send an extra instruction: it reaches the running task at once, not as "Answer to your question".</li>
+<li>Restart the app with a question unanswered: nothing is read out again and no tab keeps a <strong>!</strong>.</li>
+<li>While job_search's agent is busy, let the module send it something: it lands in the running task at once (no "when its agent is free").</li>
+<li>Ask about earlier work: the answer comes from the chat or the logs, with no re-asking.</li>
+</ol>
+<footer>Generated from <code>docs/next-steps/questions-just-context.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
+</main>
+</div>
+<script src="nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

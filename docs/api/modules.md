@@ -66,7 +66,7 @@ Why this module's code shouldn't be swapped right now (for example `"replying to
 
 `export_state(self) -> Any`
 
-Called before a reload stops this instance. What it returns reaches the new instance as [`ctx.handover`](#modulecontext) in `init` (and goes back to the old instance if the new code fails). Return plain data or `assistant.infra` / `app_kit` objects, which are never reloaded; never this module's own classes, which change with the code. Default `None`: the new instance starts clean. A hook that raises counts as `None`. Example: `voice_in` hands over its voice app (a [`CompanionHandover`](app_kit.md#companionapp)), so the voice app keeps running; the Agent Hub hands over the focus, the waiting messages and the open questions.
+Called before a reload stops this instance. What it returns reaches the new instance as [`ctx.handover`](#modulecontext) in `init` (and goes back to the old instance if the new code fails). Return plain data or `assistant.infra` / `app_kit` objects, which are never reloaded; never this module's own classes, which change with the code. Default `None`: the new instance starts clean. A hook that raises counts as `None`. Example: `voice_in` hands over its voice app (a [`CompanionHandover`](app_kit.md#companionapp)), so the voice app keeps running; the Agent Hub hands over the focus and the tasks left on a card.
 
 **Defined in:** `src/assistant/contracts/module.py`
 **See also:** [`Manifest`](#manifest), [`ModuleContext`](#modulecontext), [turning modules on and off](../architecture/modules.md#turning-modules-on-and-off), [reloading](../architecture/core.md#reloading-a-modules-code)
@@ -179,7 +179,7 @@ The core owns the paths ([logging](../architecture/core.md#logging)); a module n
 
 ### `ModuleContext.store`
 
-**Reusable** · Used by: `agent_hub` (the focus, the waiting messages and the task records)
+**Reusable** · Used by: `agent_hub` (the focus and the task records)
 
 `class ModuleStore(ABC)`, in `assistant.contracts`.
 

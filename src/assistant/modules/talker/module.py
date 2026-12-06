@@ -232,7 +232,8 @@ class TalkerModule(ModuleProtocol):
         return "the Main Assistant" if agent == self.worker_id else agent
 
     def task_of(self, agent: str) -> str | None:
-        return next((task for task, owner in self.open_tasks.items() if owner == agent), None)
+        """`agent`'s newest open task, or None."""
+        return next((task for task, owner in reversed(self.open_tasks.items()) if owner == agent), None)
 
     def task_started(self, task_id: str, agent: str) -> None:
         """A session's WORK started `task_id` on `agent`: it's open until its final update."""
@@ -331,6 +332,9 @@ class TalkerModule(ModuleProtocol):
             if task.reply:
                 said.append(f"[Task update: {ReportKind.REPLY}] {task.reply}")
             if task.state.is_final:
+                if task.question:  # it ended with a NEED: read the question out once
+                    said.append(f"[Task update: {ReportKind.NEED}] {task.question}")
+                    continue
                 kind = ReportKind.DONE if task.state is TaskState.DONE else ReportKind.FAILED
                 said.append(f"[Task update: {kind}] {task.result or ''}")
                 continue
