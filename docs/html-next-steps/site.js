@@ -13,8 +13,31 @@
     return;
   }
   var dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-  mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "neutral", securityLevel: "strict" });
-  mermaid.run({ querySelector: ".diagram" });
+  mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "neutral", securityLevel: "strict",
+    // Counter ids, not Date.now(): two diagrams drawn in the same millisecond share an id
+    // and get drawn into one SVG with each other's styles.
+    deterministicIds: true,
+    // Labels as SVG text, not HTML. An HTML label wraps at 200px only if its box measures
+    // exactly 200; on a scaled screen (the viewer runs at 135%) it measures 199.99, the wrap
+    // never happens and the text runs past its box.
+    htmlLabels: false, flowchart: { htmlLabels: false } });
+  // Mermaid measures label text as it draws. In a hidden frame (a background tab of the
+  // HTML viewer) everything measures 0, so labels come out clipped or as "Syntax error".
+  // Draw only once the page is really on screen (a hidden frame still has a size, so the
+  // body's intersection with the viewport is the test) and its fonts are loaded.
+  if (!document.querySelector(".diagram")) return;
+  var drawn = false;
+  function draw() {
+    if (drawn) return;
+    drawn = true;
+    var fonts = document.fonts ? document.fonts.ready : Promise.resolve();
+    fonts.then(function () { mermaid.run({ querySelector: ".diagram" }); });
+  }
+  if (!("IntersectionObserver" in window)) { draw(); return; }
+  var seen = new IntersectionObserver(function (entries) {
+    if (entries.some(function (e) { return e.isIntersecting; })) { seen.disconnect(); draw(); }
+  });
+  seen.observe(document.body);
 
 })();
 
