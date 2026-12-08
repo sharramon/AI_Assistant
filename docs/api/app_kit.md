@@ -99,7 +99,7 @@ Launches and talks to a local [companion app](../architecture/reusable-parts.md#
 
 | Member | Does |
 |--------|------|
-| `async ping() -> bool` | Whether the app answers its ping with its own name (1 s timeout); with `plain_ping`, any 200 |
+| `async ping() -> bool` | Whether the app answers its ping with its own name (waits `PING_TIMEOUT`, 1 s; the tests set it to 0.2 s); with `plain_ping`, any 200 |
 | `async ensure_running() -> bool` | Ping; if nothing answers, launch `python -m <module> <args>` (with `launch_env`: its package's folder first on `PYTHONPATH`) or `<command> <args>`, with no console, and poll every 100 ms until `start_timeout`. Returns whether it launched it now. Raises `OSError` if the process exits early, `TimeoutError` if it never answers |
 | `async call(method, path, body=None, *, timeout=10) -> dict` | A JSON request to its HTTP API; error responses are read as JSON too |
 | `async events(path) -> AsyncIterator[dict]` | Read its event stream (server-sent events), one JSON event at a time, until it ends. Raises `OSError` if it can't connect, `ValueError` for an event that isn't JSON |

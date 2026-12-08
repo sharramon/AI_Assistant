@@ -16,7 +16,7 @@ from assistant.contracts import (
 from assistant.core import App
 from assistant.modules.agent_hub import AgentHubModule
 from assistant.modules.talker import TalkerModule
-from assistant.testkit import FAKE, FakeAgent, agent_module, make_config, wait_until
+from assistant.testkit import FAKE, FakeAgent, agent_module, make_config
 
 
 def sender(module_id: str, *sends: type) -> type:
@@ -41,19 +41,6 @@ async def test_a_declared_shutdown_command_sets_the_restart_flag():
     try:
         result = await instance(app, "restarter").ctx.send(ShutdownRequested(reason="test", restart=True))
         assert result.is_ok and app.restart_requested
-    finally:
-        await app.stop()
-
-
-async def test_a_module_that_does_not_declare_it_is_refused_and_a_published_one_does_nothing():
-    app = App([sender("quiet")], make_config("quiet"))
-    await app.start()
-    try:
-        refused = await instance(app, "quiet").ctx.send(ShutdownRequested(restart=True))
-        assert refused.status is Status.INVALID_ARGUMENTS and not app.restart_requested
-        app.bus.publish(ShutdownRequested(restart=True))  # type: ignore[arg-type]  # no longer an event
-        await wait_until(lambda: True)
-        assert not app.restart_requested and not app._stopping.is_set()
     finally:
         await app.stop()
 

@@ -67,6 +67,15 @@ def test_a_turns_extra_tokens_are_shared_by_last_call_size_and_none_lost():
     subs = session.subagents
     assert subs["a"]["used"]["cache_read"] == 250 and subs["b"]["used"]["cache_read"] == 751  # 1:3, none lost
 
+    # With own calls in the turn, the one sub-agent that returned gets the turn's numbers less those.
+    meter = ClaudeSession(["unused"]).meter
+    meter.line({"type": "assistant", "message": {"id": "own", "usage": {"input_tokens": 10, "output_tokens": 1}}})
+    meter.line({"type": "user", "tool_use_result": {"agentId": "s1", "agentType": "Explore", "usage": {"input_tokens": 3}}})
+    meter.line({"type": "result", "usage": {"output_tokens": 1},
+                "model_usage_since_last_result": {"m": {"inputTokens": 40, "outputTokens": 6}}})  # fmt: skip
+    sub = meter.subagents["s1"]
+    assert sub["type"] == "Explore" and sub["used"]["input"] == 30 and sub["used"]["output"] == 5
+
 
 def test_tokens_with_no_subagent_returning_go_under_unnamed():
     session = ClaudeSession(["unused"])

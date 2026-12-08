@@ -1,16 +1,13 @@
-"""Rezi's resume JSON as plain sections (`CvContent.from_rezi`, for `cv.compare`), and back.
+"""Rezi's resume JSON as the CV's plain sections (`read_rezi`), and back (`write_rezi`).
 
-**Rezi's real format** (seen live 2026-11-07; `get_resume_format` lists the fields): `read_resume`
+**Rezi's format** (seen live 2026-11-07; `get_resume_format` lists the fields): `read_resume`
 answers `{id, name, hiddenSections, ..., data}`; `data` has `contact` (fields, `city`/`state`/
 `country` maybe `{label, value}`), `summary: {summary}`, and list sections as `{<uuid>: {fields...,
 index, hide?}}`. `write_resume` takes the same object (`{name, jobTitle, jobCompany, jobDescription,
-data}`). `read_real` reads it into the CV's lines the way the `.odt` writes them (`Role, Company |
-Duration`, `• ` bullets; education `Degree, Date GPA : x` then `School, Place`), and `write_rezi`
-writes a CV's sections into it, so a CV goes to Rezi and back unchanged.
-
-**Anything else** is read tolerantly: sections by name (`ALIASES`) at the top, under `sections`, or
-in a list of `{type|name|title, items}` blocks; ISO dates (`2020-01`) become `Jan 2020`. Keys it
-can't place come back as `skipped`, so nothing is lost silently.
+data}`). `read_real` reads it into the CV's lines (`Role, Company | Duration`, `• ` bullets;
+education `Degree, Date GPA : x` then `School, Place`), and `write_rezi` writes a CV's sections
+into it, so a CV goes to Rezi and back unchanged. Sections it can't place come back as `skipped`,
+so nothing is lost silently. Anything that isn't this format is refused.
 """
 
 from __future__ import annotations
@@ -21,167 +18,22 @@ from typing import Any
 
 from assistant.modules.cv.content import CvContent
 
-ALIASES: dict[str, tuple[str, ...]] = {
-    "contact": ("contact", "contacts", "contactinfo", "contactinformation", "personal", "personalinfo",
-                "personaldetails", "personalinformation", "basics", "header"),
-    "summary": ("summary", "profile", "about", "objective", "introduction", "professionalsummary"),
-    "skills": ("skills", "skill", "technicalskills", "competencies", "coreskills", "keyskills"),
-    "experience": ("experience", "experiences", "work", "workexperience", "employment", "professionalexperience",
-                   "jobs", "additionalexperience"),
-    "projects": ("projects", "project"),
-    "education": ("education", "studies", "degrees"),
-    "awards": ("awards", "award", "honors", "honours", "accomplishments", "achievements", "certifications",
-               "certificates"),
-    "publications": ("publications", "publication", "papers"),
-}  # fmt: skip
-_SECTION_OF = {alias: name for name, aliases in ALIASES.items() for alias in aliases}
-
-_WRAPPERS = ("resume", "content", "data")
-_META = {"id", "resumeid", "_id", "name", "title", "resumename", "createdat", "updatedat", "template",
-         "language", "locale", "metadata", "meta", "settings", "score", "userid", "ownerid", "version"}  # fmt: skip
-_TITLE = ("title", "position", "role", "jobtitle", "degree", "studytype", "name", "label", "award")
-_ORG = ("company", "employer", "organization", "organisation", "institution", "school", "university",
-        "issuer", "publisher", "awarder")  # fmt: skip
-_PLACE = ("location", "city", "place")
-_START = ("start", "startdate", "from", "begin")
-_END = ("end", "enddate", "to", "until")
-_DATE = ("date", "dates", "period", "year", "graduationdate", "releasedate")
-_BULLETS = ("highlights", "bullets", "achievements", "responsibilities", "details", "points", "items", "keywords",
-            "courses", "description", "summary")  # fmt: skip
-_BLOCK_NAME = ("type", "key", "section", "name", "title", "heading")
-_BLOCK_ITEMS = ("items", "entries", "content", "values", "lines", "data")
-_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-
-
-def _key(key: Any) -> str:
-    return re.sub(r"[^a-z0-9_]", "", str(key).lower()).replace("_", "")
-
 
 def read_rezi(data: Any) -> tuple[CvContent, list[str]]:
-    """The sections found in Rezi's resume JSON, and the keys it couldn't place (`skipped`).
-    Rezi's real format (`read_resume`'s answer, or its `data`) is read exactly (`read_real`);
-    anything else tolerantly. ValueError when nothing in it looks like a resume section."""
-    if (real := rezi_data(data)) is not None:
-        return read_real(real, data.get("hiddenSections", ()) if isinstance(data, dict) else ())
-    found: dict[str, list[str]] = {}
-    skipped: list[str] = []
-    for name, value in _sections(_unwrap(data), skipped):
-        found.setdefault(name, []).extend(_lines(value, name))
-    if not found:
-        raise ValueError(f"no resume sections found in Rezi's data (keys: {_keys(data)}); known: {list(ALIASES)}")
-    return CvContent(sections={n: tuple(lines) for n, lines in found.items()}), skipped
+    """The sections of a resume in Rezi's format (`read_resume`'s answer, or its `data`), and the
+    sections it couldn't place (`skipped`). ValueError when it isn't Rezi's format."""
+    real = rezi_data(data)
+    if real is None:
+        raise ValueError(f"no resume sections found in Rezi's data (keys: {_keys(data)})")
+    return read_real(real, data.get("hiddenSections", ()) if isinstance(data, dict) else ())
 
 
 def _keys(data: Any) -> list[str]:
     return list(data)[:20] if isinstance(data, dict) else [type(data).__name__]
 
 
-def _unwrap(data: Any) -> Any:
-    for _ in range(3):
-        if isinstance(data, dict) and not any(_key(k) in _SECTION_OF or _key(k) == "sections" for k in data):
-            inner = next((data[k] for k in data if _key(k) in _WRAPPERS and isinstance(data[k], (dict, list))), None)
-            if inner is None:
-                break
-            data = inner
-    return data
-
-
-def _sections(data: Any, skipped: list[str]):
-    """(section, value) for each section found; keys it can't place go to `skipped`."""
-    if isinstance(data, dict):
-        for key, value in data.items():
-            k = _key(key)
-            if k == "sections":
-                yield from _sections(value, skipped)
-            elif k in _SECTION_OF:
-                yield _SECTION_OF[k], value
-            elif k not in _META and value not in (None, "", [], {}):
-                skipped.append(str(key))
-    elif isinstance(data, list):
-        for i, block in enumerate(data):
-            name = _block_section(block)
-            if name is None:
-                skipped.append(f"[{i}]")
-                continue
-            items = next((block[k] for k in block if _key(k) in _BLOCK_ITEMS), None)
-            if items is None:
-                items = {k: v for k, v in block.items() if _key(k) not in _BLOCK_NAME}
-            yield name, items
-
-
-def _block_section(block: Any) -> str | None:
-    if not isinstance(block, dict):
-        return None
-    for k in block:
-        if _key(k) in _BLOCK_NAME and _key(block[k]) in _SECTION_OF:
-            return _SECTION_OF[_key(block[k])]
-    return None
-
-
-def _date(value: Any) -> str:
-    text = str(value).strip()
-    m = re.fullmatch(r"(\d{4})-(\d{1,2})(?:-\d{1,2})?(?:T.*)?", text)
-    if m and 1 <= int(m[2]) <= 12:
-        return f"{_MONTHS[int(m[2]) - 1]} {m[1]}"
-    m = re.fullmatch(r"(\d{1,2})/(\d{4})", text)
-    if m and 1 <= int(m[1]) <= 12:
-        return f"{_MONTHS[int(m[1]) - 1]} {m[2]}"
-    return text
-
-
 def _text_lines(text: str) -> list[str]:
     return [line.strip() for line in str(text).splitlines() if line.strip()]
-
-
-def _lines(value: Any, section: str) -> list[str]:
-    if value is None or isinstance(value, bool):
-        return []
-    if isinstance(value, (str, int, float)):
-        return _text_lines(str(value))
-    if isinstance(value, list):
-        return [line for item in value for line in _lines(item, section)]
-    if isinstance(value, dict):
-        return _contact(value) if section == "contact" else _entry(value, section)
-    return []
-
-
-def _pick(entry: dict[str, Any], names: tuple[str, ...], used: set[str]) -> str:
-    for key, value in entry.items():
-        if _key(key) in names and key not in used and isinstance(value, (str, int, float)) and str(value).strip():
-            used.add(key)
-            return str(value).strip()
-    return ""
-
-
-def _entry(entry: dict[str, Any], section: str) -> list[str]:
-    used: set[str] = set()
-    head = [p for p in (_pick(entry, _TITLE, used), _pick(entry, _ORG, used), _pick(entry, _PLACE, used)) if p]
-    start, end = _pick(entry, _START, used), _pick(entry, _END, used)
-    current = next((k for k in entry if _key(k) in ("current", "iscurrent", "present") and entry[k] is True), None)
-    if current:
-        used.add(current)
-        end = end or "Present"
-    dates = " – ".join(_date(d) for d in (start, end) if d) or _date(_pick(entry, _DATE, used))
-    lines = [", ".join(head) + (f" | {dates}" if dates else "")] if head or dates else []
-    for key, value in entry.items():
-        if key in used or _key(key) in ("id", "_id", "order", "position_index", "visible", "hidden"):
-            continue
-        if _key(key) in _BULLETS and isinstance(value, list):
-            lines += [f"• {line}" for item in value for line in _lines(item, section)]
-        else:
-            lines += _lines(value, section)
-    return lines
-
-
-def _contact(contact: dict[str, Any]) -> list[str]:
-    used: set[str] = set()
-    name = _pick(contact, ("name", "fullname"), used)
-    first, last = _pick(contact, ("firstname",), used), _pick(contact, ("lastname",), used)
-    lines = [name or " ".join(p for p in (first, last) if p)]
-    for key, value in contact.items():
-        if key not in used:
-            lines += _lines(value, "experience") if isinstance(value, dict) else _lines(value, "contact")
-    return [line for line in lines if line]
 
 
 # --- Rezi's real format ------------------------------------------------------------------------------------

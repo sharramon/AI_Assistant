@@ -135,7 +135,7 @@ The review is a listener's job ([D6](decisions.md#decided)): the core asks, the 
 
 ### Grants per kind of agent
 
-A grant is saved per module and **subject**: the kind of agent, not each copy. The job agent's subject is `job_search_agent`. For `task_agents` the subject is the kind: `helper_2` shares `helper`'s grant, and so does every helper launched from that kind. One section of `config/permissions.toml` per module and subject holds the fingerprint, the asked and granted keys, whether it was denied, the date, and any added keys (`Grant` in `store.py`). It changes only through the handler's calls. The file is yours (it holds your paths), so it's gitignored, and it's never read as a module's settings. If it's missing at startup and an old `data/permissions.toml` exists, the handler copies that across once (`copy_old_grants` in `store.py`) and leaves it in place.
+A grant is saved per module and **subject**: the kind of agent, not each copy. The job agent's subject is `job_search_agent`. For `task_agents` the subject is the kind: `helper_2` shares `helper`'s grant, and so does every helper launched from that kind. One section of `config/permissions.toml` per module and subject holds the fingerprint, the asked and granted keys, whether it was denied, the date, and any added keys (`Grant` in `store.py`). It changes only through the handler's calls. The file is yours (it holds your paths), so it's gitignored, and it's never read as a module's settings. An old `data/permissions.toml` isn't read.
 
 ### Messages between agents
 

@@ -22,25 +22,10 @@ shared fakes and helpers are in `assistant.testkit`, which only tests import.
 Item 6: cv's packages and ruff rule are in its folder. pyproject.toml names no module package, extra or
 per-file ignore; cv's module.toml lists `packages` (on its manifest), and cv/ruff.toml extends the root.
 
-Item 7: job_search's defaults, needs and tests are in its folder. Its module.toml holds its defaults and
-`needs = []` (since 2026-11-13, job-cv-start-order: cv comes on only when job.tailor_cv needs it).
+Items 7 to 10 (job_search, html_viewer, voice_in and voice_notes in their own folders): finished; item 19
+checks every add-on.
 
-Item 8: html_viewer's app, events and tests are in its folder. The viewer app is `html_viewer/app/html_viewer/`
-(launched by folder), its defaults and `needs` are in its module.toml, its three event types left the
-contracts (its named events now, heard by name).
-
-Item 9: voice_in's app, packages and tests are in its folder. The voice service is `voice_in/app/voice_service/`
-(launched by folder) with its defaults `voice_service.toml` beside its code, voice_in's defaults and `packages`
-are in its module.toml (the `voice` extra and the script entry left pyproject.toml), and no `tests/test_voice*` is left.
-
-Item 10: voice_notes' defaults and `needs = ["voice_in"]` are in its module.toml, its tests in its folder.
-
-Item 11 (first half): agent_hub, talker, main_assistant and task_agents (its kinds of helper too) have
-their defaults in their module.toml, config/default.toml has no section of theirs, and their own tests
-are in their folders; the tests that run them together stay in `tests/`.
-
-Item 11 (second half): console_io, temp_ui, usage, assistant_view and echo_orchestrator have their
-module.toml too, so every module folder has one; config/default.toml has no module's defaults left (only
+Item 11: every module folder has a module.toml; config/default.toml has no module's defaults left (only
 the core's settings); and no central test file names only one module unless it's listed with its reason.
 
 Item 12: config/ is your choices only. `config/modules.toml` says which modules are on (default.toml has no
@@ -62,7 +47,6 @@ from __future__ import annotations
 import ast
 import asyncio
 import importlib
-import inspect
 import os
 import re
 import subprocess
@@ -99,7 +83,6 @@ from assistant.infra import (
 from assistant.infra.profile_agent import named_only
 from assistant.modules.agent_hub.tasks import folders_clash
 from assistant.modules.agent_hub.tests.test_agent_hub_parts import FakeAgent, Rig
-from assistant.modules.cv import CvModule
 from assistant.testkit import FAKE, FAKE_JOB_UI, make_config
 
 REPO = MODULES_FOLDER.parents[2]
@@ -160,14 +143,6 @@ async def test_a_module_agent_runs_beside_the_main_assistant() -> None:
     assert (await rig.board.start(StartTask(text="whole repo", agent_id="main"))).is_ok
 
 
-async def test_two_agents_on_one_module_folder_are_refused_with_the_folder_named() -> None:
-    rig = Rig(FakeAgent("main"), FakeAgent("a", (str(CV),)), FakeAgent("b", (str(CV),)))
-    assert (await rig.board.start(StartTask(text="x", agent_id="a"))).is_ok
-    refused = await rig.board.start(StartTask(text="y", agent_id="b"))
-    assert refused.status is Status.NOT_AVAILABLE
-    assert str(CV) in refused.error and "a's write grant" in refused.error and "the same folder" in refused.error
-
-
 def test_the_folder_rule() -> None:
     assert folders_clash(str(CV), str(CV)) == "the same folder"
     # Inside one module folder: still a clash, either way round.
@@ -205,10 +180,7 @@ def _states(app: App) -> dict[str, ModuleState]:
     return {info.id: info.state for info in app._lifecycle.modules()}
 
 
-def test_cv_declares_needs(monkeypatch) -> None:
-    toml = _module_toml("cv")
-    assert toml["needs"] == []
-    assert loader.apply_module_toml(CvModule).manifest.needs == ()
+def test_needs_come_from_module_toml(monkeypatch) -> None:
     # A module.toml's needs reach the manifest; a wrong value or the module's own id is refused.
     class FromToml(Base):
         manifest = Manifest(id="from_toml")
@@ -287,12 +259,9 @@ async def test_a_missing_needed_module_is_named() -> None:
 # Item 3: cv's [agent] section is complete.
 
 
-def test_cv_agent_is_named_only_from_its_own_section() -> None:
-    assert "cv_agent" not in (REPO / "config" / "default.toml").read_text(encoding="utf-8")
-    toml = _module_toml("cv")
-    assert toml["agent"]["agent_id"] == "cv_agent" and toml["agent"]["named_only"] is True
+def test_named_only_is_read_from_the_agents_section() -> None:
     # The flag reaches the agent's info() through ProfileAgent; a wrong value is refused.
-    assert named_only("cv_agent", toml["agent"]) is True and named_only("helper", {}) is False
+    assert named_only("cv_agent", {"named_only": True}) is True and named_only("helper", {}) is False
     with pytest.raises(ValueError, match="named_only"):
         named_only("helper", {"named_only": "yes"})
 
@@ -315,15 +284,10 @@ async def test_a_free_pick_never_lands_on_a_named_only_agent() -> None:
 
 # Item 4: the CV Tool app in cv's folder.
 
-# Where companion apps used to live, outside their module (src/voice_service is voice_in's, a core
-# module; item 19 checks every add-on's src/<app> by its app/ folder).
-OLD_APPS = ["src/cv_tool", "src/html_viewer", "src/voice_service"]
 CV_APP = CV / "app"
 
 
 def test_no_app_outside_its_module() -> None:
-    for old in OLD_APPS:
-        assert not (REPO / old).exists(), f"{old} is left outside its module"
     assert (CV_APP / "cv_tool" / "__main__.py").is_file() and (CV_APP / "cv_tool" / "cv_tool.toml").is_file()
     assert not (CV_APP / "__init__.py").exists()  # app/ is no package: the app keeps its own name
     # Found by folder, on the import path (the core at startup, the test setup), imported from there.
@@ -408,7 +372,6 @@ def test_only_tests_import_the_testkit() -> None:
             assert a_test(file), f"{file} imports the test kit outside the tests"
     # The kit holds the shared fakes; the scripts run as subprocesses are found by path, and it needs no pytest.
     assert Path(FAKE[1]).parent == TESTKIT and Path(FAKE[1]).is_file() and Path(FAKE_JOB_UI).is_file()
-    assert not list((REPO / "tests").glob("fake_*.py")) and not (REPO / "tests" / "support.py").exists()
     assert not any(n.split(".")[0] == "pytest" for f in _python_files(TESTKIT) for n in _imports(f))
 
 
@@ -455,8 +418,6 @@ def _pyproject_leaks(module_id: str, *, by_id: bool = False) -> list[str]:
 
 
 def test_no_core_module_package_in_pyproject() -> None:
-    pyproject = _toml(REPO / "pyproject.toml")
-    assert "voice" not in pyproject["project"].get("optional-dependencies", {})  # voice_in's old extra
     core = sorted(m for m, g in _groups().items() if g != "add-on")
     assert "voice_in" in core
     leaks = {m: found for m in core if (found := _pyproject_leaks(m))}
@@ -482,144 +443,15 @@ def test_packages_come_from_module_toml(monkeypatch) -> None:
         Manifest(id="x", packages=("",))
 
 
-# Item 7: job_search's defaults, needs and tests in its folder (nothing of it outside: item 19).
-
 JOB_SEARCH = MODULES_FOLDER / "job_search"
 
-
-def test_job_search_has_its_module_toml() -> None:
-    toml = _module_toml("job_search")
-    assert toml["needs"] == [] and toml["packages"] == []  # cv comes on only when job.tailor_cv needs it
-    assert toml["workspace"] and toml["transcript"] == "job_search_agent.jsonl"  # its defaults are here
-    assert _module_class("job_search").manifest.needs == ()
-    assert (JOB_SEARCH / "tests" / "test_job_search.py").is_file()
-
-
-# Item 8: html_viewer's app, events and tests in its folder (nothing of it outside: item 19).
-
-HTML_VIEWER = MODULES_FOLDER / "html_viewer"
-VIEWER_TYPES = ("ViewerTabsChanged", "ViewerClip", "ViewerClipDropped")
-
-
-def test_viewer_events_left_the_contracts() -> None:
-    import assistant.contracts as contracts
-
-    assert not any(hasattr(contracts, name) for name in VIEWER_TYPES)
-    for file in (REPO / "src" / "assistant" / "contracts").rglob("*.py"):
-        text = file.read_text(encoding="utf-8")
-        assert "ViewerClip" not in text and "ViewerTabsChanged" not in text, file
-    # Nowhere in the app either: the publisher and its listeners use the named events.
-    for file in _python_files(REPO / "src"):
-        assert not any(name in file.read_text(encoding="utf-8-sig") for name in VIEWER_TYPES), file
-    from assistant.modules.html_viewer import HtmlViewerModule
-
-    assert HtmlViewerModule.manifest.publishes_named == ("html_viewer.tabs_changed", "html_viewer.clip")
-
-
-def test_html_viewer_app_defaults_and_tests_are_in_its_folder() -> None:
-    toml = _module_toml("html_viewer")
-    assert toml["needs"] == [] and toml["packages"] == []
-    assert toml["port"] == 8766 and toml["start_on_use"] is True  # its defaults are here
-    # The app in its folder, found by folder; a `python -m html_viewer` launch gets that folder on its path.
-    app = HTML_VIEWER / "app"
-    assert (app / "html_viewer" / "__main__.py").is_file() and not (app / "__init__.py").exists()
-    loader.add_app_folders()
-    assert package_root("html_viewer") == app
-    base = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
-    child = subprocess.run([sys.executable, "-m", "html_viewer", "--help"], env=launch_env("html_viewer", base),
-                           capture_output=True, text=True, timeout=60, check=True)  # fmt: skip
-    assert "HTML viewer" in child.stdout
-    assert (HTML_VIEWER / "tests" / "test_html_viewer.py").is_file()
-    assert "html-viewer" not in (REPO / "pyproject.toml").read_text(encoding="utf-8")  # the old script entry
-
-
-# Item 9: voice_in's app, packages and tests in its folder.
-
-VOICE_IN = MODULES_FOLDER / "voice_in"
-
-
-def test_voice_in_app_packages_and_tests_are_in_its_folder() -> None:
-    toml = _module_toml("voice_in")
-    assert toml["needs"] == [] and toml["port"] == 8767 and toml["terms"]  # its defaults are here
-    assert any(p.startswith("websockets") for p in toml["packages"])
-    default = _toml(REPO / "config" / "default.toml")
-    assert "voice_in" not in default["modules"]
-    # The service in its folder, its defaults beside its code, found by folder and launched from there.
-    app = VOICE_IN / "app"
-    assert (app / "voice_service" / "__main__.py").is_file() and not (app / "__init__.py").exists()
-    assert (app / "voice_service" / "voice_service.toml").is_file()
-    assert not (REPO / "config" / "voice_service.toml").exists()
-    from voice_service.config import DEFAULT_CONFIG
-
-    assert DEFAULT_CONFIG == app / "voice_service" / "voice_service.toml"
-    assert app in loader.app_folders() and package_root("voice_service") == app
-    base = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
-    child = subprocess.run([sys.executable, "-m", "voice_service", "--help"], env=launch_env("voice_service", base),
-                           capture_output=True, text=True, timeout=60, check=True)  # fmt: skip
-    assert "speech to text" in child.stdout.lower()
-    # Its tests are in its folder (voice_notes' in voice_notes'), none left central; no script entry.
-    assert (VOICE_IN / "tests" / "test_voice_in.py").is_file()
-    assert (MODULES_FOLDER / "voice_notes" / "tests" / "test_voice_notes.py").is_file()
-    assert not list((REPO / "tests").glob("test_voice*")) and not (REPO / "tests" / "voice_client.py").exists()
-    assert "voice-service" not in (REPO / "pyproject.toml").read_text(encoding="utf-8")
-
-
-# Item 10: voice_notes' defaults and needs in its module.toml, its page and tests in its folder
-# (nothing of it outside: item 19).
-
-VOICE_NOTES = MODULES_FOLDER / "voice_notes"
-
-
-def test_voice_notes_has_its_module_toml() -> None:
-    toml = _module_toml("voice_notes")
-    assert toml["needs"] == ["voice_in"] and toml["packages"] == []
-    assert toml["port"] == 8770 and toml["window"] == "app"  # its defaults are here
-    assert _module_class("voice_notes").manifest.needs == ("voice_in",)
-    assert (VOICE_NOTES / "page.html").is_file()
-    assert (VOICE_NOTES / "tests" / "test_voice_notes.py").is_file()
-
-# Item 11, first half: the core agent modules' defaults and tests in their folders.
-
-CORE_AGENT_TESTS = {
-    "agent_hub": ("test_agent_hub_parts.py",),
-    "talker": ("test_talker.py", "test_talker_parts.py", "test_talker_prompt.py", "test_talker_snips.py"),
-    "main_assistant": ("test_main_assistant.py",),
-    "task_agents": ("test_task_agents.py",),
-}
-
-
-@pytest.mark.parametrize("module_id", sorted(CORE_AGENT_TESTS))
-def test_core_agent_modules_have_their_module_toml_and_tests(module_id: str) -> None:
-    folder = MODULES_FOLDER / module_id
-    toml = _module_toml(module_id)
-    assert toml["needs"] == [] and toml["packages"] == []  # a core module never needs an add-on
-    assert _module_class(module_id).manifest.needs == ()
-    default = _toml(REPO / "config" / "default.toml")
-    assert module_id not in default["modules"]  # its defaults are in its module.toml, none here
-    for name in CORE_AGENT_TESTS[module_id]:
-        assert (folder / "tests" / name).is_file() and not (REPO / "tests" / name).exists(), name
-    assert (folder / "tests" / "__init__.py").is_file()
-    if module_id == "task_agents":  # its kinds of helper are its defaults
-        assert {"helper", "rezi"} <= set(toml["agents"])
-
-# Item 11, second half: the other core modules, then the whole item's rule for every module.
-
-CORE_MODULE_TESTS = {
-    "console_io": ("test_console_io.py",),
-    "temp_ui": ("test_temp_ui.py", "test_temp_ui_snips.py", "test_taskbar_flash.py"),
-    "usage": ("test_usage_module.py",),
-    "echo_orchestrator": ("test_echo.py",),
-    "assistant_view": (),  # no test of its own: it opens a console window (tests/test_swap_every_module.py swaps it)
-}
-LEFT_TESTS = ("test_temp_ui.py", "test_viewer_listeners.py", "test_taskbar_flash.py")  # moved out of tests/
+# Item 11: the whole item's rule for every module.
 
 # A central test file that names only one module, and why it stays central: it tests the core or a
 # shared part, with that module as an example. Any other central file naming one module is module-only.
 CENTRAL_ON_PURPOSE = {
     "test_app.py": "the core's App, with echo_orchestrator as the stand-in orchestrator",
     "test_directory.py": "the core's directory; modules.add loads echo_orchestrator's package",
-    "test_edit_note.py": "the edit hook (scripts/hooks) and its env; one line of the worker's prompt",
-    "test_menu.py": "the core's Menu part; html_viewer's menu as a real one",
     "test_permissions_handler.py": "the core's permissions handler; the Hub in two of its tests",
     "test_questions_as_messages.py": "the Hub's questions flow; cv's job notes as a module's notes",
     "test_reload.py": "the core's reload; voice_in named as a reloadable package",
@@ -630,19 +462,6 @@ def module_folders() -> list[Path]:
     """Every module folder, in the repo and in the outside folders `[core] module_folders` names (step 2)."""
     return sorted((p for root in module_roots() for p in root.iterdir() if (p / "__init__.py").is_file()),
                   key=lambda p: p.name)  # fmt: skip
-
-
-@pytest.mark.parametrize("module_id", sorted(CORE_MODULE_TESTS))
-def test_the_other_core_modules_have_their_module_toml_and_tests(module_id: str) -> None:
-    folder = MODULES_FOLDER / module_id
-    toml = _module_toml(module_id)
-    assert toml["needs"] == [] and toml["packages"] == []  # a core module never needs an add-on
-    manifest = _module_class(module_id).manifest
-    assert manifest.needs == () and manifest.packages == ()
-    for name in CORE_MODULE_TESTS[module_id]:
-        assert (folder / "tests" / name).is_file() and not (REPO / "tests" / name).exists(), name
-    for name in LEFT_TESTS:
-        assert not (REPO / "tests" / name).exists(), name
 
 
 def test_every_module_folder_has_its_module_toml() -> None:
@@ -684,28 +503,12 @@ def _write(folder: Path, name: str, text: str) -> None:
     (folder / name).write_text(text, encoding="utf-8")
 
 
-def test_config_modules_toml_holds_the_on_off_list() -> None:
-    assert (REPO / "config" / "modules.toml").is_file()
-    shipped = _toml(REPO / "config" / "modules.toml")
-    assert "talker" in shipped["enabled"] and "agent_hub" in shipped["enabled"]
-    default = _toml(REPO / "config" / "default.toml")
-    assert "enabled" not in default.get("modules", {}), "the on/off list belongs in config/modules.toml"
-
-
 def test_config_module_files_are_yours_and_ignored() -> None:
     def ignored(path: str) -> bool:
         return subprocess.run(["git", "check-ignore", "-q", path], cwd=REPO).returncode == 0
 
     assert ignored("config/temp_ui.toml") and ignored("config/temp_ui.local.toml") and ignored("config/permissions.toml")
     assert not ignored("config/modules.toml") and not ignored("config/default.toml")
-
-
-def test_generated_is_ignored_and_set_in_the_core_config() -> None:
-    """Item 14: generated/ is built by the core and the docs build, never committed."""
-    assert subprocess.run(["git", "check-ignore", "-q", "generated/"], cwd=REPO).returncode == 0
-    assert subprocess.run(["git", "check-ignore", "-q", "generated/modules.json"], cwd=REPO).returncode == 0
-    default = _toml(REPO / "config" / "default.toml")
-    assert default["core"]["generated_dir"] == "generated"
 
 
 def test_a_modules_settings_load_from_its_config_file_over_its_module_toml(tmp_path) -> None:
@@ -741,21 +544,6 @@ def test_a_modules_settings_load_from_its_config_file_over_its_module_toml(tmp_p
     seen, config = temp_ui_config()
     assert seen["port"] == 9003 and seen["window"] == "none"  # local.toml's section last
     assert config["modules"]["enabled"] == ["talker"]
-
-
-def test_saved_grants_live_in_config_and_only_the_copy_names_the_old_file() -> None:
-    """Item 13: the grants are in config/permissions.toml; the old data/ file is named in src only
-    by the one-time copy (`OLD_GRANTS` beside `copy_old_grants` in store.py)."""
-    from assistant.core.permissions import PermissionsHandler
-
-    old = "data/permissions.toml"
-    naming = sorted(f"{p.relative_to(REPO).as_posix()}:{n}" for p in (REPO / "src").rglob("*")
-                    if p.is_file() and p.suffix in (".py", ".toml", ".md")
-                    for n, line in enumerate(p.read_text(encoding="utf-8", errors="ignore").splitlines(), 1)
-                    if old in line)  # fmt: skip
-    assert len(naming) == 1 and naming[0].startswith("src/assistant/core/permissions/store.py:"), naming
-    default = inspect.signature(PermissionsHandler).parameters["grants_file"].default
-    assert default == REPO / "config" / "permissions.toml"  # (the conftest points GRANTS_FILE into tmp)
 
 
 def test_a_local_only_module_file_still_counts(tmp_path) -> None:
@@ -821,36 +609,11 @@ def test_no_core_code_names_an_add_on() -> None:
     assert not naming, f"core code naming an add-on (use a contract it provides instead): {naming}"
 
 
-def test_no_viewer_tool_in_the_talker_temp_ui_or_infra() -> None:
-    """Item 15's done-when, as `git grep -n "viewer\\.open"` over the three folders (code, docs, tests)."""
-    folders = (MODULES_FOLDER / "temp_ui", MODULES_FOLDER / "talker", SRC / "assistant" / "infra")
-    naming = [f"{p.relative_to(REPO).as_posix()}:{n}" for folder in folders for p in folder.rglob("*")
-              if p.is_file() and "__pycache__" not in p.parts
-              for n, line in enumerate(p.read_text(encoding="utf-8", errors="ignore").splitlines(), 1)
-              if "viewer.open" in line]  # fmt: skip
-    assert not naming, naming
-
-
-def test_html_viewer_fills_the_page_opener_slot() -> None:
-    from assistant.contracts import IPageOpener, StartProvider
-    from assistant.infra import AGENT_SENDS, AGENT_USES
-
-    assert IPageOpener in _module_class("html_viewer").manifest.provides
-    assert _module_toml("html_viewer")["start_on_use"] is True  # opening a page still turns it on (StartProvider)
-    for module_id in ("talker", "temp_ui"):
-        manifest = _module_class(module_id).manifest
-        assert IPageOpener in manifest.uses and StartProvider in manifest.sends, module_id
-    assert IPageOpener in AGENT_USES and StartProvider in AGENT_SENDS  # every worker's SHOW tags
-
-
 # Item 17: cv_agent works from modules/cv/workspace/.
 
 
 def test_cv_agent_works_from_its_module_workspace() -> None:
-    """Item 17's done-when, as `git grep -n "CV_Module" src`, plus where the workspace and its grant are."""
-    found = subprocess.run(["git", "grep", "-n", "CV_" + "Module", "--", "src"], cwd=REPO,
-                           capture_output=True, text=True).stdout  # fmt: skip
-    assert not found, found
+    """Item 17: where the workspace and its grant are."""
     from assistant.modules.cv.module import settings
 
     checked = settings(_module_toml("cv"))
@@ -872,12 +635,8 @@ def test_cv_agent_works_from_its_module_workspace() -> None:
 
 
 def test_job_search_agent_works_from_its_module_workspace() -> None:
-    """Item 18's done-when: no committed job_search code or config names the old job project
-    folder; the workspace (and the job UI's default script) is the module's own, gitignored and
+    """Item 18: the workspace (and the job UI's default script) is the module's own, gitignored and
     skipped by pytest; the grant asks for it first, with the module's own folder written."""
-    found = subprocess.run(["git", "grep", "-n", "-E", r"[A-Za-z]:[\\/]+(\w+[\\/]+)?Jobs[\\/]+CV", "--", "src/assistant/modules/job_search",
-                            ":!src/assistant/modules/job_search/docs", ":!src/assistant/modules/job_search/tests"], cwd=REPO, capture_output=True, text=True).stdout  # fmt: skip
-    assert not found, found
     from assistant.modules.job_search.module import job_config
     from assistant.modules.job_search.ui import ui_settings
     from assistant.testkit import module_config

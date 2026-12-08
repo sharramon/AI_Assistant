@@ -20,7 +20,6 @@ from assistant.contracts import (
     TaskState,
     TaskUpdated,
 )
-from assistant.core.callers import RESERVED_AGENT_IDS, Callers
 from assistant.modules.agent_hub.focus import Focus
 from assistant.modules.agent_hub.module import AgentHubModule, menu
 from assistant.modules.agent_hub.tasks import TaskBoard
@@ -132,19 +131,6 @@ async def test_the_focus_falls_back_to_the_coordinator_when_its_agent_is_gone() 
     assert (await rig.focus.set(SetFocus(agent_id="ghost"))).status is Status.INVALID_ARGUMENTS
 
 
-async def test_agent_names_claims_once_and_offers_a_free_id() -> None:
-    names = Callers(lambda: ["agent_hub"], reserved=RESERVED_AGENT_IDS | {"main"})
-    assert (await names.claim("scout", "task_agents")).is_ok
-    assert (await names.claim("scout", "task_agents")).is_ok  # a repeat claim by its holder
-    taken = await names.claim("scout", "job_search")
-    assert taken.status is Status.INVALID_ARGUMENTS and "is free" in taken.error
-    assert await names.check("agent_hub", "x") and await names.check("main", "x")  # a module, reserved
-    names.release("scout", "job_search")  # not the holder: kept
-    assert names.taken() == {"scout": "task_agents"}
-    names.release("scout", "task_agents")
-    assert names.taken() == {}
-
-
 async def test_the_talkers_answer_and_mode_items_check_their_caller() -> None:
     helper = FakeAgent("helper")
     rig = Rig(FakeAgent("main"), helper)
@@ -172,20 +158,3 @@ async def test_the_talkers_answer_and_mode_items_check_their_caller() -> None:
     assert auto.status is Status.NOT_AVAILABLE and helper.modes == []
     assert (await menu.call(hub, "hub.mode", {"agent_id": "helper", "mode": "manual"}, caller="talker")).is_ok
     assert helper.modes == [PermissionMode.MANUAL]
-
-
-# --- its defaults in its module.toml ---
-
-
-def test_its_defaults_are_in_its_module_toml_under_the_apps_section() -> None:
-    from assistant.core import App
-    from assistant.testkit import module_config
-
-    defaults = module_config("agent_hub")
-    assert defaults["needs"] == [] and defaults["packages"] == []
-    # the same as the old [modules.agent_hub] in config/default.toml (the rest were comments)
-    assert {k: v for k, v in defaults.items() if k not in ("needs", "packages")} == {
-        "coordinator": "main_assistant", "max_extra_agents": 3}
-    assert AgentHubModule.manifest.needs == ()
-    app = App([AgentHubModule], {"modules": {"enabled": [], "agent_hub": {"max_extra_agents": 1}}, "core": {}})
-    assert app._config_of("agent_hub") == {**defaults, "max_extra_agents": 1}  # yours wins, the rest unchanged

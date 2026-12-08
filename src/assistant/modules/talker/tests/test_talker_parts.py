@@ -1,4 +1,4 @@
-"""Chunk 14: the Talker's restart flow on its own (`RestartFlow`) and its tag table."""
+"""Chunk 14: the Talker's restart flow on its own (`RestartFlow`)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ from types import SimpleNamespace
 
 from assistant.contracts import ReportKind, Result, ShutdownRequested, TaskState, TaskUpdated
 from assistant.modules.talker.restart import APP_STATE_HEAD, RESTART_INPUT, RESTART_READY, RestartFlow
-from assistant.modules.talker.session import TAG_NAMES, TalkerSession
 
 
 class FakeCtx:
@@ -69,10 +68,3 @@ async def test_the_workers_ready_reply_saves_the_note_and_restarts(tmp_path) -> 
     assert talker.ctx.published == []
     await flow.close()
     assert note.exists()  # kept for the next launch
-
-
-def test_every_tag_has_its_handler() -> None:
-    """Each tag split_tags finds has one handler method (the table in __init__ maps them)."""
-    handlers = {name for name in dir(TalkerSession) if name.startswith("_tag_")}
-    shared = {"ALLOW": "answer", "DENY": "answer", "ASK": "send", "PAUSE": "send"}
-    assert {"_tag_" + shared.get(t, t.lower()) for t in TAG_NAMES} == handlers

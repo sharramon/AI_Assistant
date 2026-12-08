@@ -6,6 +6,10 @@ Every App builds the core's permissions handler. Here its grants file is in tmp,
 Deny after 2 s instead of 10 minutes, and no review task is started unless a test's config names
 a reviewer. Tests that need a module on pre-grant its list (`assistant.testkit.pre_grant`) or answer the card.
 
+A companion app's ping waits 0.2 s here, not 1 s (`app_kit.companion.PING_TIMEOUT`): a module that
+asks whether its app already runs (cv, job_search, html_viewer) finds nothing listening in a test,
+and on Windows that failed connect lasts the whole timeout, once per app start.
+
 The core modules' defaults are in their `module.toml` files, which every App merges under a test's
 config. Two of them name files in the repo: the agents' transcripts (under the default `logs` dir)
 and the Talker's `restart_note` (deleted at a plain stop). Here an App without a log session and
@@ -22,6 +26,7 @@ plain `pytest` (its `testpaths`) collects their tests too. Unset: only the repo'
 
 import pytest
 
+from app_kit import companion
 from assistant.core import app as core_app
 from assistant.core import loader
 from assistant.core.loader import add_app_folders
@@ -42,10 +47,14 @@ def pytest_configure(config) -> None:
 @pytest.fixture(autouse=True)
 def _permissions_for_tests(tmp_path, monkeypatch):
     monkeypatch.setattr(handler, "GRANTS_FILE", tmp_path / "permissions.toml")
-    monkeypatch.setattr(handler, "OLD_GRANTS_FILE", tmp_path / "old-data" / "permissions.toml")  # never the repo's
     monkeypatch.setattr(handler, "ANSWER_TIMEOUT", 2.0)
     monkeypatch.setattr(handler, "REVIEW_TIMEOUT", 2.0)
     monkeypatch.setattr(handler, "REVIEWER", "")
+
+
+@pytest.fixture(autouse=True)
+def _short_ping(monkeypatch):
+    monkeypatch.setattr(companion, "PING_TIMEOUT", 0.2)
 
 
 @pytest.fixture(autouse=True)

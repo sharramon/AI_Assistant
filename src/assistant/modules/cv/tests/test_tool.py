@@ -12,17 +12,15 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from pydantic import ValidationError
 
 from assistant.contracts import AgentNotice, DeliverMessage, InvokeTool, ResponseReady, Result, Status
-from assistant.modules.cv.content import CvContent
+from assistant.modules.cv.content import SECTIONS, CvContent
 from assistant.modules.cv.data import CvRequest
 from assistant.modules.cv.job_start import JobStart, JobStartError
-from assistant.modules.cv.order import SectionOrder
 from assistant.modules.cv.reply import reply_text
 from assistant.modules.cv.submit_watch import SubmitWatch
 from assistant.modules.cv.tests.pdf_fixture import write_pdf
-from assistant.modules.cv.tests.test_worker import CV, DEFAULTS, app_with, cv_module
+from assistant.modules.cv.tests.test_worker import CV, app_with, cv_module
 from assistant.modules.cv.tool import CvTool, tool_content, tool_settings
 
 RICH = CvContent(sections={
@@ -40,8 +38,9 @@ RICH = CvContent(sections={
 def test_the_content_comes_in_the_apps_shape():
     content, left_out = tool_content(RICH)
     assert content["name"] == "Ada Lovelace"
-    assert content["contact"][:2] == ["(949) 555-0100", "ada@example.com"]
-    assert content["contact"][2] == {"text": "linkedin.com/in/ada", "href": "https://www.linkedin.com/in/ada", "visible": True}
+    assert content["contact"] == [  # the two-line header: details, then the links
+        ["(949) 555-0100", "ada@example.com", "London, UK"],
+        [{"text": "linkedin.com/in/ada", "href": "https://www.linkedin.com/in/ada", "visible": True}]]
     assert content["summary"] == "Engineer who wrote the first program."
     assert content["skills"] == [["Languages", "C#, Python"], ["Simulation", "Isaac Sim"]]
     assert content["experience"] == [
@@ -53,6 +52,17 @@ def test_the_content_comes_in_the_apps_shape():
     assert left_out == ["projects"]
 
 
+def test_a_bullet_separated_contact_splits_into_details_then_clickable_short_links():
+    cv = CvContent(sections={"contact": (
+        "Ada Lovelace", "Engineer • (949) 555-0100 • ada@example.com • linkedin.com/in/ada • ada.github.io • London, UK")})
+    contact = tool_content(cv)[0]["contact"]
+    assert contact[0] == ["Engineer", "(949) 555-0100", "ada@example.com", "London, UK"]  # the headline leads line one
+    assert contact[1] == [{"text": "linkedin.com/in/ada", "href": "https://www.linkedin.com/in/ada", "visible": True},
+                          {"text": "ada.github.io", "href": "https://ada.github.io", "visible": True}]  # fmt: skip
+    no_links = tool_content(CvContent(sections={"contact": ("Ada", "ada@example.com | London")}))[0]["contact"]
+    assert no_links == [["ada@example.com", "London"]]  # no links: one line
+
+
 def test_the_tool_settings_are_checked():
     checked = tool_settings({}, "C:/CV", "C:/rules", "C:/home")
     assert checked == {"host": "127.0.0.1", "port": 8771, "data_dir": str(Path("C:/home/cv_tool")),
@@ -61,13 +71,6 @@ def test_the_tool_settings_are_checked():
     for bad, reason in (({"host": "0.0.0.0"}, "this machine"), ({"port": 0}, "port"), ("x", "table")):
         with pytest.raises(ValueError, match=reason):
             tool_settings(bad, "", "", "")
-
-
-def test_the_request_names_the_pick_or_leaves_it_to_the_user():
-    base = {"company": "A", "role": "B", "jd_text": "C", "base_cv": "CV_Test_A.pdf"}
-    assert CvRequest(**base).tool is None and CvRequest(**base, tool="Rezi").tool == "Rezi"
-    with pytest.raises(ValidationError):
-        CvRequest(**base, tool="Word")
 
 
 # --- the rules folder ------------------------------------------------------------------------------------
@@ -89,7 +92,7 @@ def test_every_job_loads_the_rules_folder_then_the_facts(tmp_path):
     assert [s.path.name for s in start.load_skills()] == ["SKILL.md", "a-order.md", "b-nine-pt.md", "confirmed_facts.json"]
     (folder / "rules" / "c-new.md").write_text("A new rule.", encoding="utf-8")  # no reload needed
     assert "c-new.md" in [s.path.name for s in start.load_skills()]
-    base = write_pdf(CV, SectionOrder.from_config(DEFAULTS).usual, tmp_path / "CV" / "CV_Test_A.pdf")
+    base = write_pdf(CV, SECTIONS, tmp_path / "CV" / "CV_Test_A.pdf")
     _, block = start.prepare(CvRequest(company="A", role="B", jd_text="C", base_cv=str(base)))
     assert "Body text at least 9 pt." in block and "cv.open_tool" in block and '"isaac"' in block
     (folder / "SKILL.md").unlink()
@@ -107,6 +110,7 @@ class FakeTool:
         self.calls: list[tuple[str, str, dict]] = []
         self.result: dict = {"ready": False, "submitted": None}
         self.small: list = []
+        self.reused = False  # /api/job/import: the folder's job was already in the app
         self.status: dict = {"tool": "", "content": {}}
         self.submitted: list = []  # /api/submitted
         self.events: queue.Queue = queue.Queue()  # /api/events; None ends the stream
@@ -121,7 +125,7 @@ class FakeTool:
                 q = {k: v[0] for k, v in parse_qs(u.query).items()}
                 fake.calls.append((self.command, u.path, body or q))
                 answer = {"/api/ping": {"app": "cv_tool"},
-                          "/api/job/import": {"job_id": "j1", "tool": body.get("tool", "")},
+                          "/api/job/import": {"job_id": "j1", "tool": body.get("tool", ""), "reused": fake.reused},
                           "/api/window": {"opened": True, "raised": False},
                           "/api/job/status": {"id": q.get("id"), **fake.status},
                           "/api/round": {"job_id": body.get("job_id"), "pdf": "x.pdf", "small_text": fake.small},
@@ -172,7 +176,7 @@ async def test_the_items_open_a_job_and_drive_the_cv_tool(tmp_path):
     try:
         module = cv_module(app)
         module.tool = CvTool(None, module.settings["tool"] | {"port": fake.port}, module.settings["work_dir"])
-        base = write_pdf(CV, SectionOrder.from_config(DEFAULTS).usual, tmp_path / "CV" / "CV_Test_A.pdf")
+        base = write_pdf(CV, SECTIONS, tmp_path / "CV" / "CV_Test_A.pdf")
         job, _ = module._job_start.prepare(CvRequest(company="A", role="B", jd_text="Python", base_cv=str(base),
                                                      tool="Rezi"))  # fmt: skip
 
@@ -184,6 +188,13 @@ async def test_the_items_open_a_job_and_drive_the_cv_tool(tmp_path):
         assert path == "/api/job/import" and body["jd_text"] == "Python" and body["base_cv"] == job.base_cv_copy
         assert body["content"]["experience"][0]["bullets"] == ["Wrote the first program."]
         assert api[1][1] == "/api/window" and api[1][2] == {"job": "j1"}
+        assert opened.value["reused"] is False and body["work_dir"] == job.work_dir  # the app finds the job by it
+
+        fake.reused = True  # the same folder again: the app's job is reused, and no unplaced text to ask about
+        again = await call(app, "cv.open_tool", job_dir=job.work_dir)
+        assert again.status is Status.OK and again.value["job_id"] == "j1" and again.value["reused"] is True
+        assert again.value["unplaced"] == [] and again.value["left_out"] == []
+        fake.reused = False
 
         outside = await call(app, "cv.open_tool", job_dir=str(tmp_path))
         assert outside.status is Status.INVALID_ARGUMENTS and "work folder" in outside.error
@@ -226,7 +237,7 @@ async def test_the_submit_reaches_the_asking_agent_once_by_its_id(tmp_path):
     try:
         module = cv_module(app)
         module.tool = CvTool(None, module.settings["tool"] | {"port": fake.port}, module.settings["work_dir"])
-        base = write_pdf(CV, SectionOrder.from_config(DEFAULTS).usual, tmp_path / "CV" / "CV_Test_A.pdf")
+        base = write_pdf(CV, SECTIONS, tmp_path / "CV" / "CV_Test_A.pdf")
         job, _ = module._job_start.prepare(CvRequest(company="A", role="B", jd_text="Python", base_cv=str(base),
                                                      reply_to="job_search_agent"))  # fmt: skip
         fake.result = {"ready": True, "work_dir": job.work_dir, "small_text": [],
@@ -288,7 +299,7 @@ async def test_the_submit_watch_delivers_live_submits_and_only_reminds_missed_on
     try:
         module = cv_module(app)
         watched_tool(module, fake, seen)
-        base = write_pdf(CV, SectionOrder.from_config(DEFAULTS).usual, tmp_path / "CV" / "CV_Test_A.pdf")
+        base = write_pdf(CV, SECTIONS, tmp_path / "CV" / "CV_Test_A.pdf")
         job, _ = module._job_start.prepare(CvRequest(company="A", role="B", jd_text="Python", base_cv=str(base),
                                                      reply_to="job_search_agent"))  # fmt: skip
         fake.result = {"ready": True, "work_dir": job.work_dir, "small_text": [{"text": "tiny", "size": 8.0}],
@@ -357,7 +368,7 @@ async def test_the_send_to_rezi_click_tells_cv_agent_once_and_submit_stays_the_s
             return await real_send(command, timeout)
 
         monkeypatch.setattr(module._ctx, "send", send)
-        base = write_pdf(CV, SectionOrder.from_config(DEFAULTS).usual, tmp_path / "CV" / "CV_Test_A.pdf")
+        base = write_pdf(CV, SECTIONS, tmp_path / "CV" / "CV_Test_A.pdf")
         job, _ = module._job_start.prepare(CvRequest(company="A", role="B", jd_text="Python", base_cv=str(base),
                                                      reply_to="job_search_agent"))  # fmt: skip
         await module.start()

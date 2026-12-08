@@ -3,11 +3,11 @@ gets only cv.task and cv.read_result, and cv.task starts cv_agent itself (no coo
 The caller is set by the core, as the module door does after checking an agent's token."""
 
 from assistant.contracts import GetTaskStatus, Status
+from assistant.modules.cv.content import SECTIONS
 from assistant.modules.cv.handoff import read_request
-from assistant.modules.cv.order import SectionOrder
 from assistant.modules.cv.tests.pdf_fixture import write_pdf
 from assistant.modules.cv.tests.test_handoff import JD, use
-from assistant.modules.cv.tests.test_worker import CV, DEFAULTS, app_with
+from assistant.modules.cv.tests.test_worker import CV, app_with
 
 JOB_AGENT = "job_search_agent"
 
@@ -18,7 +18,7 @@ async def test_the_job_agent_is_refused_the_workers_items_and_a_free_pick_skips_
     try:
         for name, args in (("cv.open_tool", {"job_dir": str(tmp_path)}), ("cv.tool_round", {"job_id": "j1"}),
                            ("cv.tool_status", {"job_id": "j1"}), ("cv.check_fonts", {"job_id": "j1"}),
-                           ("cv.build", {"company": "Acme"}), ("cv.read", {"pdf": "x.pdf"}),
+                           ("cv.read", {"pdf": "x.pdf"}),
                            ("rezi.write_resume", {"resume": {"name": "x"}}), ("rezi.list_resumes", {}),
                            ("rezi.sign_in", {})):  # fmt: skip
             refused = await use(app, name, caller=JOB_AGENT, **args)
@@ -36,7 +36,7 @@ async def test_the_job_agent_is_refused_the_workers_items_and_a_free_pick_skips_
 
 
 async def test_cv_task_starts_cv_agent_itself_and_refuses_while_it_works_on_another_job(tmp_path):
-    base = write_pdf(CV, SectionOrder.from_config(DEFAULTS).usual, tmp_path / "CV" / "CV_Test_Base.pdf")
+    base = write_pdf(CV, SECTIONS, tmp_path / "CV" / "CV_Test_Base.pdf")
     app = app_with(tmp_path)
     await app.start()
     try:
@@ -56,7 +56,7 @@ async def test_cv_task_starts_cv_agent_itself_and_refuses_while_it_works_on_anot
 
 async def test_a_hand_off_module_sends_cv_task_for_its_agent_and_nobody_else_may_name_one(tmp_path):
     # job_search's job.tailor_cv: the module is the caller, its agent the asker (reply_to).
-    base = write_pdf(CV, SectionOrder.from_config(DEFAULTS).usual, tmp_path / "CV" / "CV_Test_Base.pdf")
+    base = write_pdf(CV, SECTIONS, tmp_path / "CV" / "CV_Test_Base.pdf")
     app = app_with(tmp_path)
     await app.start()
     try:

@@ -34,10 +34,3 @@ def test_a_bad_packages_list_is_refused(tmp_path):
     write(tmp_path / "one", 'packages = "fastapi"')
     with pytest.raises(SystemExit, match="packages must be a list"):
         script().module_packages([tmp_path])
-
-
-def test_the_repo_modules_packages_are_found():
-    """The packages CI installs include the ones the cv and voice_in tests import."""
-    found = script().module_packages([ROOT / "src" / "assistant" / "modules"])
-    for name in ("httpx2", "mcp", "fastapi", "uvicorn"):
-        assert any(p.startswith(name) for p in found), name

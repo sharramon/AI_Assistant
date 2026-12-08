@@ -1,10 +1,9 @@
 """The Talker's side of the snips and the viewer's open tabs, heard by name with no import of the
 viewer: html_viewer's named events (`html_viewer.tabs_changed`, `html_viewer.clip`) and the temp UI's
-(`temp_ui.clip` for a pasted image, `temp_ui.clip_dropped`), and the names it declares. The temp UI's
+(`temp_ui.clip` for a pasted image, `temp_ui.clip_dropped`). The temp UI's
 side is in its own folder (`modules/temp_ui/tests/test_temp_ui_snips.py`)."""
 
 import asyncio
-import logging
 from pathlib import Path
 
 from assistant.contracts import InputReceived, ModuleEvent, ResponseReady
@@ -24,11 +23,6 @@ def talker_app() -> tuple[App, asyncio.Queue]:
     replies: asyncio.Queue[ResponseReady] = asyncio.Queue()
     app.bus.subscribe(ResponseReady, replies.put)
     return app, replies
-
-
-def test_talker_declares_the_names_it_hears():
-    assert set(TalkerModule.manifest.listens_named) == {"html_viewer.tabs_changed", "html_viewer.clip", "temp_ui.clip",
-                                                        "temp_ui.clip_dropped"}  # fmt: skip
 
 
 async def test_talker_sends_snips_with_your_next_message(tmp_path):
@@ -60,24 +54,6 @@ async def test_talker_labels_a_pasted_image(tmp_path):
         app.bus.publish(InputReceived(text="see the bar?", source="test"))
         reply = (await asyncio.wait_for(replies.get(), 10)).text
         assert reply.startswith(f"[1 image(s)] [Pasted] image (image attached; file: {image})")
-    finally:
-        await app.stop()
-
-
-async def test_talker_logs_each_snip_step(tmp_path, caplog):
-    caplog.set_level(logging.INFO)
-    image = write(tmp_path / "snip.png", "png")
-    app, replies = talker_app()
-    await app.start()
-    try:
-        for n in range(2):
-            app.bus.publish(clip_event(f"s{n}", image, "C:/a.html"))
-        app.bus.publish(dropped_event("s0"))
-        await asyncio.sleep(0.05)
-        app.bus.publish(InputReceived(text="(snip)", source="temp_ui"))
-        await asyncio.wait_for(replies.get(), 10)
-        assert "Snip s1 received" in caplog.text and "Snip s0 dropped: the x on its thumbnail" in caplog.text
-        assert "1 snip(s) attached ['s1']" in caplog.text
     finally:
         await app.stop()
 

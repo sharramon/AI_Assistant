@@ -25,7 +25,10 @@ jobs:
       # Every module's own packages (`packages` in its module.toml), so each module's tests can import
       # what it needs. The voice service tests never open a mic or load a model.
       - run: python scripts/install_module_packages.py
-      - run: python -m pytest
+      - run: python -m pytest --junitxml=junit.xml
+      # Fails on code only tests still name and on tripwire tests whose note is archived; lists the
+      # slow tests without failing (the `tests` skill).
+      - run: python scripts/test_audit.py --junit junit.xml
 
   checks:
     name: Lint and docs

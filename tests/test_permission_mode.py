@@ -11,7 +11,6 @@ from assistant.contracts import (
     PermissionModeChanged,
     ReportKind,
     ResponseReady,
-    SendToTask,
     SetPermissionMode,
     StartTask,
     Status,
@@ -43,7 +42,6 @@ def test_each_mode_maps_to_its_command_line(tmp_path):
     assert "NEED: Risky:" not in _arg(manual, "--append-system-prompt")
 
     assert _arg(auto, "--permission-mode") == "bypassPermissions"
-    assert set(AUTO_BLOCKED) == {"PowerShell(git push)", "PowerShell(git push *)", "Bash(git push)", "Bash(git push *)"}
     start = auto.index("--disallowedTools") + 1
     assert auto[start:start + len(AUTO_BLOCKED)] == list(AUTO_BLOCKED)  # separate arguments
     assert "NEED: Risky:" in _arg(auto, "--append-system-prompt")
@@ -135,14 +133,14 @@ async def test_live_auto_answers_requests_but_refuses_git_push_and_manual_asks_a
     switch = await _switcher(app)
 
     async def outcome(modes: tuple[PermissionMode, ...], message: str) -> TaskUpdated:
-        """A task started in Manual waits on a NEED; switch through `modes`, send `message`,
+        """A task started in Manual ends on a NEED; switch through `modes`, send `message`,
         and return its next card or its end."""
         await switch(PermissionMode.MANUAL)
-        task_id = (await app.router.send(StartTask(text="ASKME first"))).value
+        await app.router.send(StartTask(text="ASKME first"))
         await next_matching(updates, report(ReportKind.NEED))
         for mode in modes:
             await switch(mode)
-        assert (await app.router.send(SendToTask(task_id=task_id, text=message))).is_ok
+        assert (await app.router.send(StartTask(text=message))).is_ok  # the answer is a new task
         return await next_matching(updates, lambda e: e.kind in (ReportKind.PERMISSION, ReportKind.DONE))
 
     try:

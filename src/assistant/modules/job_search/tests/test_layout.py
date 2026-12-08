@@ -29,12 +29,6 @@ def test_its_agent_skips_the_repo_claude_md_only(tmp_path) -> None:
     assert (Path(checked["workspace"]) / "CLAUDE.md").as_posix() not in excludes  # its project's CLAUDE.md loads
 
 
-def test_unset_the_agent_stays_in_its_module_workspace() -> None:
-    checked = job_config(module_config("job_search"))
-    assert Path(checked["workspace"]) == FOLDER / "workspace" and "data_folder" not in checked
-    assert not copy_job_data(module_config("job_search"))  # nothing set: nothing copied
-
-
 def test_a_data_folder_is_its_workspace(tmp_path) -> None:
     checked = job_config(module_config("job_search", {"data_folder": str(tmp_path / "jobs")}))
     assert Path(checked["workspace"]) == (tmp_path / "jobs").resolve() and "data_folder" not in checked
@@ -43,6 +37,7 @@ def test_a_data_folder_is_its_workspace(tmp_path) -> None:
 
 
 def test_the_first_use_copies_and_keeps_the_paths_file_true(tmp_path) -> None:
+    assert not copy_job_data(module_config("job_search"))  # no data folder set: nothing copied
     old, data = tmp_path / "repo" / "job_search" / "workspace", tmp_path / "jobs"
     (old / "Recruiters" / "docs").mkdir(parents=True)
     (old / "Recruiters" / "docs" / "queue.md").write_text("mine", encoding="utf-8")

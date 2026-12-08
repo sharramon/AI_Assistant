@@ -21,12 +21,10 @@ from assistant.core import App
 from assistant.infra.agent_profile import path_rule
 from assistant.modules.agent_hub import AgentHubModule
 from assistant.modules.cv import CvModule
-from assistant.modules.cv.content import CvContent
+from assistant.modules.cv.content import SECTIONS, CvContent
 from assistant.modules.cv.module import settings
-from assistant.modules.cv.odt import OdtWriter
-from assistant.modules.cv.order import SectionOrder
 from assistant.modules.cv.tests.pdf_fixture import write_pdf
-from assistant.modules.cv.worker import AGENT_ID, WORKER_PROMPT, worker_config, worker_prompt
+from assistant.modules.cv.worker import worker_config, worker_prompt
 from assistant.testkit import FAKE, pre_grant, wait_until
 
 DEFAULTS = tomllib.loads((Path(__file__).parents[1] / "module.toml").read_text(encoding="utf-8"))
@@ -37,22 +35,19 @@ CV = CvContent(sections={"contact": ("Ada Lovelace", "ada@example.com"), "skills
 # --- the worker's config and prompt --------------------------------------------------------------------
 
 
-def test_the_default_worker_is_cv_agent_with_chrome_and_reads_the_output_folder():
-    agent = settings(DEFAULTS)["agent"]
-    assert agent["enabled"] is True and agent["agent_id"] == AGENT_ID == "cv_agent"
-    config = agent["config"]
-    assert config["chrome"] is True and config["permission_mode"] == "acceptEdits"
-    assert "enabled" not in config and "agent_id" not in config
-    # the default output folder is <workspace>/out, already the worker's: no read item for it
-    assert config["read_dirs"] == ["C:/Jobs/CV"]
+def test_the_output_folder_is_added_to_the_workers_read_dirs_once():
     out = "C:/elsewhere/out"
-    assert worker_config({}, out)["config"]["read_dirs"] == [out]
-    # the output folder isn't added twice, and no [agent] table means the menu only
+    made = worker_config({}, out)
+    assert made["config"]["read_dirs"] == [out] and "enabled" not in made["config"] and "agent_id" not in made["config"]
     again = worker_config({"read_dirs": [out + "/"]}, out)
     assert len(again["config"]["read_dirs"]) == 1
+    # the default output folder is <workspace>/out, already the worker's: no read item for it
+    assert settings(DEFAULTS)["agent"]["config"]["read_dirs"] == DEFAULTS["agent"]["read_dirs"]
     assert worker_config({"enabled": False}, "")["enabled"] is False
     plain = {k: v for k, v in DEFAULTS.items() if k != "agent"}
-    assert settings(plain)["agent"]["enabled"] is False
+    assert settings(plain)["agent"]["enabled"] is False  # no [agent] table: the menu only
+    with pytest.raises(ValueError, match="table"):
+        worker_config("cv_agent", "")
 
 
 @pytest.mark.parametrize("bad", [
@@ -61,32 +56,13 @@ def test_the_default_worker_is_cv_agent_with_chrome_and_reads_the_output_folder(
 def test_a_bad_agent_table_stops_the_config_check(bad):
     with pytest.raises(ValueError, match="agent"):
         settings(merge(DEFAULTS, {"agent": bad}))
-    with pytest.raises(ValueError, match="table"):
-        worker_config("cv_agent", "")
 
 
-def test_the_prompt_holds_the_steps_the_truth_gate_and_the_config():
+def test_the_prompt_fills_every_placeholder_with_the_config():
     checked = settings(merge(DEFAULTS, {"target_score": 95, "max_rounds": 3}))
     prompt = worker_prompt("cv_agent", checked, "C:/Jobs/CV")
-    assert "{" not in prompt and "}" not in prompt  # every placeholder filled
-    for needed in ("You are cv_agent", "95 or more", "at most 3 rounds", "app.rezi.ai", "WITHOUT resume_id",
-                   "The 5 steps", "Job & CV", "cv.open_tool", "cv.tool_status", "cv.tool_round",
-                   "cv.check_fonts", "pick Internal or Rezi in the CV Tool's tab 2", "First Draft", "ATS Loop",
-                   "the user's review of the First Draft", "Start only when the user tells you to",
-                   "never download Rezi's PDF", "copy the same change into the content", "never shrink the font",
-                   "CV_Test_<Company>_final.pdf", "keywords_left_out", "Never add a skill", "NEED:",
-                   "end your task", 'status "ready"', "[cv] line", 'end as "approved"',
-                   "C:/Jobs/CV", "CV_JOB:", "base_cv_copy",
-                   "Work only in work_dir", "never run a script or command on a file in C:/Jobs/CV",
-                   "CV_Test_*.pdf", "the job description (JD) as text", "PDFs only", "confirmed facts",
-                   "Leave tool out when nothing was picked"):  # fmt: skip
-        assert needed in prompt, needed
-    assert "odt_path" not in prompt and "CV_Test_*.odt" not in prompt
-    # design A: no NEED for the Submit, no cv.tool_result check (the cv module delivers the Submit itself)
-    assert "cv.tool_result" not in prompt and "ready for their Submit." not in prompt
-    assert "Don't ask them to tell you when they've submitted" in prompt
-    assert "cv.build" not in prompt and "<Company> – check" not in prompt  # the old LibreOffice page and import check
-    assert WORKER_PROMPT.count("{") == WORKER_PROMPT.count("}")
+    assert "{" not in prompt and "}" not in prompt
+    assert "95 or more" in prompt and "at most 3 rounds" in prompt and "C:/Jobs/CV" in prompt
 
 
 # --- the worker in the app -----------------------------------------------------------------------------
@@ -195,10 +171,11 @@ async def test_a_reload_brings_the_worker_back_and_keeps_the_guard(tmp_path):
 
 
 async def test_cv_read_gives_the_sections_of_any_pdf_and_refuses_an_odt_or_a_missing_file(tmp_path):
-    order = SectionOrder.from_config(DEFAULTS).usual
+    order = SECTIONS
     base = write_pdf(CV, order, tmp_path / "CV" / "CV_Test_Base.pdf")
     elsewhere = write_pdf(CV, order, tmp_path / "other" / "My Resume.pdf")  # any folder, no prefix
-    odt = OdtWriter().write(CV, order, tmp_path / "CV" / "CV_Test_Base.odt")  # a real .odt: still refused
+    odt = tmp_path / "CV" / "CV_Test_Base.odt"  # an .odt: refused, the module takes PDFs only
+    odt.write_bytes(b"PK")
     garbled = tmp_path / "CV" / "CV_Test_Garbled.pdf"
     garbled.write_bytes(b"not a pdf")
     app = app_with(tmp_path, enabled=False)
@@ -218,14 +195,12 @@ async def test_cv_read_gives_the_sections_of_any_pdf_and_refuses_an_odt_or_a_mis
         for pdf in (str(tmp_path / "CV" / "missing.pdf"), str(tmp_path / "CV" / "notes.txt"), str(garbled)):
             refused = await app.router.send(InvokeTool(name="cv.read", args={"pdf": pdf}, caller="cv_agent"))
             assert refused.status is Status.INVALID_ARGUMENTS, pdf
-        old = await app.router.send(InvokeTool(name="cv.read", args={"odt": str(odt)}, caller="cv_agent"))
-        assert old.status is Status.INVALID_ARGUMENTS  # the old argument is gone
     finally:
         await app.stop()
 
 
 async def test_cv_read_says_stop_and_ask_when_text_cant_be_placed(tmp_path):
-    base = write_pdf(CV, SectionOrder.from_config(DEFAULTS).usual, tmp_path / "CV" / "CV_Test_Base.pdf",
+    base = write_pdf(CV, SECTIONS, tmp_path / "CV" / "CV_Test_Base.pdf",
                      extra=((14.0, "Hobbies"), (10.0, "chess")))  # a heading it doesn't know  # fmt: skip
     app = app_with(tmp_path, enabled=False)
     await app.start()

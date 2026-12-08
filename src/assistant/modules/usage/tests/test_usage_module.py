@@ -1,12 +1,11 @@
-"""The usage module on its own: its `module.toml` (no defaults, needs nothing) and its menu
-(`usage.total`, `usage.agents`, `usage.mine`). The tallies with other parts (ClaudeSession, the
-UsageLedger, the Hub, the temp UI, the Talker) are tested centrally (`tests/test_usage.py`).
-Uses only the shared test kit."""
+"""The usage module on its own: its menu (`usage.total`, `usage.agents`, `usage.mine`). The tallies
+with other parts (ClaudeSession, the UsageLedger, the Hub, the temp UI, the Talker) are tested
+centrally (`tests/test_usage.py`). Uses only the shared test kit."""
 
 from assistant.contracts import InvokeTool, SessionUsage
 from assistant.core import App
 from assistant.modules.usage import UsageModule
-from assistant.testkit import module_config, wait_until
+from assistant.testkit import wait_until
 
 SUB_ID = "main_assistant/general-purpose #a1b2"
 
@@ -19,10 +18,6 @@ def usage(agent_id: str, tokens: int = 0, **extra) -> SessionUsage:
 def usage_app() -> App:
     return App([UsageModule], {"modules": {"enabled": ["usage"]}, "core": {}})
 
-
-def test_its_module_toml_has_no_defaults_and_needs_nothing():
-    assert module_config("usage") == {"needs": [], "packages": []}  # a core module never needs an add-on
-    assert UsageModule.manifest.needs == ()
 
 async def test_usage_menu_answers_total_agents_and_the_callers_own():
     app = usage_app()

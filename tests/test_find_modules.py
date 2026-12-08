@@ -6,10 +6,9 @@ import uuid
 
 import pytest
 
-from assistant.core import App, find_modules
+from assistant.core import find_modules
 from assistant.core.loader import LoadError, check_folder, find_module_class
 from assistant.infra import module_roots
-from assistant.testkit import make_config
 
 GOOD = """
 from assistant.contracts import Manifest, ModuleProtocol
@@ -74,7 +73,3 @@ def test_every_real_module_folder_is_found():
     # The repo's folder and the outside ones [core] module_folders names (the conftest adds them).
     folders = sorted(p.name for root in module_roots() for p in root.iterdir() if (p / "__init__.py").is_file())
     assert [cls.manifest.id for cls in find_modules()] == folders
-
-
-def test_the_app_runs_from_what_it_found():
-    App(find_modules(), make_config("echo_orchestrator", "console_io"))  # validates without raising

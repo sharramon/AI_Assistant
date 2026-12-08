@@ -224,8 +224,8 @@ async def test_modules_reload_takes_now_and_cards_for_an_agent_in_auto():
         sent.append(command)
         return Result.ok()
 
-    core_menu = CoreMenu(send, PermissionsPort("core"))
-    assert (await core_menu.reload("cv", now=True)).is_ok and (await core_menu.reload("cv")).is_ok
+    core_menu = CoreMenu(send, PermissionsPort("core"))  # no owner lookup: no caller is refused its own module
+    assert (await core_menu.reload("cv", now=True, caller="cv_agent")).is_ok and (await core_menu.reload("cv")).is_ok
     assert [(type(c), c.module_id, c.now) for c in sent] == [(ReloadModule, "cv", True), (ReloadModule, "cv", False)]
 
     app, cards, notices = await _app()

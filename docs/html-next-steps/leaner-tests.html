@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leaner tests: a faster suite, the old one-page cv path retired, cleanup that runs by itself</title>
+<!-- Generated from docs/next-steps/leaner-tests.md by scripts/build_docs.py. Edit the Markdown, not this file. -->
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div class="layout">
+<nav data-root="" data-page="leaner-tests.html"></nav>
+<main>
+<h1 id="leaner-tests-a-faster-suite-the-old-one-page-cv-path-retired-cleanup-that-runs-by-itself">Leaner tests: a faster suite, the old one-page cv path retired, cleanup that runs by itself</h1>
+<blockquote>
+<p><strong>Status: built (waiting on you) (2026-12-08).</strong> Approved the same day with every recommendation below, the cap lifted for this change. What's left: a restart of the app, so the running cv module drops the three items, then the hand checks.</p>
+</blockquote>
+<h2 id="as-built">As built</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The whole suite on this PC</td>
+<td>194 to 206 s</td>
+<td>94 s</td>
+</tr>
+<tr>
+<td>Test cases</td>
+<td>1,100</td>
+<td>943</td>
+</tr>
+<tr>
+<td>The cv tests</td>
+<td>174 cases, 91.5 s</td>
+<td>113 cases, 19.5 s</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Part 1:</strong> <code>PING_TIMEOUT</code> in <code>app_kit/companion.py</code>; the root <code>conftest.py</code> sets it to 0.2 s.</li>
+<li><strong>Part 2:</strong> <code>cv.build</code>, <code>cv.compare</code> and <code>cv.report</code> are gone, with <code>build.py</code>, <code>report.py</code>, <code>pdf.py</code>, <code>order.py</code>, <code>odt.py</code>, <code>FieldCompare</code>, <code>with_defaults</code>, the guessed Rezi shapes and five <code>module.toml</code> keys. The heading tables that live code uses moved from <code>odt.py</code> to <code>content.py</code>.</li>
+<li><strong>Part 3:</strong> the flagged tests are deleted, shrunk or merged, in every slice. <code>tests/test_core_tidy.py</code> is gone. The one-time copy from <code>data/permissions.toml</code> (<code>copy_old_grants</code>) went with its two tests.</li>
+<li><strong>Part 4:</strong> <code>scripts/test_audit.py</code>, with <code>tests/test_test_audit.py</code>. CI runs it after the tests. It prints no dead code and no expired tripwire today, and eight tests over 1 s.</li>
+<li><strong>Skills:</strong> <code>tests</code> is named in <code>CLAUDE.md</code>; <code>batching</code>, <code>app-update</code> and <code>architecture-check</code> point at it.</li>
+</ul>
+<p><strong>Kept after a second look</strong>, each the only guard of something live: the two "declares its named events" tests (<code>html_viewer</code>, <code>temp_ui</code>), the pywin32 path test in cv, and the two tripwires of question 5.</p>
+<p><strong>Marked, not deleted</strong> (<code># audit: used by ...</code>): <code>open_cards</code> in the permissions handler and <code>result_line</code> / <code>read_job</code> in cv's <code>handoff.py</code>, which only tests call, as helpers; the four token-storage methods in cv's <code>mcp.py</code>, which the mcp package calls.</p>
+<p><strong>Left open:</strong></p>
+<ul>
+<li><code>CvResult</code> still has <code>report_path</code>, <code>check_copy</code>, <code>compare</code>, <code>match_ok</code> and <code>approved_by_user</code>. They are part of the <code>CV_RESULT</code> line, so removing them is a contract change.</li>
+<li><code>config/permissions.toml</code> still holds a saved grant for a LibreOffice command that cv no longer runs.</li>
+<li><code>voice_in</code> (about 30 s) and <code>html_viewer</code> are the slow files now (question 6).</li>
+<li>130 tests reach into private attributes or monkeypatch; 65 of those reads are <code>app._lifecycle._active</code>, to get a module's object. A public helper in <code>assistant.testkit</code> would remove most of them.</li>
+<li>The line numbers in the list at the end are of the tree before this build.</li>
+</ul>
+<p><strong>Asked:</strong> "There seems to be a ton of bloat in the tests. Every time I make an edit, it takes ages." Then: qualify the tests ("if they test something that is now defunct, or test just to test"), retire the old one-page cv path, and "we need cleanup to be automatic".</p>
+<p><strong>Why:</strong> the whole suite takes 194 to 206 s for 1,100 tests, and a build ran it five times in 23 minutes on 2026-12-08. Half of the time is the cv tests. An audit of all 962 test functions found 113 (12%) that are defunct, check nothing, pin wording or repeat another test, and 27 more sound tests of a cv path the workflow no longer uses.</p>
+<p><strong>Already done (2026-12-08):</strong> the <a href="../../.claude/skills/tests/SKILL.md"><code>tests</code></a> skill: which tests to run while building, what makes a test worth writing, how to keep one fast, and that a removed feature's tests go in the same change.</p>
+<h2 id="what-was-measured">What was measured</h2>
+<table>
+<thead>
+<tr>
+<th>Where</th>
+<th>Time</th>
+<th>Tests</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cv</code></td>
+<td>91.5 s</td>
+<td>174</td>
+</tr>
+<tr>
+<td><code>tests/</code> (core)</td>
+<td>45.5 s</td>
+<td>585</td>
+</tr>
+<tr>
+<td><code>voice_in</code></td>
+<td>33.0 s</td>
+<td>160</td>
+</tr>
+<tr>
+<td><code>html_viewer</code></td>
+<td>12.2 s</td>
+<td>26</td>
+</tr>
+<tr>
+<td>everything else</td>
+<td>9.8 s</td>
+<td>155</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The 1-second ping.</strong> <code>CvModule.start</code> asks whether the CV Tool already runs (<code>cv/module.py</code>, <code>self.tool.running()</code>). In a test nothing listens on that port, and on Windows the failed connect lasts the whole 1 s timeout of <code>CompanionApp.ping</code>. Profiled on one test: 4.0 s of 4.9 s. <code>job_search</code> and <code>html_viewer</code> ping the same way.</li>
+<li><strong>An app per input.</strong> <code>call()</code> in <code>cv/tests/test_build.py</code> and <code>test_compare_report.py</code> starts and stops an <code>App</code> for every item call: 13 starts in one test. The two files take 39 s. Both test only the old one-page path.</li>
+</ul>
+<h2 id="the-four-parts">The four parts</h2>
+<h3 id="1-the-ping-doesnt-wait-in-tests">1. The ping doesn't wait in tests</h3>
+<ul>
+<li><strong>Approach:</strong> the ping's timeout becomes a module-level value in <code>app_kit/companion.py</code> (<code>PING_TIMEOUT = 1.0</code>), used by <code>ping</code> and <code>_answers_200</code>. The root <code>conftest.py</code> sets it to 0.2 s for every test, next to the card timeouts it already shortens. No module code changes.</li>
+<li><strong>Touches:</strong> <code>src/app_kit/companion.py</code>, <code>conftest.py</code>, the <code>app_kit</code> API page.</li>
+</ul>
+<h3 id="2-retire-the-old-one-page-cv-path">2. Retire the old one-page cv path</h3>
+<ul>
+<li><strong>Removed:</strong> the items <code>cv.build</code>, <code>cv.compare</code> and <code>cv.report</code>, with <code>build.py</code>, <code>report.py</code>, <code>FieldCompare</code> in <code>compare.py</code>, the <code>.odt</code> reader and writer that only they use, <code>order.choose</code> and <code>wants_masters</code>, and the keys in <code>module.toml</code> only they read. <code>Comparison</code> stays: <code>CvResult</code> uses it.</li>
+<li><strong>Also removed, found by the audit:</strong> <code>with_defaults</code> (the core merges <code>module.toml</code> itself), and the Rezi JSON shapes guessed before the real format was seen on 2026-11-07.</li>
+<li><strong>Tests removed with it:</strong> <code>test_build.py</code> and most of <code>test_compare_report.py</code>, the four guessed-shape tests in <code>test_rezi_items.py</code>, and the <code>odt_path</code> refusals inside four other tests. About 33 tests.</li>
+<li><strong>Before deleting each file:</strong> one Grep for its names outside the path, so nothing live goes with it.</li>
+<li><strong>Touches:</strong> <code>src/assistant/modules/cv/</code> (code, <code>module.toml</code>, tests, <code>docs/</code>), the module library page, the contract surface file if the item arguments are in it.</li>
+</ul>
+<h3 id="3-delete-or-merge-the-flagged-tests">3. Delete or merge the flagged tests</h3>
+<p>The per-test list is <a href="#the-flagged-tests">at the end</a>. Delete the defunct and no-check tests, shrink the wording tests to the lines that check behaviour, merge the duplicates into the test named beside each. Each deletion is checked against the source first; a test the check shows to be the only guard of something live is kept.</p>
+<h3 id="4-cleanup-that-runs-by-itself">4. Cleanup that runs by itself</h3>
+<p>A script, <code>scripts/test_audit.py</code>, that needs no judgement and prints three lists:</p>
+<ol>
+<li><strong>Dead code kept alive by tests:</strong> a function or class under <code>src/</code> that only test files name. This is how the <code>.odt</code> reader and <code>with_defaults</code> were found by hand.</li>
+<li><strong>Tripwires past their date:</strong> a test under a <code># tripwire: delete when &lt;note&gt; is archived</code> comment whose note is in <code>docs/next-steps/archive/</code>.</li>
+<li><strong>Slow tests:</strong> every test over 1 s in the last run, with no comment saying why.</li>
+</ol>
+<ul>
+<li><strong>Where it runs:</strong> in CI, which fails on lists 1 and 2 and only prints list 3 (CI machines are slower than this PC). The <code>tests</code> skill runs it once at the end of a build, and <code>architecture-check</code> gets one line: "the tests of anything this chunk removed are deleted".</li>
+<li><strong>What stays a judgement:</strong> whether a test checks anything real. No script finds that. The <code>tests</code> skill sets the rule when a test is written; the audit of 2026-12-08 can be rerun by hand when the suite grows.</li>
+</ul>
+<h2 id="hand-checks">Hand checks</h2>
+<ul>
+<li>[ ] <code>.\.venv\Scripts\python -m pytest -q</code> passes and takes under 90 s on this PC.</li>
+<li>[ ] A cv job from the job tab still reaches Submit with <code>cv.build</code>, <code>cv.compare</code> and <code>cv.report</code> gone (sitting 7).</li>
+<li>[ ] <code>.\.venv\Scripts\python scripts\test_audit.py</code> prints three empty lists, and fails after a function is left with only a test naming it.</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ol>
+<li><strong>The cap.</strong> 55 notes wait on a hand check, over the cap of 10. Lift it for this change? <strong>Recommended: yes.</strong> Parts 1, 3 and 4 change no app behaviour, and part 2 removes three items the worker's prompt never names.</li>
+<li><strong>How far part 2 goes.</strong> Remove <code>with_defaults</code> and the guessed Rezi shapes in the same pass? <strong>Recommended: yes</strong>, each after its own Grep.</li>
+<li><strong>What fails CI.</strong> Dead code and expired tripwires fail it; slow tests are only listed. <strong>Recommended as written.</strong></li>
+<li><strong>Naming the skill.</strong> One line in <code>CLAUDE.md</code> under Workflow ("Running or writing tests: use the <code>tests</code> skill"), and "see the <code>tests</code> skill" where <code>batching</code> rule 4 and <code>app-update</code> say "run the tests". <strong>Recommended: yes.</strong></li>
+<li><strong>Two borderline tripwires.</strong> <code>tests/test_module_docs.py:50</code> (each module's docs group) and <code>tests/test_module_folders.py:673</code> (no module-only test file in <code>tests/</code>) need a hand edit for every new module, but they do stop a quiet regrouping. <strong>Recommended: keep both.</strong></li>
+<li><strong>The other slow files.</strong> <code>voice_in</code> (33 s) and <code>html_viewer</code> (12 s) start real servers and wait out real timeouts. <strong>Recommended: a second pass after this one</strong>, with the <code>tests</code> skill's speed rules, not in this note.</li>
+</ol>
+<h2 id="the-flagged-tests">The flagged tests</h2>
+<p>From the audit of 2026-12-08. Line numbers are of that day's working tree. Paths without a folder are under <code>tests/</code>; <code>&lt;module&gt;/</code> means <code>src/assistant/modules/&lt;module&gt;/tests/</code>.</p>
+<p><strong>Defunct (27):</strong></p>
+<ul>
+<li><code>test_agents.py:275</code>; <code>test_events_never_control.py:48</code>; <code>test_module_docs.py:44, 112</code>; <code>test_module_folders.py:504, 591, 635, 687, 746</code></li>
+<li><code>test_permissions_handler.py:69, 81</code> (with <code>copy_old_grants</code>); <code>test_worker_parts.py:165</code> (keep its <code>prefixes</code> line)</li>
+<li><code>voice_notes/test_voice_notes.py:112</code>; <code>temp_ui/test_temp_ui.py:41</code></li>
+<li><code>agent_hub/test_agent_hub_parts.py:180</code>; <code>agent_hub/test_saved_state.py:117</code>; <code>talker/test_talker.py:28</code>; <code>main_assistant/test_main_assistant.py:38</code>; <code>console_io/test_console_io.py:17</code></li>
+<li><code>cv/test_build.py:57, 79</code>; <code>cv/test_cv.py:36</code>; <code>cv/test_rezi_mcp.py:216</code>; <code>cv/test_rezi_items.py:88, 102, 113, 286</code></li>
+</ul>
+<p><strong>No real check (27):</strong></p>
+<ul>
+<li><code>test_app_kit.py:225, 232</code>; <code>test_contract_versions.py:53</code>; <code>test_core_tidy.py:17, 22</code>; <code>test_find_modules.py:79</code>; <code>test_honest_manifests.py:44, 98, 108</code>; <code>test_manifest.py:22</code>; <code>test_module_folders.py:834</code></li>
+<li><code>test_outside_modules.py:94</code>; <code>test_permissions.py:17, 66</code>; <code>test_question_kinds.py:31, 44</code>; <code>test_usage_meter.py:35</code></li>
+<li><code>voice_in/test_voice_contracts.py:38, 43, 57, 64</code></li>
+<li><code>job_search/test_cv_events.py:58</code>; <code>talker/test_talker_snips.py:29</code>; <code>task_records/test_task_records.py:58</code>; <code>usage/test_usage_module.py:23</code></li>
+<li><code>cv/test_cv.py:25</code>; <code>cv/test_tool.py:78</code></li>
+</ul>
+<p><strong>Pins wording or layout (36):</strong></p>
+<ul>
+<li><code>test_agent_tabs.py:185</code>; <code>test_contract_surface.py:38</code>; <code>test_docs_true_now.py:28</code>; <code>test_edit_note.py:75</code>; <code>test_install_module_packages.py:39</code>; <code>test_menu.py:87</code>; <code>test_module_docs.py:50, 75, 120</code>; <code>test_module_folders.py:290, 490, 519, 541, 573, 673, 703</code>; <code>test_module_layout.py:119</code></li>
+<li><code>test_question_kinds.py:48</code>; <code>test_replay_tasks.py:63</code>; <code>test_worker_parts.py:133, 144</code></li>
+<li><code>voice_in/test_voice_contracts.py:53, 144</code>; <code>voice_notes/test_voice_notes.py:104</code>; <code>html_viewer/test_html_viewer.py:577</code>; <code>temp_ui/test_temp_ui_snips.py:52</code></li>
+<li><code>talker/test_talker_prompt.py:10</code>; <code>talker/test_talker_parts.py:74</code>; <code>talker/test_talker_snips.py:67</code>; <code>job_search/test_job_search.py:256</code>; <code>task_agents/test_task_agents.py:126, 199</code> (keep the <code>kind_configs</code> lines of 199)</li>
+<li><code>cv/test_worker.py:68</code>; <code>cv/test_cv_tool.py:105</code>; <code>cv/test_compare_report.py:119, 131</code></li>
+</ul>
+<p><strong>Duplicates (23), each merged into the test that already covers it:</strong></p>
+<ul>
+<li><code>test_agents.py:289</code>; <code>test_app_kit.py:183</code>; <code>test_core_tidy.py:10</code>; <code>test_mcp_door.py:178</code>; <code>test_module_docs.py:130</code>; <code>test_module_folders.py:163, 824</code></li>
+<li><code>test_permissions_handler.py:363</code>; <code>test_self_reload.py:34</code>; <code>test_usage_meter.py:25</code></li>
+<li><code>voice_in/test_voice_contracts.py:148</code>; <code>voice_notes/test_voice_notes.py:151</code>; <code>temp_ui/test_taskbar_flash.py:40</code></li>
+<li><code>agent_hub/test_agent_hub_parts.py:135</code>; <code>agent_hub/test_child_result.py:82</code>; <code>job_search/test_job_search.py:111</code>; <code>job_search/test_layout.py:32</code>; <code>task_agents/test_task_agents.py:112</code>; <code>echo_orchestrator/test_echo.py:28</code></li>
+<li><code>cv/test_handoff.py:215</code>; <code>cv/test_layout.py:21, 31</code>; <code>cv/test_rezi_mcp.py:204</code></li>
+</ul>
+<p><strong>Lines that can't fail, inside tests that stay:</strong> <code>agent_hub/test_delivery.py:123-125, 133-134</code>; <code>agent_hub/test_gate.py:184</code>; <code>agent_hub/test_saved_state.py:71</code>; the <code>odt_path</code> refusals at <code>cv/test_cv.py:138</code>, <code>cv/test_handoff.py:72</code>, <code>cv/test_compare_report.py:203</code>, <code>cv/test_worker.py:221</code>.</p>
+<footer>Generated from <code>docs/next-steps/leaner-tests.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
+</main>
+</div>
+<script src="nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

@@ -5,33 +5,24 @@
 needs = []
 
 # The pip packages cv needs beyond the app's own (Manifest.packages): pymupdf for the CV Tool app's
-# PDF text, sizes and page images; pypdf for reading a CV PDF (pdf.py, pdf_read.py); mcp for the Rezi
+# PDF text, sizes and page images; pypdf for reading a CV PDF (pdf_read.py); mcp for the Rezi
 # connection (mcp.py) and its test server; httpx2 (comes with mcp) because mcp.py and the Rezi tests
 # import it directly. scripts/install_module_packages.py installs them (run by hand, and by CI).
 # tests/test_packages.py checks every package cv's code imports is listed here.
 packages = ["pymupdf>=1.24", "pypdf>=7", "mcp>=2.3", "httpx2>=2.10"]
 
-# The usual order of the one page.
-section_order = ["contact", "summary", "skills", "experience", "projects", "education", "awards", "publications"]
-# Used only when the job requires or prefers a master's: Education right under Skills.
-degree_first_order = ["contact", "summary", "skills", "education", "experience", "projects", "awards", "publications"]
-# What goes first when the page is too long, in this order (then older bullets are tightened).
-drop_first = ["publications", "awards"]
-
 target_score = 90   # the ATS score to reach in the CV Tool's ATS Loop (aim 100)
 max_rounds = 5      # ATS Loop rounds before it stops and reports
-paper = "letter"    # US Letter; "a4" later
 
 # Your data folder (CVs made, jobs, the CV Tool's data, facts), outside the repo: set it in the gitignored
 # config/cv.toml (data_folder = "C:/Data/cv"). Set, it is the worker's workspace, and at its first use the
 # old workspace (modules/cv/workspace) is copied into it, never moved or deleted. Unset: the workspace below.
 # data_folder = ""
-# output_dir = ""  # unset: <agent.workspace>/out (cv.build's PDFs); a relative path is from this module's folder
+# output_dir = ""  # unset: <agent.workspace>/out; the worker may read it and cv.task's jd_file may be in it; a relative path is from this module's folder
 cv_dir = "C:/Jobs/CV"   # an example; yours goes in the gitignored config/local.toml. The user's CVs, read only (the CV Tool lists the <cv_prefix>* ones); not a rule for base_cv or cv.read
 # The start of your CV file names: the PDFs made are named with it and the CV Tool lists your CVs by it.
 # Your real prefix goes in the gitignored config/local.toml ([modules.cv] cv_prefix = "...").
 cv_prefix = "CV_Test_"
-soffice = "C:/Program Files/LibreOffice/program/soffice.exe"
 
 # The job start (job_start.py): each new job (a CV_REQUEST) gets <work_dir>/<date>_<Company>_<Role>
 # with a copy of its base CV and the JD, made in code before the worker sees the task, and the
@@ -50,7 +41,7 @@ callback_port = 33418  # the sign-in's redirect comes back to http://127.0.0.1:<
 
 # Who may use cv's menu, checked on every call (the core sets the caller; it can't be faked).
 # cv.task and cv.read_result: only `callers` and `modules`. rezi.status: anyone. Every other item (cv.open_tool,
-# cv.tool_*, cv.build, cv.read, rezi.write_resume, ...): only the worker, agent.agent_id.
+# cv.tool_*, cv.read, rezi.write_resume, ...): only the worker, agent.agent_id.
 [hand_off]
 callers = ["job_search_agent", "main_assistant"]  # cv.task starts the worker itself, as the caller's child task
 # Modules that send cv.task for one of their agents (its `for_agent`: the asker, reply_to and parent task).

@@ -1,5 +1,5 @@
-"""A finished child task's end goes to its parent's agent as a message (the Hub's delivery: never
-into a running turn); the coordinator as parent gets only its feed line."""
+"""A finished child task's end goes to its parent's agent as a message (the Hub's delivery: into its
+running task, else a new task); the coordinator as parent gets only its feed line unless it waited."""
 
 import logging
 
@@ -16,7 +16,7 @@ def parts(running: dict[str, Agent], feed: list[str]) -> tuple[TaskBoard, Delive
     board = TaskBoard(publish=lambda event: None, log=log, agents=lambda: list(running.values()),
                       agent=running.get, focused=lambda: "", feed=feed.append,
                       coordinator="main_assistant", max_extra=3,
-                      tell_parent=lambda agent_id, text, task_id="": holder["d"].tell(agent_id, text, task_id))  # fmt: skip
+                      tell_parent=lambda agent_id, text: holder["d"].tell(agent_id, text))
     holder["d"] = Delivery(board, running.get, log)
     return board, holder["d"]
 
@@ -52,23 +52,31 @@ async def test_a_child_started_with_tell_parent_false_tells_no_one():
                                          tell_parent=False))).value  # fmt: skip
     await board.report(ReportTask(task_id=child, kind=ReportKind.DONE, text="CV_RESULT: ready"))
     await delivery.drain()
-    assert running["job"].messages == [] and running["job"].assigned == ["apply to Acme"] and not delivery.waiting()
+    assert running["job"].messages == [] and running["job"].assigned == ["apply to Acme"]
     assert any("task done" in line for line in feed)  # the coordinator still gets its line
     assert board.may_steer(child, "job") is None  # the parent link stays: the job agent may still message it
 
 
-async def test_a_parent_in_a_turn_gets_it_when_the_turn_ends():
+async def test_a_parent_in_a_turn_gets_it_straight_into_its_task():
     running = {"job": Agent("job"), "cv": Agent("cv")}
     board, delivery = parts(running, [])
     parent, child = await child_of(board, "job", running)
     running["job"].working = True
     await board.report(ReportTask(task_id=child, kind=ReportKind.FAILED, text="the base CV is unreadable"))
     await delivery.drain()
-    assert running["job"].messages == [] and len(delivery.waiting("job")) == 1
-    running["job"].working = False
-    await delivery.flush()
     assert running["job"].messages == [(parent, f"[Message from agent_hub] Your child task {child} on cv "
-                                                "ended failed: the base CV is unreadable", False)]  # fmt: skip
+                                                "ended failed: the base CV is unreadable", True)]  # fmt: skip
+
+
+async def test_a_child_that_asked_the_user_says_so_to_its_parent():
+    running = {"job": Agent("job"), "cv": Agent("cv")}
+    board, delivery = parts(running, [])
+    parent, child = await child_of(board, "job", running)
+    await board.report(ReportTask(task_id=child, kind=ReportKind.NEED, text="Which CV?"))
+    await delivery.drain()
+    assert board.get(child).state.is_final and board.get(child).question == "Which CV?"  # a NEED ends the task
+    assert running["job"].messages == [(parent, f"[Message from agent_hub] Your child task {child} on cv ended "
+                                                "done; it asked the user: Which CV?", False)]  # fmt: skip
 
 
 async def test_the_coordinator_as_parent_gets_only_its_feed_line():
@@ -78,7 +86,7 @@ async def test_the_coordinator_as_parent_gets_only_its_feed_line():
     _, child = await child_of(board, "main_assistant", running)
     await board.report(ReportTask(task_id=child, kind=ReportKind.DONE, text="CV_RESULT: ready"))
     await delivery.drain()
-    assert running["main_assistant"].messages == [] and not delivery.waiting()
+    assert running["main_assistant"].messages == []
     assert feed == ["[cv] task done: CV_RESULT: ready"]
 
 
@@ -88,4 +96,4 @@ async def test_a_cancel_tells_no_one():
     _, child = await child_of(board, "job", running)
     await board.cancel(CancelTask(task_id=child))
     await delivery.drain()
-    assert running["job"].messages == [] and not delivery.waiting()
+    assert running["job"].messages == []

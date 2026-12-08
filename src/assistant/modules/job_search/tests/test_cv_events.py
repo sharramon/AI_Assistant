@@ -53,8 +53,3 @@ async def test_another_agents_event_is_left_alone():
     job, ctx = module()
     await job._on_cv(ModuleEvent(name=CV_FINISHED, source="cv", data=FINISHED | {"reply_to": "main_assistant"}))
     assert ctx.sent == []
-
-
-def test_the_manifest_declares_both_events_and_the_message():
-    manifest = JobSearchModule.manifest
-    assert set(manifest.listens_named) == {CV_FINISHED, CV_SUBMITTED} and DeliverMessage in manifest.sends

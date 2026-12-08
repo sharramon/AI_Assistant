@@ -172,7 +172,7 @@ async def test_the_talker_and_a_parent_are_never_asked(tmp_path):
         await app.stop()
 
 
-async def test_a_message_never_interrupts_a_turn(tmp_path):
+async def test_a_message_goes_straight_into_a_running_turn(tmp_path):
     app, agents, events = await start(tmp_path, ("job", ""), ("cv", ""))
     try:
         send = app.router.send
@@ -181,11 +181,8 @@ async def test_a_message_never_interrupts_a_turn(tmp_path):
         await wait_until(lambda: texts(agents["cv"]))
         agents["cv"].working = True
         sent = await send(use("hub.send", "job", agent_id="cv", text="mid-turn"))
-        assert sent.value["how"] == "pending" and texts(agents["cv"]) == ["[Message from job] first"]
-        agents["cv"].working = False  # the turn ended: the Hub flushes on AgentStateChanged
-        hub = app._lifecycle._active["agent_hub"][0]
-        await hub._delivery.flush()
-        assert texts(agents["cv"])[-1] == "[Message from job] mid-turn"
+        assert sent.is_ok
+        assert texts(agents["cv"]) == ["[Message from job] first", "[Message from job] mid-turn"]
     finally:
         await app.stop()
 

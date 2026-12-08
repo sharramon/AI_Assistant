@@ -22,7 +22,7 @@ from assistant.modules.job_search import JobSearchModule
 from assistant.modules.task_agents import TaskAgentsModule
 from assistant.modules.task_agents.module import kind_configs
 from assistant.modules.temp_ui import TempUIModule
-from assistant.testkit import FAKE, agent_module, module_config, post, pre_grant, request, ui_port, wait_until
+from assistant.testkit import FAKE, agent_module, module_config, post, pre_grant, ui_port, wait_until
 
 
 async def start(tmp_path, grant_helper: bool = True, helpers_on: bool = True) -> App:
@@ -182,26 +182,3 @@ async def test_the_form_turns_the_helpers_on(tmp_path):
         await app.stop()
 
 
-async def test_the_page_has_the_plus_and_the_close_warning(tmp_path):
-    app = await start(tmp_path)
-    port = ui_port(app)
-    try:
-        page = await get(port, "/")
-        assert b'<script src="/agent-tabs.js"></script>' in page and b"window.agentTabsExtras" in page
-        js = await get(port, "/agent-tabs.js")
-        for text in (b"Close this agent?", b"Any task it's running will be cancelled.", b'textContent: "Close"',
-                     b'textContent: "Cancel"', b"item.coordinator) continue", b"Open a new agent"):  # fmt: skip
-            assert text in js, text
-        # The boxes are display: flex, which beats the hidden attribute: without this rule both show,
-        # empty, as a bar over the top buttons until + or × is pressed.
-        assert b"#agent-panel[hidden], #agent-confirm[hidden] { display: none; }" in js
-    finally:
-        await app.stop()
-
-
-async def get(port: int, path: str) -> bytes:
-    reader, writer = await request(port, b"GET %s HTTP/1.1\r\n\r\n" % path.encode())
-    async with asyncio.timeout(2):
-        raw = await reader.read()
-    writer.close()
-    return raw.split(b"\r\n\r\n", 1)[1]

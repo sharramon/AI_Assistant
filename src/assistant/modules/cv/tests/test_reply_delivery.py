@@ -20,11 +20,11 @@ from assistant.contracts import (
     Result,
     StartTask,
 )
+from assistant.modules.cv.content import SECTIONS
 from assistant.modules.cv.handoff import read_job
-from assistant.modules.cv.order import SectionOrder
 from assistant.modules.cv.tests.pdf_fixture import write_pdf
 from assistant.modules.cv.tests.test_handoff import JD, finished, use
-from assistant.modules.cv.tests.test_worker import CV, DEFAULTS, app_with, cv_module
+from assistant.modules.cv.tests.test_worker import CV, app_with, cv_module
 
 JOB_AGENT = "job_search_agent"
 
@@ -88,7 +88,7 @@ class JobModule(ModuleProtocol):
 
 async def test_cv_reports_the_end_and_the_submit_as_events_and_messages_no_one(tmp_path):
     AGENT.__init__()
-    base = write_pdf(CV, SectionOrder.from_config(DEFAULTS).usual, tmp_path / "CV" / "CV_Test_Base.pdf")
+    base = write_pdf(CV, SECTIONS, tmp_path / "CV" / "CV_Test_Base.pdf")
     app = app_with(tmp_path, extra=(JobModule,))
     await app.start()
     try:

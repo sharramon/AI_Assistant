@@ -3,6 +3,8 @@ and back unchanged, and `rezi.write_resume` from sections against the fake Rezi.
 
 from __future__ import annotations
 
+import pytest
+
 from assistant.contracts import InvokeTool, Status
 from assistant.modules.cv.content import CvContent
 from assistant.modules.cv.rezi_json import read_rezi, rezi_data, write_rezi
@@ -50,6 +52,8 @@ def test_rezis_live_format_reads_as_the_cvs_lines():
     }  # fmt: skip
     assert skipped == ["references"]  # no index ints, no hidden entry, nothing doubled
     assert rezi_data(LIVE["data"]) is LIVE["data"] and rezi_data({"summary": "text"}) is None
+    with pytest.raises(ValueError, match="no resume sections"):  # not Rezi's format: nothing is read
+        read_rezi({"id": "r1", "hobbies": ["chess"]})
 
 
 CV = CvContent(sections={

@@ -12,12 +12,8 @@ from pathlib import Path
 import httpx2
 import pytest
 
-from assistant.contracts import ListModules, ModuleState
-from assistant.core import App
 from assistant.infra import REPO_FOLDER
-from assistant.modules.cv import CvModule
 from assistant.modules.cv.mcp import (
-    REZI_URL,
     LoopbackCallback,
     McpClient,
     NotSignedIn,
@@ -190,7 +186,6 @@ async def test_no_answer_is_unreachable(tmp_path):
 
 def test_the_config_names_rezi_and_a_token_file_outside_the_repo(tmp_path):
     s = settings(DEFAULTS)
-    assert s["rezi_url"] == REZI_URL and s["callback_port"] == 33418
     assert Path(s["token_file"]) == default_token_file()
     own = settings(DEFAULTS | {"token_file": str(tmp_path / "t.json"), "rezi_url": "http://127.0.0.1:9/mcp"})
     client = rezi_client(own)
@@ -199,18 +194,6 @@ def test_the_config_names_rezi_and_a_token_file_outside_the_repo(tmp_path):
                 {"rezi_url": "ftp://x"}, {"callback_port": 0}, {"callback_port": "x"}):  # fmt: skip
         with pytest.raises(ValueError):
             settings(DEFAULTS | bad)
-
-
-async def test_the_module_loads_without_touching_the_token_file_or_rezi(tmp_path):
-    token = tmp_path / "rezi_token.json"
-    app = App([CvModule], {"modules": {"enabled": ["cv"], "cv": {"token_file": str(token), "agent": {"enabled": False}}}, "core": {}})
-    await app.start()
-    try:
-        modules = {m.id: m.state for m in (await app.router.send(ListModules())).value}
-        assert modules["cv"] is ModuleState.ACTIVE
-    finally:
-        await app.stop()
-    assert not token.exists()
 
 
 def test_pywin32_folders_are_added_once_when_an_old_process_missed_its_pth(tmp_path, monkeypatch):

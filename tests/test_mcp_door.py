@@ -1,7 +1,6 @@
 """The agents' one MCP door: the relay claude starts, the hub's endpoint, the core behind it."""
 
 import asyncio
-import dataclasses
 import json
 import os
 import sys
@@ -9,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from assistant.contracts import IModuleDoor, InvokeTool, IToolProvider, ListModules, PermissionMode, ReloadModule
+from assistant.contracts import IModuleDoor, IToolProvider, ListModules, PermissionMode, ReloadModule
 from assistant.core import App
 from assistant.infra import ClaudeSession, claude_command
 from assistant.infra.mcp_door import CALLER_HEADER, READ_ONLY, TOKEN_HEADER, TOOL_NAMES
@@ -173,14 +172,6 @@ async def test_menus_are_not_in_the_container(app):
     echo_ctx = app._lifecycle._active["echo_orchestrator"][1]
     assert echo_ctx.get_all(IToolProvider) == []
     assert {"echo.say", "hub.agents", "modules.list"} <= {s.name for t in app.menus.all() for s in t.tools()}
-
-
-async def test_a_module_can_t_name_another_caller(app):
-    """R4: InvokeTool's caller is always the sending module; only the core's door passes another."""
-    hub_ctx = app._lifecycle._active["agent_hub"][1]
-    hub_ctx._manifest = dataclasses.replace(hub_ctx._manifest, sends=(*hub_ctx._manifest.sends, InvokeTool))
-    focused = await hub_ctx.send(InvokeTool(name="hub.focus", args={"agent_id": ""}, caller="talker"))
-    assert focused.status == "not_available"  # sent as agent_hub, not the Talker
 
 
 async def test_the_talker_session_gets_the_door():

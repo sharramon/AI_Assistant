@@ -1,23 +1,12 @@
-"""Voice contracts (assistant.contracts.voice) and the service protocol (voice_service.protocol)."""
+"""The service protocol (voice_service.protocol): the frames on the wire, and what the parsers refuse.
 
-import ast
+The voice contracts (assistant.contracts.voice) are held by the recorded surface, tests/test_contract_surface.py.
+"""
+
 import json
-from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
 
-import assistant.contracts as contracts
-from assistant.contracts import (
-    Command,
-    Event,
-    ListeningState,
-    StartListening,
-    StopListening,
-    VoiceState,
-    VoiceTranscript,
-)
-from voice_service import protocol
 from voice_service.protocol import (
     Error,
     ErrorCode,
@@ -31,44 +20,6 @@ from voice_service.protocol import (
     parse_client_message,
     parse_service_message,
 )
-
-# --- contracts ---
-
-
-def test_exported_from_contracts():
-    for name in ("ListeningState", "StartListening", "StopListening", "VoiceState", "VoiceTranscript"):
-        assert name in contracts.__all__
-
-
-def test_kinds_and_defaults():
-    assert issubclass(StartListening, Command) and issubclass(StopListening, Command)
-    assert issubclass(VoiceState, Event) and issubclass(VoiceTranscript, Event)
-    assert StartListening().send_as_input is True
-    t = VoiceTranscript(session_id="s1", text="hi", correlation_id="s1")
-    assert t.final is False and t.correlation_id == "s1" and t.settled_chars == 0
-    s = VoiceState(state=ListeningState.IDLE)
-    assert s.reason is None and s.detail is None
-
-
-def test_listening_state_values():
-    assert [m.value for m in ListeningState] == ["idle", "starting", "listening", "dropped", "finishing", "failed"]
-
-
-def test_voice_state_accepts_plain_string_and_rejects_unknown():
-    assert VoiceState(state="listening").state is ListeningState.LISTENING
-    with pytest.raises(ValidationError):
-        VoiceState(state="sleeping")
-    assert json.loads(VoiceState(state="failed", reason="busy").model_dump_json())["state"] == "failed"
-
-
-def test_contracts_are_frozen():
-    with pytest.raises(ValidationError):
-        StartListening().send_as_input = False
-    with pytest.raises(ValidationError):
-        VoiceTranscript(session_id="s", text="a").text = "b"
-
-
-# --- protocol ---
 
 
 @pytest.mark.parametrize(
@@ -139,19 +90,3 @@ def test_parsers_refuse_the_other_direction():
         parse_client_message(dump(Started()))
     with pytest.raises(ProtocolError):
         parse_service_message(dump(Start()))
-
-
-def test_error_codes_are_fixed():
-    assert {c.value for c in ErrorCode} == {"busy", "mic_unavailable", "mic_lost", "engine_failed", "bad_message"}
-
-
-def test_protocol_never_imports_assistant():
-    for path in Path(protocol.__file__).parent.rglob("*.py"):  # the whole voice_service package
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Import):
-                names = [a.name for a in node.names]
-            elif isinstance(node, ast.ImportFrom):
-                names = [node.module or ""]
-            else:
-                continue
-            assert not any(n == "assistant" or n.startswith("assistant.") for n in names), path

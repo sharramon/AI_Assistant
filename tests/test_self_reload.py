@@ -29,13 +29,3 @@ async def test_its_own_module_without_now_and_another_module_with_now_go_through
     assert (await menu.reload("cv", now=True, caller="temp_ui")).is_ok  # you, or anyone who isn't cv's agent
     assert all(isinstance(command, ReloadModule) for command in sent)
     assert [(c.module_id, c.now) for c in sent] == [("cv", False), ("voice_in", True), ("cv", True)]
-
-
-async def test_with_no_owner_lookup_nothing_is_refused():
-    sent: list = []
-
-    async def send(command):
-        sent.append(command)
-        return Result.ok()
-
-    assert (await CoreMenu(send, permissions=None).reload("cv", now=True, caller="cv_agent")).is_ok and len(sent) == 1

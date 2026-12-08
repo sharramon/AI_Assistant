@@ -156,7 +156,7 @@ class TokenStore:
 
     # --- the mcp package's TokenStorage -----------------------------------------------------------------
 
-    async def get_tokens(self) -> OAuthToken | None:
+    async def get_tokens(self) -> OAuthToken | None:  # audit: used by the mcp package (its TokenStorage)
         from mcp.shared.auth import OAuthToken
 
         token, expires = self.load(), self.expires_at()
@@ -165,16 +165,16 @@ class TokenStore:
         token["expires_in"] = max(1, int((expires - self._now()).total_seconds()))  # what's left, not the start
         return OAuthToken.model_validate(token)
 
-    async def set_tokens(self, tokens: OAuthToken) -> None:
+    async def set_tokens(self, tokens: OAuthToken) -> None:  # audit: used by the mcp package
         self.save(tokens.model_dump(mode="json", exclude_none=True))
 
-    async def get_client_info(self) -> OAuthClientInformationFull | None:
+    async def get_client_info(self) -> OAuthClientInformationFull | None:  # audit: used by the mcp package
         from mcp.shared.auth import OAuthClientInformationFull
 
         client = self.client()
         return OAuthClientInformationFull.model_validate(client) if client else None
 
-    async def set_client_info(self, client_info: OAuthClientInformationFull) -> None:
+    async def set_client_info(self, client_info: OAuthClientInformationFull) -> None:  # audit: used by the mcp package
         self.save_client(client_info.model_dump(mode="json", exclude_none=True))
 
     # --- the file ---------------------------------------------------------------------------------------

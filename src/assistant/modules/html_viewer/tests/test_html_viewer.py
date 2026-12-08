@@ -506,7 +506,6 @@ async def test_it_fills_the_page_opener_slot_and_starts_on_use_by_contract(tmp_p
     app = App([HtmlViewerModule], config)
     await app.start()
     try:
-        assert HtmlViewerModule.manifest.provides == (IPageOpener,)
         assert app.container.get_one(IPageOpener) is None
         assert (await app.router.send(StartProvider(contract="IPageOpener"))).is_ok  # no module named
         opener = app.container.get_one(IPageOpener)

@@ -28,6 +28,7 @@ Once per task, not once per check: `docs/architecture/principles.md`, `docs/arch
    - The thin module boundary holds: the module in the main app only launches, calls, and relays; the app's logic stays in the app. Modules don't import each other's internals (principle 3), and nothing module-specific went into the core (principle 4).
 2. **Reusability.**
    - Did the chunk write something that already exists in `docs/api/reusable.md`? If so, use the existing part and delete the copy (principle 13: a second copy is a bug).
+   - Did the chunk remove or replace something? Its tests are deleted in the same chunk, never rewritten into "it is absent" tests, and code only tests still name goes with them ([tests](../tests/SKILL.md) skill; `scripts/test_audit.py` lists it).
    - Did it build something that now has a second user, or implements a decided pattern? List it in the index with its **Used by** line, and update the Used by line of every existing part it now uses.
 3. **Fit with the main app.**
    - Do the commands, events, and protocol still fit how the main app talks to its parts: commands with one handler and a `Result`, events for notifications, plain serializable data across boundaries (principle 9)?

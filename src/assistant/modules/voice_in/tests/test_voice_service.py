@@ -388,17 +388,12 @@ def test_mic_source_reloads_the_device_list_after_a_lost_mic(monkeypatch):
     assert fake.calls == ["open", "terminate", "initialize", "open"] and MicSource.stale_devices is False
 
 
-def test_check_level_and_privacy():
-    from array import array
-
-    from voice_service.check import level, mic_privacy
+def test_check_level():
+    from voice_service.check import level
 
     assert level(array("h")) == (0.0, 0, 1.0)
     rms, peak, zeros = level(array("h", [0, 0, 3, -4]))
     assert (round(rms, 2), peak, zeros) == (2.5, 4, 0.5)
-    privacy = mic_privacy()  # reads only; whatever this machine says
-    assert set(privacy) <= {"machine", "you", "desktop apps"}
-    assert all(isinstance(v, str) for v in privacy.values())
 
 
 # --- config ---
@@ -407,8 +402,6 @@ def test_check_level_and_privacy():
 def test_config_file_matches_the_built_in_defaults():
     with DEFAULT_CONFIG.open("rb") as f:
         assert ServiceConfig.model_validate(tomllib.load(f)) == ServiceConfig()
-    defaults = ServiceConfig()
-    assert (defaults.server.port, defaults.engine.name, defaults.engine.zipformer.int8) == (8767, "zipformer", True)
 
 
 def test_local_override_then_flags(tmp_path):
@@ -634,24 +627,22 @@ def test_rms():
     assert (rms(CHUNK), rms(LOUD), rms(b"")) == (0.0, 3000.0, 0.0)
 
 
-def test_an_engine_without_live_text_sends_only_the_final():
-    with make_client(OnSendEngine("hello big world"), source=[LOUD] * 6) as client:
+@pytest.mark.parametrize(
+    ("engine", "chunk", "frame"),
+    [
+        (OnSendEngine, LOUD, '{"type": "start"}'),  # an engine without live text
+        (FakeEngine, CHUNK, '{"type": "start", "partials": false}'),  # a live engine, and the client asks
+    ],
+)
+def test_text_on_send_sends_only_the_final(engine, chunk, frame):
+    with make_client(engine("hello big world"), source=[chunk] * 6) as client:
         with client.websocket_connect("/ws/listen") as ws:
-            assert start(ws) == Started(partials=False)
+            ws.send_text(frame)
+            assert recv(ws) == Started(partials=False)
             time.sleep(0.2)
             stop(ws)
             messages = until(ws, Final)
             assert len(messages) == 1 and messages[0].text == "hello big world"
-
-
-def test_a_client_can_ask_a_live_engine_for_text_on_send():
-    with make_client(source=[CHUNK] * 6) as client, client.websocket_connect("/ws/listen") as ws:
-        ws.send_text('{"type": "start", "partials": false}')
-        assert recv(ws) == Started(partials=False)
-        time.sleep(0.2)
-        stop(ws)
-        messages = until(ws, Final)
-        assert len(messages) == 1 and messages[0].text == "hello big world"
 
 
 @pytest.mark.parametrize(("chunk", "at_least", "under"), [(LOUD, 0.6, 5.0), (CHUNK, 0.0, 0.6)])

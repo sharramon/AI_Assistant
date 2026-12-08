@@ -1,4 +1,4 @@
-"""Chunk 5: the `rezi.*` items, the resume guard and Rezi's resume JSON as sections. Every item
+"""The `rezi.*` items and the resume guard. Every item
 call goes to the fake Rezi (`fake_rezi.py`) through `httpx2.ASGITransport`; nothing reaches the
 network or the real Rezi."""
 
@@ -13,12 +13,9 @@ import pytest
 from assistant.contracts import InvokeTool, ReloadModule, Status
 from assistant.core import App
 from assistant.modules.cv import CvModule
-from assistant.modules.cv.compare import FieldCompare
-from assistant.modules.cv.content import CvContent
 from assistant.modules.cv.guard import GuardRefused, ResumeGuard
 from assistant.modules.cv.mcp import ToolInfo
 from assistant.modules.cv.rezi import TOOLS, answer_id, check_tools, resume_ids
-from assistant.modules.cv.rezi_json import read_rezi
 from assistant.modules.cv.tests.fake_rezi import FAKE_URL, browser_for, fake_rezi
 
 # --- the guard --------------------------------------------------------------------------------------------
@@ -67,61 +64,6 @@ def test_the_live_tool_list_is_checked_against_what_the_items_send():
     assert report["arguments"]["read_resume"] == {"we_send": ["resume_id"], "it_takes": ["id"], "it_requires": ["id"]}
     assert "write_resume" not in check_tools([tool("write_resume", ["resume", "resume_id"], ["resume"])])["arguments"]
     assert "write_resume" in check_tools([tool("write_resume", ["resume_id", "name"], ["name"])])["arguments"]
-
-
-# --- Rezi's resume JSON as sections ---------------------------------------------------------------------
-
-REZI_RESUME = {
-    "id": "r3", "name": "Acme – Engineer", "updatedAt": "2026-11-06",
-    "contact": {"firstName": "Jane", "lastName": "Doe", "email": "c@example.com", "phone": "555-0100"},
-    "summary": "Engineer who builds robots.\nTen years of widgets.",
-    "experience": [
-        {"title": "Senior Engineer", "company": "Initech", "location": "Springfield, IL",
-         "startDate": "2018-04", "current": True, "highlights": ["Cut widget cost 30%", "Led 4 testers"]},
-    ],
-    "education": [{"degree": "M.S. Widget Engineering", "school": "Example State University", "date": "06/2012"}],
-    "skills": [{"name": "Languages", "keywords": ["Python", "C++"]}],
-    "theme": {"color": "blue"},
-}  # fmt: skip
-
-
-def test_rezi_json_becomes_the_cvs_sections():
-    content, skipped = read_rezi(REZI_RESUME)
-    assert content.sections == {
-        "contact": ("Jane Doe", "c@example.com", "555-0100"),
-        "summary": ("Engineer who builds robots.", "Ten years of widgets."),
-        "experience": ("Senior Engineer, Initech, Springfield, IL | Apr 2018 – Present",
-                       "• Cut widget cost 30%", "• Led 4 testers"),
-        "education": ("M.S. Widget Engineering, Example State University | Jun 2012",),
-        "skills": ("Languages", "• Python", "• C++"),
-    }  # fmt: skip
-    assert skipped == ["theme"]
-    assert CvContent.from_rezi({"resume": REZI_RESUME}).sections == content.sections  # unwrapped
-
-
-def test_rezi_json_as_a_list_of_blocks_and_nothing_known():
-    blocks = {"sections": [{"type": "Work Experience", "items": [{"position": "Engineer", "employer": "Acme",
-                                                                  "start": "2019-03", "end": "2020-12"}]},
-                           {"title": "Summary", "content": "Builds things"}, {"type": "hobbies", "items": ["chess"]}]}
-    content, skipped = read_rezi(blocks)
-    assert content.sections == {"experience": ("Engineer, Acme | Mar 2019 – Dec 2020",), "summary": ("Builds things",)}
-    assert skipped == ["[2]"]
-    with pytest.raises(ValueError, match="no resume sections"):
-        read_rezi({"id": "r1", "hobbies": ["chess"]})
-
-
-def test_the_cv_and_rezis_reading_of_it_compare_clean():
-    mine = CvContent(sections={
-        "contact": ("Jane Doe", "c@example.com | 555-0100"),
-        "experience": ("Senior Engineer, Initech, Springfield, IL | Apr 2018 – Present", "• Cut widget cost 30%",
-                       "• Led 4 testers"),
-        "education": ("Example State University, M.S. Widget Engineering | Jun 2012",),
-    })  # fmt: skip
-    rezi = CvContent.from_rezi({k: REZI_RESUME[k] for k in ("contact", "experience", "education")})
-    assert FieldCompare().diff(mine, rezi).match_ok
-    lost_place = CvContent(sections={**mine.sections, "experience": ("Senior Engineer, Initech | Apr 2018 – Present",
-                                                                    "• Cut widget cost 30%", "• Led 4 testers")})
-    assert [i.kind for i in FieldCompare().diff(lost_place, rezi).issues] == ["extra"]  # Rezi shows a place the CV hasn't
 
 
 # --- the items, against the fake Rezi ---------------------------------------------------------------------
@@ -182,7 +124,7 @@ async def test_sign_in_read_and_write_only_what_it_made(tmp_path, monkeypatch):
             listed = await use(app, "rezi.list_resumes")
             assert [r["id"] for r in listed.value["data"]["resumes"]] == ["r1", "r2"]
             read = await use(app, "rezi.read_resume", resume_id="r1")
-            assert read.value["sections"] == {"summary": ["Engineer"]} and read.value["created_here"] is False
+            assert read.value["created_here"] is False
             assert (await use(app, "rezi.get_resume_format")).value["data"]["sections"][0] == "contact"
 
             # every resume already there is protected; nothing is sent
@@ -279,22 +221,5 @@ async def test_no_answer_from_rezi_is_retryable(tmp_path, monkeypatch):
     try:
         result = await use(app, "rezi.list_resumes")
         assert result.status is Status.FAILED and result.retryable
-    finally:
-        await app.stop()
-
-
-async def test_cv_compare_takes_rezis_resume_json(tmp_path, monkeypatch):
-    app = await start(tmp_path, monkeypatch, httpx2.MockTransport(never_called))
-    try:
-        edited = {"experience": ["Senior Engineer, Initech, Springfield, IL | Apr 2018 – Present",
-                                 "• Cut widget cost 30%", "• Led 4 testers"]}
-        same = await use(app, "cv.compare", edited=edited, parsed_resume={"experience": REZI_RESUME["experience"]})
-        assert same.is_ok and same.value["match_ok"], same.value
-        lost = await use(app, "cv.compare", edited=edited, parsed_resume={"experience": [{"title": "Senior Engineer"}]})
-        assert lost.is_ok and not lost.value["match_ok"]
-        both = await use(app, "cv.compare", edited=edited, parsed_text="x", parsed_resume={"summary": "x"})
-        assert both.status is Status.INVALID_ARGUMENTS
-        nothing = await use(app, "cv.compare", edited=edited, parsed_resume={"hobbies": ["chess"]})
-        assert nothing.status is Status.INVALID_ARGUMENTS
     finally:
         await app.stop()

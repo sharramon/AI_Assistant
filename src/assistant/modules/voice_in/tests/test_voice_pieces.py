@@ -406,7 +406,6 @@ def test_final_engine_name():
     def name(engine: dict) -> str:
         return final_engine_name(ServiceConfig.model_validate({"engine": engine}))
 
-    assert ServiceConfig().engine.final == "whisper" and ServiceConfig().engine.final_timeout_seconds == 20.0
     assert name({}) == "whisper"
     assert name({"final": ""}) == "" and name({"name": "whisper", "final": "whisper"}) == ""
     assert name({"name": "whisper", "final": "zipformer"}) == "zipformer"  # create_app refuses it (no live text)

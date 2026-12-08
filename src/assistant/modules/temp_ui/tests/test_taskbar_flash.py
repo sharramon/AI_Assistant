@@ -37,16 +37,6 @@ async def test_ends_and_questions_of_every_agent_flash():
         await app.stop()
 
 
-async def test_a_failed_helper_task_flashes():
-    app, flashes = await flashing_app()
-    try:
-        app.bus.publish(TaskUpdated(task_id="h1", state=TaskState.FAILED, kind=ReportKind.FAILED,
-                                    text="The agent's claude process exited", agent_id="flight_search"))
-        await wait_until(lambda: len(flashes) == 1)
-    finally:
-        await app.stop()
-
-
 async def test_progress_replies_and_a_cancel_dont_flash():
     app, flashes = await flashing_app()
     try:

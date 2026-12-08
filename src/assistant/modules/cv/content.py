@@ -1,22 +1,55 @@
 """A CV as plain sections: the eight standard section ids, each with its lines of text.
 
-The one page knows only these sections (`SECTIONS`); a CV holds any of them, in any order, and
-the section order (`order.py`) decides where each goes. Readers: `from_pdf` (the incoming
-`CV_Test_*.pdf`, in `pdf_read.py`) and `from_rezi` (Rezi's resume JSON, in `rezi_json.py`).
-`odt.read_odt` still reads an `.odt` (the writer's round-trip tests use it); no item takes one.
+A CV holds any of the sections (`SECTIONS`), in any order. Lines are plain text with two marks:
+- `• text` is a bullet (`BULLET`);
+- `left | right` in Experience, Projects, Education, Awards or Publications (`ENTRY_SECTIONS`) is
+  an entry line: the left part, then the dates.
+The first Contact line is the name.
+
+Readers: `pdf_read.read_pdf` (a CV PDF) and `rezi_json.read_rezi` (Rezi's resume JSON). Both map
+the headings found on the CVs to the sections with `heading_section` (`HEADINGS`: "Introduction"
+is the summary, "Additional Experience" joins Experience, "Accomplishments & Publications" is
+Awards).
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
-from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
-# Every section the one page can have, in the usual order.
+# Every section a CV can have, in the usual order.
 SECTIONS: tuple[str, ...] = (
     "contact", "summary", "skills", "experience", "projects", "education", "awards", "publications",
 )  # fmt: skip
+
+# The page's heading for each section (Contact has none).
+TITLES = {
+    "summary": "Summary", "skills": "Skills", "experience": "Experience", "projects": "Projects",
+    "education": "Education", "awards": "Awards", "publications": "Publications",
+}  # fmt: skip
+
+# Heading names found on the CVs (lower case, "&" as "and") -> section. The titles above map back too.
+HEADINGS = {
+    **{title.lower(): name for name, title in TITLES.items()},
+    "introduction": "summary", "professional summary": "summary", "profile": "summary", "objective": "summary",
+    "technical skills": "skills", "core skills": "skills",
+    "relevant experience": "experience", "work experience": "experience",
+    "professional experience": "experience", "additional experience": "experience",
+    "selected projects": "projects",
+    "accomplishments": "awards", "accomplishments and publications": "awards", "honors": "awards",
+    "awards and honors": "awards", "honors and awards": "awards",
+}  # fmt: skip
+
+ENTRY_SECTIONS = ("experience", "projects", "education", "awards", "publications")
+BULLET = "• "
+
+
+def heading_section(heading: str) -> str | None:
+    """The section a heading name stands for, or None if it isn't one the CVs use."""
+    key = re.sub(r"\s+", " ", heading.replace("&", " and ")).strip().lower()
+    return HEADINGS.get(key)
 
 
 def check_sections(names: Iterable[str], what: str) -> list[str]:
@@ -45,27 +78,6 @@ class CvContent(BaseModel):
         check_sections(value, "CV")
         return value
 
-    @classmethod
-    def from_pdf(cls, path: str | Path) -> CvContent:
-        """The CV in a `CV_Test_*.pdf` (read only; `pdf_read.read_pdf`). ValueError: not a
-        readable PDF, or text the read check couldn't place (named in the message)."""
-        from assistant.modules.cv.pdf_read import read_pdf  # pdf_read.py builds on this module
-
-        read = read_pdf(path)
-        if read.unplaced:
-            shown = ", ".join(repr(w) for w in read.unplaced[:10])
-            raise ValueError(f"{Path(path).name}: {len(read.unplaced)} piece(s) of text couldn't be placed "
-                             f"in a section: {shown}")  # fmt: skip
-        return read.content
-
-    @classmethod
-    def from_rezi(cls, data: object) -> CvContent:
-        """The CV in Rezi's resume JSON (`rezi_json.read_rezi`; keys it can't place are left out).
-        ValueError when nothing in it is a resume section."""
-        from assistant.modules.cv.rezi_json import read_rezi  # rezi_json.py builds on this module
-
-        return read_rezi(data)[0]
-
     def names(self) -> list[str]:
         """The sections this CV has, with at least one line, in the order they were given."""
         return [name for name, lines in self.sections.items() if any(line.strip() for line in lines)]
@@ -73,8 +85,3 @@ class CvContent(BaseModel):
     def lines(self, name: str) -> tuple[str, ...]:
         """One section's lines; () if the CV doesn't have it."""
         return self.sections.get(name, ())
-
-    def ordered(self, order: Iterable[str]) -> list[tuple[str, tuple[str, ...]]]:
-        """(section, lines) in `order`, keeping only the sections this CV has."""
-        have = set(self.names())
-        return [(name, self.sections[name]) for name in order if name in have]

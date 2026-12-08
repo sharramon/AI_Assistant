@@ -8,10 +8,9 @@ import importlib.util
 import re
 from pathlib import Path
 
-from assistant.infra import module_folder, module_roots
+from assistant.infra import module_roots
 
 ROOT = Path(__file__).resolve().parent.parent
-MODULES = ROOT / "src" / "assistant" / "modules"
 LIBRARY = ROOT / "docs" / "architecture" / "module-library.md"
 CORE = {"agent_hub", "talker", "main_assistant", "temp_ui", "console_io", "task_agents", "usage", "voice_in",
         "assistant_view", "task_records"}
@@ -41,12 +40,6 @@ def test_every_module_has_a_docs_tab_whose_pages_exist():
     assert list(tabs)[0] == "Overview" and "Next steps" not in tabs
 
 
-def test_the_main_docs_hold_no_module_pages():
-    assert not (ROOT / "docs" / "modules").exists(), "module pages live in their module's docs/ folder"
-    assert not (ROOT / "docs" / "job-project").exists(), "the job project is a page of job_search's docs"
-    assert build_docs().SECTIONS == ("architecture", "agents", "api")
-
-
 def test_every_module_is_in_its_group_and_the_core_tabs_come_first():
     docs = build_docs()
     groups = {m: docs.docs_settings(f).get("group") for m, f in docs.module_doc_folders().items()}
@@ -70,12 +63,6 @@ def test_main_docs_never_link_into_next_steps():
     for md in pages:
         links = link.findall(md.read_text(encoding="utf-8"))
         assert not links, f"{md.relative_to(ROOT)} links into docs/next-steps/: {links}"
-
-
-def test_the_next_steps_output_keeps_its_tab():
-    docs = build_docs()
-    tabs = [t["name"] for t in docs.nav_data(docs.NEXT_OUT)["tabs"]]
-    assert tabs[0] == "Overview" and tabs[-1] == "Next steps"
 
 
 NOTE_LINK = re.compile(r"\]\(([^)\s]+)\)")
@@ -107,37 +94,6 @@ def test_the_archive_is_linked_once_and_its_notes_stay_out_of_the_sidebar():
         if md.stem != "README":
             assert href not in hrefs, f"{href} is listed in the Next steps sidebar"
             assert not (docs.DOCS / docs.NEXT_STEPS / md.name).exists(), f"{md.name} is in both places"
-
-
-def test_the_job_project_is_a_page_of_job_search_in_both_outputs():
-    docs = build_docs()
-    for root in (docs.OUT, docs.NEXT_OUT):
-        tabs = {t["name"]: t for t in docs.nav_data(root)["tabs"]}
-        assert [h for h in tabs["job_search"]["home"] if h.endswith("modules/job_search/job-project.html")]
-        assert "html-next-steps" not in tabs["job_search"]["href"]
-
-
-def test_a_tab_can_own_several_modules():
-    docs = build_docs()
-    tabs = docs.module_tabs()
-    assert tabs["Agents"]["modules"] == ["agent_hub", "main_assistant", "talker", "task_agents", "usage"]
-    assert tabs["Terminals and temp UI"]["modules"] == ["assistant_view", "console_io", "temp_ui"]
-    assert tabs["voice_in"]["modules"] == ["voice_in"]  # no `tab`: named after its id
-    # The tab's Related links are its modules' own `related`, merged.
-    assert "Agents (architecture)" in tabs["Agents"]["related"] and "UsageLedger (API)" in tabs["Agents"]["related"]
-
-
-def test_every_module_has_a_library_row():
-    library = LIBRARY.read_text(encoding="utf-8")
-    table = library.split("<!-- library:start", 1)[1].split("<!-- library:end", 1)[0]
-    core, add_ons = table.split("### Add-ons", 1)
-    docs = build_docs()
-    for module_id in module_ids():
-        assert (module_folder(module_id) / "docs" / "README.md").is_file(), f"{module_id}/docs/README.md is missing"
-        if module_folder(module_id).is_relative_to(MODULES):
-            assert docs.readme_link(module_id) == f"../../src/assistant/modules/{module_id}/docs/README.md"
-        row = f"| [`{module_id}`]({docs.readme_link(module_id)}) |"
-        assert row in (core if module_id in CORE else add_ons), f"no library row for {module_id} in its group"
 
 
 def test_the_library_table_is_generated_from_the_manifests_and_menus():

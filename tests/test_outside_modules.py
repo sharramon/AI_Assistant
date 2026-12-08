@@ -3,7 +3,7 @@
 docs/next-steps/module-layout-step2-checklist.md. A fake add-on in a `tmp_path` folder (never the
 repo's, never a real add-on moved) is found, its app imports, it starts, it's reloaded and added; its
 agent's folder, its docs and the rule that add-ons don't assume they're in the repo are checked. A
-module id in two folders is refused. Nothing configured: exactly today's folders.
+module id in two folders is refused.
 """
 
 from __future__ import annotations
@@ -86,19 +86,6 @@ def outside(tmp_path, monkeypatch):
 
 def probe_id() -> str:
     return f"probe_{uuid.uuid4().hex[:8]}"
-
-
-# Item 1: nothing configured changes nothing.
-
-
-def test_nothing_configured_is_todays_layout() -> None:
-    default = tomllib.loads((REPO_FOLDER / "config" / "default.toml").read_text(encoding="utf-8"))
-    assert default["core"]["module_folders"] == []
-    assert configured_module_folders(default) == [] and configured_module_folders({}) == []
-    package = importlib.import_module(loader.MODULES_PACKAGE)
-    before = list(package.__path__)
-    assert loader.add_module_folders([]) == [] and list(package.__path__) == before
-    assert module_roots()[0] == MODULES_FOLDER
 
 
 def test_a_bad_setting_is_refused(tmp_path) -> None:

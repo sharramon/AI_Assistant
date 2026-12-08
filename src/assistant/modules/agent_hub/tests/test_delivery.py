@@ -1,9 +1,20 @@
-"""The Hub's delivery (`DeliverMessage`): a message never interrupts a turn; an idle agent gets it into
-its open task, or as a new task; one in a turn or not running gets it later, in order."""
+"""The Hub's delivery (`DeliverMessage`): nothing is queued. A message goes straight into the agent's
+open task (even mid-turn), else starts a new task; an agent not running drops it."""
 
 import logging
 
-from assistant.contracts import AgentInfo, AgentState, DeliverMessage, ITaskAgent, Result, SendToTask, StartTask, Status
+from assistant.contracts import (
+    AgentInfo,
+    AgentState,
+    DeliverMessage,
+    ITaskAgent,
+    ReportKind,
+    ReportTask,
+    Result,
+    SendToTask,
+    StartTask,
+    Status,
+)
 from assistant.modules.agent_hub.delivery import Delivery
 from assistant.modules.agent_hub.tasks import TaskBoard
 
@@ -82,45 +93,40 @@ async def test_an_agent_with_no_task_gets_a_new_one():
     assert running["job"].assigned == ["[Message from cv] the CV is ready"]
 
 
-async def test_an_agent_in_a_turn_gets_it_when_the_turn_ends_never_as_an_interrupt():
+async def test_a_busy_agents_message_goes_straight_into_its_running_task():
     running = {"job": Agent()}
     board, delivery = parts(running)
     task = (await board.start(StartTask(text="apply to Acme", agent_id="job"))).value
     running["job"].working = True
-    assert (await delivery.deliver(message())).value == "pending"
-    await delivery.flush()  # still in its turn
-    assert running["job"].messages == [] and len(delivery.waiting("job")) == 1
-    running["job"].working = False  # the turn ended (the Hub flushes on AgentStateChanged)
-    await delivery.flush()
-    assert running["job"].messages == [(task, "[Message from cv] the CV is ready", False)] and not delivery.waiting()
+    sent = await delivery.deliver(message())
+    assert sent.value == f"message {task}"  # no queue: into the turn, as extra context
+    assert running["job"].messages == [(task, "[Message from cv] the CV is ready", True)]
+    assert running["job"].assigned == ["apply to Acme"]
 
 
-async def test_an_agent_not_running_gets_it_when_it_starts_and_the_order_is_kept():
-    running: dict[str, Agent] = {}
+async def test_an_idle_agent_whose_task_ended_gets_a_new_task():
+    running = {"job": Agent()}
     board, delivery = parts(running)
-    assert (await delivery.deliver(message("first"))).value == "pending"
-    running["job"] = Agent()
-    assert (await delivery.deliver(message("second"))).value == "pending"  # queued behind the first
-    await delivery.flush()
-    agent = running["job"]
-    assert agent.assigned == ["[Message from cv] first"]  # a new task, then the second into it
-    assert [m[1] for m in agent.messages] == ["[Message from cv] second"] and not delivery.waiting()
+    first = (await board.start(StartTask(text="apply to Acme", agent_id="job"))).value
+    await board.report(ReportTask(task_id=first, kind=ReportKind.DONE, text="done"))
+    running["job"].current = None  # the agent dropped its ended task
+    sent = await delivery.deliver(message())
+    assert sent.value.startswith("task ") and sent.value != f"task {first}"
+    assert running["job"].assigned == ["apply to Acme", "[Message from cv] the CV is ready"]
 
 
-async def test_what_waits_is_handed_over_to_the_next_copy():
+async def test_nothing_is_queued_for_an_agent_not_running():
     running: dict[str, Agent] = {}
-    board, delivery = parts(running)
-    await delivery.deliver(message("one"))
-    await delivery.deliver(message("two", to="other"))
-    again = Delivery(board, running.get, logging.getLogger("test"), delivery.export())
-    assert again.waiting() == delivery.waiting() and [w.agent_id for w in again.waiting()] == ["job", "other"]
+    _, delivery = parts(running)
+    sent = await delivery.deliver(message("first"))
+    assert sent.status is Status.NOT_AVAILABLE
 
 
-async def test_a_refusal_for_good_fails_and_nothing_waits():
+async def test_a_refusal_is_returned_and_the_message_dropped():
     running = {"job": Agent(refuse=Result.failed("the job start can't read the base CV"))}
     _, delivery = parts(running)
     sent = await delivery.deliver(message())
-    assert sent.status is Status.FAILED and "base CV" in sent.error and not delivery.waiting()
+    assert sent.status is Status.FAILED and "base CV" in sent.error
 
 
 async def test_a_parents_own_send_still_interrupts_its_child():

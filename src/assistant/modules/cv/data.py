@@ -16,13 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from assistant.modules.cv.content import check_sections
 
-CV_PREFIX = "CV_Test_"  # the repo default; the real one is `cv_prefix` in the gitignored local config
 _PREFIX = re.compile(r"[A-Za-z0-9_-]{1,40}")
-
-
-def cv_prefix() -> str:
-    """The prefix of the PDFs the module makes (`cv_prefix` in the config). Not a rule for base_cv."""
-    return CV_PREFIX
 
 
 def check_cv_prefix(value: Any) -> str:
@@ -30,12 +24,6 @@ def check_cv_prefix(value: Any) -> str:
     if not (isinstance(value, str) and _PREFIX.fullmatch(value)):
         raise ValueError(f"cv: cv_prefix must be letters, digits, _ or - (like 'CV_Test_'), not {value!r}")
     return value
-
-
-def set_cv_prefix(value: str) -> None:
-    """Use `value` as the prefix from now on (the module's init, from its config)."""
-    global CV_PREFIX
-    CV_PREFIX = check_cv_prefix(value)
 
 
 ToolPick = Literal["Internal", "Rezi"]  # the CV Tool's pick (its tab 2): who drafts and scores
@@ -66,7 +54,7 @@ class CvRequest(BaseModel):
     base_cv: str = Field(min_length=1, description="Path to any .pdf file, used as given (read only)")
     jd_file: str | None = None
     jd_url: str | None = None
-    degree_first: bool | None = None  # None: decided from the JD (order.wants_masters), the worker may set it
+    degree_first: bool | None = None  # Education under Skills in the CV Tool; None: not set
     target_score: int | None = Field(default=None, ge=1, le=100)  # None: the config's target_score
     notes: str = ""
     tool: ToolPick | None = None  # the CV Tool's pick; None: the user picks in its tab 2
@@ -119,14 +107,14 @@ class CvResult(BaseModel):
     but your Submit (a one-page PDF, `approved_by_user` still false); cv_agent ends its task with it
     before you submit, and the cv module delivers your Submit itself (design A, 2026-11-10).
     `approved` (kept for older results) only with your yes and a one-page PDF. `scores` are the
-    rounds' scores (filled from `rounds` when left out); `compare` is `cv.compare`'s value."""
+    rounds' scores (filled from `rounds` when left out); `compare` is a compare's value (`Comparison`)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     status: Literal["ready", "approved", "stopped"]
     stop_reason: str = ""
-    pdf_path: str | None = None  # the exact PDF that passed Rezi's check, in the job's folder (no .odt comes out)
-    report_path: str | None = None  # cv.report's report.md
+    pdf_path: str | None = None  # the CV's PDF (the CV Tool's last print)
+    report_path: str | None = None  # a report file, if one was written
     tool: ToolPick | None = None  # the job's pick; None: not named (then nothing Rezi's is required)
     rezi_resume: ResumeRef | None = None  # the Rezi resume cv made; required when the pick is Rezi
     check_copy: ResumeRef | None = None  # "<Company> – check", the PDF imported back into Rezi

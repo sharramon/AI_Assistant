@@ -1,9 +1,7 @@
 """cv: tailor a CV for one job with Rezi, one clean page, your yes.
 
-Built so far (chunks 1 to 5): the wrapper, its config (defaults in `module.toml`, `[modules.cv]`
-overrides), the CV content and the section order rules, `cv.build`: the one-page PDF, fitted,
-checked and exported into the job's folder (`build.py`; its `.odt` stays in a temp folder), `cv.compare` (step 6, `compare.py`), `cv.report` (step 8's
-`report.md`, `report.py`), the Rezi connection (`mcp.py`): `self.rezi`, an `McpClient` built from
+Built: the wrapper, its config (defaults in `module.toml`, `[modules.cv]` overrides), the CV
+content, the Rezi connection (`mcp.py`): `self.rezi`, an `McpClient` built from
 the config, which connects only when an item uses it, and the `rezi.*` items (`rezi.py`) with the
 resume guard (`guard.py`), `cv.read` (a CV PDF, `pdf_read.py`; the cv module takes PDFs only and
 refuses an `.odt`), the worker `cv_agent` (chunk 6, `worker.py`), and the
@@ -25,9 +23,6 @@ over only the ids of the resumes this module made (`export_state`).
 from __future__ import annotations
 
 import asyncio
-import json
-import tomllib
-from datetime import date
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -62,10 +57,7 @@ from assistant.infra import (
     data_folder,
     in_module_folder,
 )
-from assistant.modules.cv.build import build_cv
-from assistant.modules.cv.compare import Comparison, FieldCompare
-from assistant.modules.cv.content import SECTIONS, CvContent
-from assistant.modules.cv.data import TOOL_PICKS, CvRequest, CvResult, check_cv_prefix, cv_prefix, set_cv_prefix
+from assistant.modules.cv.data import TOOL_PICKS, CvRequest, check_cv_prefix
 from assistant.modules.cv.guard import ResumeGuard
 from assistant.modules.cv.handoff import (
     JOB_FINISHED,
@@ -77,10 +69,8 @@ from assistant.modules.cv.handoff import (
     result_view,
     task_text,
 )
-from assistant.modules.cv.job_start import COMPANY_WORDS, JobStart, JobStartAgent, job_notes, name_part, read_record
+from assistant.modules.cv.job_start import JobStart, JobStartAgent, read_record
 from assistant.modules.cv.mcp import CALLBACK_PORT, REZI_URL, McpClient, OpenBrowser, TokenStore, default_token_file
-from assistant.modules.cv.order import SectionOrder, wants_masters
-from assistant.modules.cv.pdf import ExportError, PdfExport
 from assistant.modules.cv.pdf_read import read_pdf
 from assistant.modules.cv.reply import (
     JOB_SUBMITTED,
@@ -90,7 +80,6 @@ from assistant.modules.cv.reply import (
     rezi_click_text,
     submit_notice,
 )
-from assistant.modules.cv.report import ReportWriter, Round
 from assistant.modules.cv.rezi import ReziTools, run
 from assistant.modules.cv.submit_watch import SubmitWatch
 from assistant.modules.cv.tool import MIN_PT_ADVICE, CvTool, ToolError, tool_settings
@@ -117,37 +106,10 @@ class CallerMenu(Menu):
 
 menu = CallerMenu()
 
-PAPERS = ("letter", "a4")
 REPO = REPO_FOLDER  # the repo (from infra, wherever cv's own folder is): no token file in it
 HERE = Path(__file__).resolve().parent  # this module's folder (a relative workspace or output_dir is from here: in_module_folder)
 #: cv_agent's own workspace (gitignored, `workspace/`): the one place in the repo its job folders may be.
 OWN_WORKSPACE = HERE / "workspace"
-
-_BUILD_ARGS = {
-    "company": {"type": "string", "minLength": 1, "description": "The job's company; names the folder and the files"},
-    "base_cv": {"type": "string", "description": "Any .pdf to build from (read only; an .odt is refused); "
-                "or give `sections`"},
-    "job_dir": {"type": "string", "description": "The job's folder (CV_JOB's work_dir): the final PDF is exported "
-                "there as <cv_prefix><Company>.pdf. Unset: <output_dir>/<date>_<Company>/"},
-    "sections": {"type": "object", "description": f"The CV as section -> list of lines ({', '.join(SECTIONS)}); "
-                 "`• ` starts a bullet, `left | dates` an entry line; the first contact line is the name"},
-    "jd_text": {"type": "string", "description": "The job description: a master's in it puts Education under Skills"},
-    "degree_first": {"type": "boolean", "description": "Education under Skills (overrides the guess from jd_text)"},
-    "drop": {"type": "integer", "description": "Sections of the drop list (Publications, then Awards) left out from the start"},
-    "auto_drop": {"type": "boolean", "description": "Leave out more of the drop list if it's still over a page (default true)"},
-    "paper": {"type": "string", "enum": list(PAPERS), "description": "Overrides the config's paper"},
-}  # fmt: skip
-
-_LINES = "section -> list of lines, as for cv.build"
-_COMPARE_ARGS = {
-    "edited_pdf": {"type": "string", "description": "The edited CV as a PDF (the one cv.build made); or give `edited`"},
-    "edited": {"type": "object", "description": f"The edited CV as {_LINES}"},
-    "parsed": {"type": "object", "description": f"What Rezi read from the imported PDF, as {_LINES}; or give `parsed_text`"},
-    "parsed_text": {"type": "string", "description": "What was read as one text (cv.build's `text`, or copied from Rezi): "
-                    "checks only for missing lines"},
-    "parsed_resume": {"type": "object", "description": "What was read as Rezi's resume JSON (rezi.read_resume's `data` "
-                      "for the check copy), read into sections here"},
-}  # fmt: skip
 
 _EXTRA = {"type": "object", "description": "More arguments for Rezi's tool, passed as they are (if its live schema "
           "needs them: see rezi.sign_in's `check`)"}  # fmt: skip
@@ -198,7 +160,8 @@ _STRINGS = {"type": "array", "items": {"type": "string"}}
 _ROUND_ARGS = {
     **_JOB_ID,
     "content": {"type": "object", "description": "The whole CV in the app's shape (cv.tool_status's content, edited): "
-                "name, contact, summary, skills [[label, text]], experience [{title, company, dates, bullets}], "
+                "name, contact [[line one: headline, phone, email, place], [line two: links {text, href, visible}]], "
+                "summary, skills [[label, text]], experience [{title, company, dates, bullets}], "
                 "education [{degree, detail}], awards, publications, education_first. Prints a new local PDF"},
     "export": {"type": "boolean", "description": "Print a new local PDF (default: true when content is given)"},
     "score": {"type": "integer", "minimum": 0, "maximum": 100, "description": "The ATS score read for this PDF"},
@@ -210,20 +173,6 @@ _ROUND_ARGS = {
     "note": {"type": "string", "description": "A note for the round"},
     "request_id": {"type": "string", "description": "The pending Rezi request this round answers (cv.tool_status)"},
     "tool": {"type": "string", "enum": list(TOOL_PICKS), "description": "Who scored it (default the job's pick)"},
-}  # fmt: skip
-
-_REPORT_ARGS = {
-    "company": {"type": "string", "minLength": 1, "description": "The job's company"},
-    "role": {"type": "string", "description": "The job's title"},
-    "result": {"type": "object", "description": "The job's CvResult: status, stop_reason, pdf_path, "
-               "report_path, tool, rezi_resume, check_copy, target_score, rounds, scores, missing_keywords, "
-               "keywords_left_out, recommendations, match_ok, compare, one_page, section_order, order_reason, "
-               "approved_by_user"},
-    "rounds": {"type": "array", "items": {"type": "object"}, "description": "Each score round: score, added "
-               "(keywords added), missing (still missing), note; else the result's rounds"},
-    "compare": {"type": "object", "description": "cv.compare's value from step 6; else the result's compare"},
-    "notes": {"type": "string", "description": "Anything else for the job agent"},
-    "target_score": {"type": "integer", "minimum": 1, "maximum": 100, "description": "Overrides the config's target"},
 }  # fmt: skip
 
 
@@ -254,11 +203,9 @@ class CvModule(ModuleProtocol):
 
     async def init(self, ctx: ModuleContext) -> None:
         self._ctx = ctx
-        self.settings = settings(with_defaults(ctx.config))  # a bad config stops the module here, with the reason
+        self.settings = settings(ctx.config)  # a bad config stops the module here, with the reason
         if self.settings["data_folder"] and self.settings["data_from"]:  # your data folder's first use: the old workspace copied in (never moved)
             await asyncio.to_thread(copy_data_once, Path(self.settings["data_from"]), Path(self.settings["data_folder"]))
-        set_cv_prefix(self.settings["cv_prefix"])
-        self._export = PdfExport(self.settings["soffice"])
         self.rezi = rezi_client(self.settings, self.http_transport)  # connects only when a rezi.* item uses it
         # a reload hands over {"guard", "tool"}; a copy from before the CV Tool handed over the guard's value only
         given = ctx.handover if isinstance(ctx.handover, dict) and "guard" in ctx.handover else {"guard": ctx.handover}
@@ -311,8 +258,6 @@ class CvModule(ModuleProtocol):
             raise
         self._ctx.withdraw(ITaskAgent, self.worker.agent)
         gate.attach(self.worker.agent)
-        # A question's key is its job's folder; a late answer gets that job's notes (job_start.job_notes).
-        self.worker.agent.set_context(gate.question_key, job_notes)
         self.gate = gate
 
     async def stop(self) -> None:
@@ -471,15 +416,20 @@ class CvModule(ModuleProtocol):
     async def _on_task(self, event: TaskUpdated) -> None:
         """cv_agent's own end (done or failed) of a job task: publish `cv.job_finished` with the
         job's asker (`reply_to`, from its `job_start.json`), so the asker's module wakes its agent.
-        A cancel, another agent's end or a task with no job folder publishes nothing."""
+        A cancel, another agent's end, a task with no job folder, or a task that only had the latest
+        job's notes (`continued`) and ended with no CV_RESULT publishes nothing."""
         if event.agent_id != self._agent_id or event.kind not in (ReportKind.DONE, ReportKind.FAILED):
             return
-        folder = self.gate.question_key(event.task_id) if self.gate is not None else ""
+        folder = self.gate.job_folder(event.task_id) if self.gate is not None else ""
         if not folder:
             return
         record = await asyncio.to_thread(read_record, Path(folder))
         data = job_finished(self._agent_id, event.task_id, str(event.state), event.parent_task_id, folder, record,
                             event.text)  # fmt: skip
+        if self.gate is not None and self.gate.continued(event.task_id) and data["cv_result"] is None:
+            self._ctx.log.info("cv: task %s (the latest job's notes, no CV_RESULT) ended %s; no %s",
+                               event.task_id, event.state, JOB_FINISHED)  # fmt: skip
+            return
         if not data["reply_to"]:
             self._ctx.log.info("cv: task %s ended %s; no reply_to in %s, so no %s", event.task_id, event.state,
                                folder, JOB_FINISHED)  # fmt: skip
@@ -494,9 +444,9 @@ class CvModule(ModuleProtocol):
         return await self._pass_submit(value, notice=True)
 
     async def _tell_worker_rezi(self, item: dict[str, Any]) -> str | None:
-        """The user clicked Send JD and CV to Rezi: cv_agent gets one message (`DeliverMessage`, never
-        into a running turn: it answers an open NEED or waits for the turn's end), so it starts the First
-        Draft by itself. Gives how it went, or None with the worker off."""
+        """The user clicked Send JD and CV to Rezi: cv_agent gets one message (`DeliverMessage`:
+        straight into its running task, else a new task with the latest job's notes), so it starts
+        the First Draft by itself. Gives how it went, or None with the worker off."""
         if self.worker is None:
             self._ctx.log.info("cv: the Rezi request %s: no one told (the worker is off)", item.get("request_id"))
             return None
@@ -560,7 +510,8 @@ class CvModule(ModuleProtocol):
     # --- cv.open_tool / cv.tool_*: the CV Tool, the module's UI half (tool.py) ------------------------------
 
     @menu.item("cv.open_tool", "Opens a job the job start set up (its folder) in the CV Tool, starting the app if "
-               "needed; gives the app's job_id. Call it only when the user tells you to start",
+               "needed; gives the app's job_id. The same folder again reuses its job there (reused: true), "
+               "never a duplicate. Call it only when the user tells you to start",
                {"job_dir": {"type": "string", "minLength": 1, "description": "The job's folder (CV_JOB's work_dir)"}},
                required=["job_dir"])  # fmt: skip
     async def open_tool(self, job_dir: str) -> Result:
@@ -645,12 +596,12 @@ class CvModule(ModuleProtocol):
 
     def _readable(self, path: str) -> bool:
         """`path` is in the CV folder, the output folder or the jobs' work folder (what cv.task's
-        jd_file and cv.compare's edited_pdf may read; cv.read and base_cv take any .pdf)."""
+        jd_file may read; cv.read and base_cv take any .pdf)."""
         roots = [Path(r).resolve() for r in (self.settings["cv_dir"], self.settings["output_dir"],
                                              self.settings["work_dir"]) if r]  # fmt: skip
         return any(Path(path).resolve().is_relative_to(r) for r in roots)
 
-    # --- cv.*: the one page --------------------------------------------------------------------------------
+    # --- cv.read: a CV PDF as sections ---------------------------------------------------------------------
 
     @menu.item("cv.read", "Reads a CV PDF (the base CV's copy in the job's folder, a draft or another of your CVs) "
                "as its sections, with the read check: every word placed, or the unplaced text to ask you about",
@@ -674,65 +625,6 @@ class CvModule(ModuleProtocol):
                              "ask the user with NEED:, naming the unplaced text, before using these sections.")  # fmt: skip
         return Result.ok(value)
 
-    @menu.item("cv.build", "Builds and exports the one-page PDF of a CV into the job's folder (job_dir), fitted and "
-               "checked; no .odt comes out", _BUILD_ARGS, required=["company"])  # fmt: skip
-    async def build(
-        self,
-        company: str,
-        base_cv: str = "",
-        sections: dict[str, Any] | None = None,
-        jd_text: str = "",
-        degree_first: bool | None = None,
-        drop: int = 0,
-        auto_drop: bool = True,
-        paper: str = "",
-        job_dir: str = "",
-    ) -> Result:
-        try:
-            content = await asyncio.to_thread(_content, base_cv, sections)
-        except (ValueError, ValidationError) as exc:
-            return Result.invalid_arguments(f"cv.build: {exc}")
-        except RuntimeError as exc:
-            return Result.not_available(f"cv.build: {exc}")
-        if drop < 0:
-            return Result.invalid_arguments("cv.build: drop must be 0 or more")
-        try:
-            pdf_path = self._pdf_target(company, job_dir)
-        except ValueError as exc:
-            return Result.invalid_arguments(f"cv.build: {exc}")
-        if pdf_path is None:
-            return Result.not_available("cv.build: no output_dir in the cv module's config, and no job_dir given")
-        if base_cv and pdf_path.resolve() == Path(base_cv).resolve():
-            return Result.invalid_arguments("cv.build: the output would overwrite the base CV")
-        if degree_first is None:
-            degree_first = wants_masters(jd_text)
-        try:
-            built = await asyncio.to_thread(
-                build_cv, content, self.settings["order"], pdf_path, self._export,
-                paper=paper or self.settings["paper"], degree_first=degree_first, drop=drop, auto_drop=auto_drop,
-            )  # fmt: skip
-        except FileNotFoundError as exc:
-            return Result.not_available(f"cv.build: {exc}")
-        except ExportError as exc:
-            return Result.failed(f"cv.build: {exc}", retryable=True)
-        except ValueError as exc:
-            return Result.invalid_arguments(f"cv.build: {exc}")
-        self._ctx.log.info("cv.build %s: %d page(s), %s", pdf_path, built.report.pages, built.layout.describe())
-        return Result.ok(built.as_value())
-
-    def _pdf_target(self, company: str, job_dir: str) -> Path | None:
-        """Where cv.build saves the PDF: `<job_dir>/<cv_prefix><Company>.pdf` (job_dir must be a job's
-        folder in work_dir), else `output_path`; None with neither. Never over the job's copy of
-        its base CV: the copy is `base_…` now, but a job folder made before that holds it under the
-        base CV's own name, and then the PDF's name gets `_tailored`. ValueError if job_dir isn't allowed."""
-        if not job_dir:
-            return output_path(self.settings["output_dir"], company) if self.settings["output_dir"] else None
-        folder = self._job_folder(job_dir)
-        target = folder / output_path("", company).name
-        if target.resolve() in _job_copies(folder):
-            target = target.with_name(f"{target.stem}_tailored.pdf")
-        return target
-
     def _job_folder(self, job_dir: str) -> Path:
         """`job_dir` resolved, if it's a job's folder in the work folder. ValueError otherwise."""
         work = self.settings["work_dir"]
@@ -742,74 +634,6 @@ class CvModule(ModuleProtocol):
         if not folder.is_dir():
             raise ValueError(f"job_dir not found: {job_dir}")
         return folder
-
-    @menu.item("cv.compare", "Compares what Rezi read from the PDF with the edited CV: same content or the issues",
-               _COMPARE_ARGS)  # fmt: skip
-    async def compare(
-        self,
-        edited_pdf: str = "",
-        edited: dict[str, Any] | None = None,
-        parsed: dict[str, Any] | None = None,
-        parsed_text: str = "",
-        parsed_resume: dict[str, Any] | None = None,
-    ) -> Result:
-        if edited_pdf and not self._readable(edited_pdf):
-            return Result.invalid_arguments(f"cv.compare: {edited_pdf} isn't in the CV, output or work folder")
-        try:
-            mine = await asyncio.to_thread(_content, edited_pdf, edited, "edited_pdf", "edited")
-            if [bool(parsed), bool(parsed_text.strip()), bool(parsed_resume)].count(True) != 1:
-                raise ValueError("give one of parsed (sections), parsed_text or parsed_resume")
-            fields = FieldCompare()
-            if parsed:
-                comparison = fields.diff(mine, _content("", parsed, "", "parsed"))
-            elif parsed_resume:
-                comparison = fields.diff(mine, CvContent.from_rezi(parsed_resume))
-            else:
-                comparison = fields.diff_text(mine, parsed_text)
-        except (ValueError, ValidationError) as exc:
-            return Result.invalid_arguments(f"cv.compare: {exc}")
-        except RuntimeError as exc:
-            return Result.not_available(f"cv.compare: {exc}")
-        self._ctx.log.info("cv.compare: %s", comparison.summary())
-        return Result.ok(comparison.as_value())
-
-    @menu.item("cv.report", "Writes report.md next to the job's PDF: result, score rounds, keywords left out, the compare",
-               _REPORT_ARGS, required=["company", "result"])  # fmt: skip
-    async def report(
-        self,
-        company: str,
-        result: dict[str, Any],
-        role: str = "",
-        rounds: list[dict[str, Any]] | None = None,
-        compare: dict[str, Any] | None = None,
-        notes: str = "",
-        target_score: int | None = None,
-    ) -> Result:
-        try:
-            outcome = CvResult.model_validate(result)
-            steps = [Round.model_validate(r) for r in rounds or []]
-            comparison = Comparison.from_value(compare) if compare else None
-            if target_score is not None and not 1 <= target_score <= 100:
-                raise ValueError("target_score must be 1 to 100")
-        except (ValueError, ValidationError) as exc:
-            return Result.invalid_arguments(f"cv.report: {exc}")
-        roots = [Path(r).resolve() for r in (self.settings["output_dir"], self.settings["work_dir"]) if r]
-        if outcome.pdf_path:
-            folder = Path(outcome.pdf_path).parent.resolve()
-        elif self.settings["output_dir"]:
-            folder = output_path(self.settings["output_dir"], company).parent.resolve()
-        else:
-            return Result.not_available("cv.report: no pdf_path in the result and no output_dir in the cv module's config")
-        if not any(folder.is_relative_to(r) for r in roots):
-            return Result.invalid_arguments(f"cv.report: {folder} isn't in the output folder or the work folder")
-        target = target_score if target_score is not None else outcome.target_score or self.settings["target_score"]
-        writer = ReportWriter(target)
-        try:
-            path = writer.write(folder, outcome, company, role, steps, comparison, notes)
-        except ValueError as exc:
-            return Result.invalid_arguments(f"cv.report: {exc}")
-        self._ctx.log.info("cv.report %s: %s", path, outcome.status)
-        return Result.ok({"report_path": str(path), "text": path.read_text(encoding="utf-8")})
 
 
 def _check_pdf(path: str, arg: str) -> None:
@@ -823,60 +647,8 @@ def _check_pdf(path: str, arg: str) -> None:
         raise ValueError(f"{arg} not found: {path}")
 
 
-def _job_copies(folder: Path) -> set[Path]:
-    """The base CV copies the job start put in `folder` (its job_start.json), resolved."""
-    try:
-        record = json.loads((folder / "job_start.json").read_text(encoding="utf-8"))
-        return {Path(record["job"]["base_cv_copy"]).resolve()}
-    except (OSError, ValueError, KeyError, TypeError):
-        return set()
-
-
-def _content(pdf: str, sections: dict[str, Any] | None, pdf_arg: str = "base_cv", sections_arg: str = "sections") -> CvContent:
-    """A CV from a PDF (every word placed: `CvContent.from_pdf`) or from sections given as lists of
-    lines (exactly one of them). `pdf_arg`, `sections_arg`: the item's argument names, for the error."""
-    if bool(pdf) == bool(sections):
-        either = f"{pdf_arg} (a PDF) or {sections_arg}" if pdf_arg else sections_arg
-        raise ValueError(f"give either {either}, not both or neither" if pdf_arg else f"give {either}")
-    if pdf:
-        _check_pdf(pdf, pdf_arg)
-        return CvContent.from_pdf(pdf)
-    lines: dict[str, tuple[str, ...]] = {}
-    for name, value in (sections or {}).items():
-        if not (isinstance(value, list) and all(isinstance(line, str) for line in value)):
-            raise ValueError(f"{sections_arg}[{name!r}] must be a list of lines (strings)")
-        lines[name] = tuple(value)
-    return CvContent(sections=lines)
-
-
-def output_path(output_dir: str | Path, company: str, today: date | None = None, prefix: str | None = None) -> Path:
-    """`<output_dir>/<date>_<Company>/<cv_prefix><Company>.pdf`, the company made safe for a file
-    name the way the job's work folder names it (`name_part`). `prefix` None: the configured one."""
-    safe = name_part(company, COMPANY_WORDS, "Company")
-    day = (today or date.today()).isoformat()
-    return Path(output_dir) / f"{day}_{safe}" / f"{cv_prefix() if prefix is None else prefix}{safe}.pdf"
-
-
-DEFAULTS = Path(__file__).with_name("module.toml")
-
-
-def with_defaults(config: dict[str, Any], defaults: Path = DEFAULTS) -> dict[str, Any]:
-    """`config` over cv's own `module.toml`, key by key (tables one level deep). The core already
-    does this; an app started before that core change passes only `[modules.cv]`, so cv does it
-    too (found in the first real run, 2026-11-07). Same result either way."""
-    with defaults.open("rb") as f:
-        merged: dict[str, Any] = tomllib.load(f)
-    for key, value in config.items():
-        base = merged.get(key)
-        merged[key] = {**base, **value} if isinstance(base, dict) and isinstance(value, dict) else value
-    return merged
-
-
 def settings(config: dict[str, Any]) -> dict[str, Any]:
-    """The checked config: `order` (a `SectionOrder`) plus the plain values. ValueError if one is wrong."""
-    paper = str(config.get("paper", "letter")).lower()
-    if paper not in PAPERS:
-        raise ValueError(f"cv: paper must be one of {list(PAPERS)}, not {paper!r}")
+    """The checked config, as plain values. ValueError if one is wrong."""
     target, rounds = config.get("target_score", 90), config.get("max_rounds", 5)
     if not (isinstance(target, int) and 1 <= target <= 100):
         raise ValueError(f"cv: target_score must be 1 to 100, not {target!r}")
@@ -920,15 +692,12 @@ def settings(config: dict[str, Any]) -> dict[str, Any]:
         "rules_dir": rules_dir,  # the cv module's general rules (SKILL.md + rules/*.md), loaded at every job
         "tool": tool_settings(config.get("tool", {}), cv_dir, rules_dir, workspace, prefix),
         "cv_prefix": prefix,  # the start of the PDFs made (and of the CVs the CV Tool lists); not a rule for base_cv
-        "order": SectionOrder.from_config(config),
-        "paper": paper,
         "target_score": target,
         "max_rounds": rounds,
         "output_dir": output_dir,
         "cv_dir": cv_dir,
         "work_dir": work_dir,
         "job_skills": job_skills,
-        "soffice": str(config.get("soffice", "")),
         "rezi_url": url,
         "token_file": str(token_file),
         "callback_port": port,

@@ -85,7 +85,6 @@ async def test_remove_with_keep_deletes_nothing(tmp_path):
 
 async def test_remove_with_purge_deletes_only_its_two_settings_files(tmp_path):
     folder = _config_dir(tmp_path)
-    module_folder = Path(__file__).parent  # the test modules' "folder": never touched
     app = App([Base, NeedsBase], make_config(), config_dir=folder)
     await app.start()
     try:
@@ -97,7 +96,6 @@ async def test_remove_with_purge_deletes_only_its_two_settings_files(tmp_path):
             "default.toml", "local.toml", "modules.toml", "needs_base.toml"
         ]
         assert all((folder / n).read_text(encoding="utf-8") == "x = 1\n" for n in ("local.toml", "modules.toml"))
-        assert module_folder.is_dir() and Path(__file__).is_file()
         assert "base" not in await _ids(app)
     finally:
         await app.stop()

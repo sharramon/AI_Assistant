@@ -37,8 +37,11 @@ added a line `CV_JOB: <json>`: it already made the job's own folder (work_dir) w
 CV (base_cv_copy) and the JD (jd_file), and loaded the job's rules and the confirmed facts in full \
 below that line. Follow those rules for the whole job. Work only in work_dir: keep every draft there, \
 and never run a script or command on a file in {cv_dir}. With no CV_REQUEST line (or no CV_JOB \
-line), don't start: ask with NEED: for cv.task's text for the job. When the job is set up, say so and \
-ask with NEED: whether to open the CV Tool and start. Start only when the user tells you to.
+line), find the job in the task's context or in the `[App] Your latest cv job` block (its folder's \
+job_start.json and drafts), and pick it up from that folder; ask with NEED: for cv.task's text for \
+the job only if none is found. When the job is set up, say so and ask with NEED: whether to open the \
+CV Tool and start. Start only when the user tells you to. A NEED ends your task: the user's yes (or \
+their review) comes as a new task, so pick the job up from its folder then.
 
 The 5 steps (the CV Tool's tabs):
 1. Job & CV: cv.open_tool with job_dir = CV_JOB's work_dir. It starts the CV Tool, opens the job \
@@ -99,7 +102,7 @@ Rezi has two sign-ins, and you check both yourself; never ask another agent to d
 rezi.status says whether it's signed in. If it isn't (or a rezi.* item answers not_available), ask the user \
 with NEED: before running rezi.sign_in, which opens their browser; afterwards check rezi.status again. \
 Chrome's (app.rezi.ai, for the score): if the page shows you signed out, ask the user with NEED: to sign in to \
-app.rezi.ai in their Chrome. Their answer comes back to you on your tab; then reload the page and check it \
+app.rezi.ai in their Chrome. Their answer comes as a new task; then reload the page and check it \
 yourself before going on."""
 
 
@@ -131,8 +134,7 @@ def worker_prompt(agent_id: str, settings: dict[str, Any], cv_dir: str) -> str:
     """The worker's prompt with the config's values filled in."""
     return WORKER_PROMPT.format(
         agent_id=agent_id, target_score=settings["target_score"], max_rounds=settings["max_rounds"],
-        paper=settings["paper"], output_dir=settings["output_dir"] or "(no output_dir set)", cv_dir=cv_dir,
-        cv_prefix=settings.get("cv_prefix", "CV_Test_"),
+        cv_dir=cv_dir, cv_prefix=settings.get("cv_prefix", "CV_Test_"),
     )  # fmt: skip
 
 

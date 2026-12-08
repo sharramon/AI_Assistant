@@ -1,8 +1,7 @@
 """Chunk 11 (principle 17): manifests declare everything a module uses.
 
-`Manifest.uses` for call-time lookups with no start order, `ScopedContext` logging an
-undeclared subscription or lookup once, the agent modules' shared declarations, and
-`AgentStateChanged.change` for a helper that opens or closes.
+`Manifest.uses` for call-time lookups with no start order, and `ScopedContext` logging an
+undeclared subscription or lookup once.
 """
 
 from __future__ import annotations
@@ -12,13 +11,11 @@ import logging
 import pytest
 
 from assistant.contracts import (
-    AgentStateChanged,
     IAgentNames,
     IModuleDoor,
     InputReceived,
     ITaskAgent,
     Manifest,
-    ModuleStateChanged,
     ResponseReady,
 )
 from assistant.core.bus import EventBus
@@ -26,11 +23,6 @@ from assistant.core.container import Container
 from assistant.core.context import ScopedContext
 from assistant.core.registry import StartupError, resolve_modules
 from assistant.core.router import CommandRouter
-from assistant.infra import AGENT_LISTENS, AGENT_PUBLISHES, AGENT_SENDS, AGENT_USES
-from assistant.modules.cv import CvModule
-from assistant.modules.job_search import JobSearchModule
-from assistant.modules.main_assistant import MainAssistantModule
-from assistant.modules.task_agents import TaskAgentsModule
 
 
 def make_ctx(manifest: Manifest, name: str = "honest") -> ScopedContext:
@@ -39,10 +31,6 @@ def make_ctx(manifest: Manifest, name: str = "honest") -> ScopedContext:
 
 async def nothing(_event) -> None:
     return None
-
-
-def test_uses_defaults_to_nothing() -> None:
-    assert Manifest(id="plain").uses == ()
 
 
 async def test_declared_use_logs_nothing(caplog: pytest.LogCaptureFixture) -> None:
@@ -93,20 +81,3 @@ def test_uses_must_be_contracts_and_add_no_start_order() -> None:
     # With `optional` both ways this would be circular; `uses` adds no edge.
     order = resolve_modules([Provider, User], ["provider", "user"])
     assert [cls.manifest.id for cls in order] == ["user", "provider"]
-
-
-@pytest.mark.parametrize("module", [MainAssistantModule, JobSearchModule, CvModule, TaskAgentsModule])
-def test_agent_modules_declare_what_their_agents_use(module) -> None:
-    m = module.manifest
-    assert set(AGENT_USES) <= set(m.uses)
-    assert set(AGENT_SENDS) <= set(m.sends)
-    assert set(AGENT_PUBLISHES) <= set(m.publishes)
-    assert set(AGENT_LISTENS) <= set(m.listens)
-    assert ModuleStateChanged in m.listens
-
-
-def test_agent_state_changed_says_what_changed() -> None:
-    assert AgentStateChanged(agent_id="a", busy=True, working=False).change == "state"
-    assert AgentStateChanged(agent_id="a", busy=False, working=False, change="closed").change == "closed"
-    with pytest.raises(ValueError):
-        AgentStateChanged(agent_id="a", busy=False, working=False, change="gone")

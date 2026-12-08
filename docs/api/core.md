@@ -267,7 +267,7 @@ The [permissions handler](../architecture/permissions.md#part-of-the-core), part
 
 **The review is a listener's job** (decision D6). `_review` sends [`ReviewAccessList`](messaging.md#reviewaccesslist) (sender: the core) with the card's labels and warnings, and waits up to `review_timeout` + `REVIEW_GRACE` (5 s) for [`AddCardNotes`](messaging.md#addcardnotes); it keeps at most `MAX_REVIEW_LINES` (8) notes, `source="review"`. `not_available` (no Hub, or the reviewer is busy) shows the card "not reviewed" at once. With no `reviewer` set there is no review step. **The core never starts a task.** It does cancel one: `_stop_tasks` sends `GetTaskStatus` / `CancelTask` when a revoke turns a module off.
 
-Saved grants: `GrantStore` and `Grant` (`store.py`), one section per module and subject in `config/permissions.toml` (`GRANTS_FILE`; gitignored), written whole ([`write_atomic`](infra.md#write_atomic)) with a top-level `version = 1` (`VERSION` in `store.py`; the key's name is [`versioned`](infra.md#versioned)'s `VERSION_KEY`): a file without the key reads as version 1, and a newer one is logged as an error and not loaded, so every list asks again; `copy_old_grants(new, old)` copies `data/permissions.toml` (`OLD_GRANTS`) across once at startup when the grants file is missing, leaving that file in place; `fingerprint(items)` hashes a list's keys. Guardrails: `PROTECTED`, `protected_paths`, `refusals`, `rule_warnings` and `FIXED_RULES` (`rules.py`).
+Saved grants: `GrantStore` and `Grant` (`store.py`), one section per module and subject in `config/permissions.toml` (`GRANTS_FILE`; gitignored), written whole ([`write_atomic`](infra.md#write_atomic)) with a top-level `version = 1` (`VERSION` in `store.py`; the key's name is [`versioned`](infra.md#versioned)'s `VERSION_KEY`): a file without the key reads as version 1, and a newer one is logged as an error and not loaded, so every list asks again; the old `data/permissions.toml` (`OLD_GRANTS`) is no longer read, only kept in the protected zone; `fingerprint(items)` hashes a list's keys. Guardrails: `PROTECTED`, `protected_paths`, `refusals`, `rule_warnings` and `FIXED_RULES` (`rules.py`).
 
 **Defined in:** `src/assistant/core/permissions/handler.py` (`store.py`, `rules.py`) · **Tests:** `tests/test_permissions_handler.py`, `tests/test_permissions.py`, `tests/test_risky_steps_ask.py`, `tests/test_review_listener.py`, `tests/test_auto_skips_cards.py`
 
@@ -374,7 +374,7 @@ Never raises: a write that fails (`OSError`) is logged once, and later lines are
 
 `allows_another(contract, current) -> bool`: the single-provider rule, in one place: whether one more module may provide `contract` given what provides it now (`contract.multiple`, or nothing yet). Used by `Container.provide`, `resolve_modules` and `LifecycleManager`. The lifecycle's startup and runtime activation also share one init path (`LifecycleManager._init_one`: context, instance, `init`, menu linked; the context closed on failure). Menus are not in the container: they are in the [`MenuTable`](#menutable).
 
-**Defined in:** `src/assistant/core/container.py` · **Tests:** `tests/test_core_tidy.py`
+**Defined in:** `src/assistant/core/container.py` · **Tests:** `tests/test_container.py`
 
 ## `is_shared_contract`
 

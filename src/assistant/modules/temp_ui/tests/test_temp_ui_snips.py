@@ -7,7 +7,6 @@ the viewer app and its module in `modules/html_viewer/tests`. Uses only the shar
 import asyncio
 import json
 import logging
-import sys
 from pathlib import Path
 
 from assistant.contracts import (
@@ -187,8 +186,6 @@ async def test_temp_ui_open_in_viewer_button():
         answer = await open_in_viewer(app, "docs/html/agents/runtime.html")
         assert b'"ok": true' in answer and FakeViewer.opened == ["docs/html/agents/runtime.html"]
         assert FakeViewer.front == [True]  # your click brings the viewer to the front
-        page = (Path(sys.modules[TempUIModule.__module__].__file__).with_name("page.html")).read_text(encoding="utf-8")
-        assert "Open in viewer" in page
     finally:
         await app.stop()
 

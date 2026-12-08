@@ -157,7 +157,7 @@
 <p><strong>Signing in to Rezi:</strong> there are two sign-ins, and cv_agent asks for and checks both itself, with no other agent in between:</p>
 <ul>
 <li><strong>The API's</strong> (OAuth, a 30-day token): <code>rezi.status</code> says whether it's signed in. cv_agent asks you with <code>NEED:</code>, then runs <code>rezi.sign_in</code>, which opens your browser, and checks <code>rezi.status</code> again.</li>
-<li><strong>Chrome's</strong> (app.rezi.ai, for reading the score): when the page shows it signed out, cv_agent asks you with <code>NEED:</code> to sign in. Your answer goes back to cv_agent's own task on its tab, and it reloads the page to check.</li>
+<li><strong>Chrome's</strong> (app.rezi.ai, for reading the score): when the page shows it signed out, cv_agent asks you with <code>NEED:</code> to sign in. Your answer starts a new task for cv_agent on its tab (the <code>NEED:</code> ended the last one), and it reloads the page to check.</li>
 </ul>
 <h3 id="the-ats-loop-round-by-round">The ATS loop, round by round</h3>
 <pre><code class="language-mermaid">flowchart TD
@@ -191,7 +191,7 @@
 <p>The worker's prompt (<code>WORKER_PROMPT</code> in <code>worker.py</code>) follows the CV Tool's tabs.</p>
 <ol start="0">
 <li><strong>Set up, in code:</strong> a job comes in through <code>cv.task</code>, which starts <code>cv_agent</code> on it through the Hub (<code>StartTask</code>). Before the worker sees it, the gate makes <code>work\&lt;date&gt;_&lt;Company&gt;_&lt;Role&gt;</code> in the worker's workspace, copies the base CV and the JD into it, and puts the rules folder and the confirmed facts into the task in full. The worker says the job is set up and waits until you tell it to start.</li>
-<li><strong>Job &amp; CV:</strong> <code>cv.open_tool</code> starts the CV Tool, opens the job in it (the JD, and the base CV's content read from the copy) and gives the app's job id. Text the reader couldn't place goes to you as a question.</li>
+<li><strong>Job &amp; CV:</strong> <code>cv.open_tool</code> starts the CV Tool, opens the job in it (the JD, and the base CV's content read from the copy) and gives the app's job id. Opening the same folder again reuses that job, with its drafts and rounds, and never makes a duplicate. Text the reader couldn't place goes to you as a question. The job list shows each job's full id (<code>&lt;date&gt;_&lt;Company&gt;</code>, <code>_2</code> for a second job of the same company that day).</li>
 <li><strong>Pick:</strong> Internal or Rezi, only one. The request's <code>tool</code> decides; else you pick in the CV Tool's tab 2 (<code>cv.tool_status</code> shows it).</li>
 <li><strong>First Draft:</strong> the worker makes true edits to the CV's content and sends them with <code>cv.tool_round</code>, which prints the local PDF and gives back any text under 10 pt. With Rezi, it writes the job's Rezi resume, opens it in your Chrome and keeps that tab, reads the score and keywords, and sends them in the same way. Your Send JD and CV to Rezi click is your yes for that write. Then it stops for your review.</li>
 <li><strong>ATS Loop:</strong> true edits each round, a new local PDF, the score read again. It stops at the target (90 by default) or more, after at most 5 rounds (<code>max_rounds</code>), or when only terms your CVs don't back are left. Such a term comes to you as a question. Text under 10 pt is shortened or asked about, never shrunk.</li>
@@ -277,21 +277,6 @@
 </thead>
 <tbody>
 <tr>
-<td><code>section_order</code></td>
-<td>Contact, Summary, Skills, Experience, Projects, Education, Awards, Publications</td>
-<td>The usual order (<code>cv.build</code>)</td>
-</tr>
-<tr>
-<td><code>degree_first_order</code></td>
-<td>Education right under Skills</td>
-<td>Used when the JD requires or prefers a master's</td>
-</tr>
-<tr>
-<td><code>drop_first</code></td>
-<td><code>publications</code>, <code>awards</code></td>
-<td>What goes first when <code>cv.build</code>'s page is too long</td>
-</tr>
-<tr>
 <td><code>target_score</code></td>
 <td>90</td>
 <td>The ATS score to reach in the ATS Loop (aim 100)</td>
@@ -302,11 +287,6 @@
 <td>ATS Loop rounds before it stops and reports; the module refuses more</td>
 </tr>
 <tr>
-<td><code>paper</code></td>
-<td><code>letter</code></td>
-<td>US Letter; <code>a4</code> later</td>
-</tr>
-<tr>
 <td><code>data_folder</code></td>
 <td>unset</td>
 <td>A folder outside the repo, in the gitignored <code>config/cv.toml</code>. Set, it is the worker's workspace; the module's workspace is copied in at its first use</td>
@@ -314,7 +294,7 @@
 <tr>
 <td><code>output_dir</code></td>
 <td>unset: <code>&lt;workspace&gt;\out</code></td>
-<td>Where <code>cv.build</code> puts a PDF made without a job folder; a relative path is from the module's folder</td>
+<td>A folder the worker may read, and where <code>cv.task</code>'s <code>jd_file</code> may be; nothing in the module writes there. A relative path is from the module's folder</td>
 </tr>
 <tr>
 <td><code>cv_dir</code></td>
@@ -350,11 +330,6 @@
 <td><code>[tool]</code></td>
 <td><code>host</code> 127.0.0.1, <code>port</code> 8771, <code>data_dir</code> <code>&lt;workspace&gt;\cv_tool</code>, <code>facts</code> <code>&lt;workspace&gt;\data\confirmed_facts.json</code></td>
 <td>The CV Tool: where it listens (this machine only) and the folders it's given at launch. It also gets <code>cv_dir</code>, <code>cv_prefix</code>, <code>rules_dir</code> and <code>work_dir</code>. The page layout, the 10 pt floor included, is <code>&lt;data_dir&gt;\page_settings.json</code>, read at every print</td>
-</tr>
-<tr>
-<td><code>soffice</code></td>
-<td><code>C:/Program Files/LibreOffice/program/soffice.exe</code></td>
-<td>LibreOffice, for <code>cv.build</code>'s PDF export</td>
 </tr>
 <tr>
 <td><code>rezi_url</code></td>
@@ -433,13 +408,13 @@
 <h2 id="code-and-tests">Code and tests</h2>
 <p>Everything is in this module's folder, <code>src/assistant/modules/cv/</code>:</p>
 <ul>
-<li><code>module.py</code> (<code>CvModule</code>: the wrapper, its config check <code>settings</code>, the worker's wiring, every menu item, the two named events; <code>CallerMenu</code>), <code>module.toml</code> (the defaults), <code>worker.py</code> (the worker's prompt and its <code>[agent]</code> check), <code>job_start.py</code> (<code>JobStart</code>: the job's folder, the copy and the rules; <code>JobStartAgent</code>: the gate the Hub reaches the worker through), <code>handoff.py</code> (the <code>CV_REQUEST</code>, <code>CV_JOB</code> and <code>CV_RESULT</code> lines, <code>read_jd_file</code>, <code>result_view</code>, <code>job_finished</code>), <code>tool.py</code> (the CV Tool's side: <code>tool_settings</code>, <code>tool_content</code>, <code>CvTool</code> on <code>CompanionHandover</code>), <code>submit_watch.py</code> (<code>SubmitWatch</code>, <code>SeenSubmits</code>), <code>reply.py</code> (a Submit passed on once, and the message texts), <code>content.py</code> (<code>CvContent</code>, the eight sections; <code>from_pdf</code>), <code>pdf_read.py</code> (<code>read_pdf</code>: a CV PDF as sections, with the read check), <code>rezi.py</code> (<code>ReziTools</code>: the <code>rezi.*</code> items' work, <code>check_tools</code>, the error mapping), <code>guard.py</code> (<code>ResumeGuard</code>), <code>rezi_json.py</code> (<code>read_rezi</code>: Rezi's resume JSON as sections; <code>write_rezi</code>: sections into Rezi's real format), <code>order.py</code> (<code>SectionOrder</code>, <code>wants_masters</code>), <code>data.py</code> (<code>CvRequest</code>, <code>CvJob</code>, <code>SkillRef</code>, <code>CvResult</code>, <code>Round</code>, <code>ResumeRef</code>), <code>odt.py</code> (<code>OdtWriter</code>, <code>LAYOUTS</code>; <code>read_odt</code> only for the writer's own tests), <code>pdf.py</code> (<code>PdfExport</code>, <code>PageCheck</code>), <code>build.py</code> (<code>build_cv</code>: write, export, check, fit to one page; the <code>.odt</code> stays in a temporary folder, only the PDF comes out), <code>compare.py</code> (<code>FieldCompare</code>, <code>Comparison</code>), <code>report.py</code> (<code>ReportWriter</code>), <code>mcp.py</code> (the Rezi connection: <code>McpClient</code>, <code>TokenStore</code>, <code>LoopbackCallback</code>)</li>
+<li><code>module.py</code> (<code>CvModule</code>: the wrapper, its config check <code>settings</code>, the worker's wiring, every menu item, the two named events; <code>CallerMenu</code>), <code>module.toml</code> (the defaults), <code>worker.py</code> (the worker's prompt and its <code>[agent]</code> check), <code>job_start.py</code> (<code>JobStart</code>: the job's folder, the copy and the rules; <code>JobStartAgent</code>: the gate the Hub reaches the worker through), <code>handoff.py</code> (the <code>CV_REQUEST</code>, <code>CV_JOB</code> and <code>CV_RESULT</code> lines, <code>read_jd_file</code>, <code>result_view</code>, <code>job_finished</code>), <code>tool.py</code> (the CV Tool's side: <code>tool_settings</code>, <code>tool_content</code>, <code>CvTool</code> on <code>CompanionHandover</code>), <code>submit_watch.py</code> (<code>SubmitWatch</code>, <code>SeenSubmits</code>), <code>reply.py</code> (a Submit passed on once, and the message texts), <code>content.py</code> (<code>CvContent</code>, the eight sections, and the CVs' heading names: <code>heading_section</code>), <code>pdf_read.py</code> (<code>read_pdf</code>: a CV PDF as sections, with the read check), <code>rezi.py</code> (<code>ReziTools</code>: the <code>rezi.*</code> items' work, <code>check_tools</code>, the error mapping), <code>guard.py</code> (<code>ResumeGuard</code>), <code>rezi_json.py</code> (<code>read_rezi</code>: Rezi's resume JSON as sections; <code>write_rezi</code>: sections into Rezi's real format), <code>data.py</code> (<code>CvRequest</code>, <code>CvJob</code>, <code>SkillRef</code>, <code>CvResult</code>, <code>Round</code>, <code>ResumeRef</code>), <code>compare.py</code> (<code>Comparison</code>: a result's <code>compare</code> value), <code>mcp.py</code> (the Rezi connection: <code>McpClient</code>, <code>TokenStore</code>, <code>LoopbackCallback</code>)</li>
 <li><code>app/cv_tool/</code>: the CV Tool app, the module's UI half (<code>server.py</code>, <code>cvlib.py</code>, <code>static/</code>, <code>assets/</code>, <code>cv_tool.toml</code>; <code>python -m cv_tool</code>). <code>app/</code> is no package: the core puts it on the import path (<code>add_app_folders</code>), so the app keeps its own name and never imports the module. Its folder defaults are in the module's workspace (<code>cv/workspace/cv_tool</code>, <code>cvs</code>, <code>.claude/skills/cv-writing</code>); your own go in the gitignored <code>cv_tool.local.toml</code>. Run by hand from <code>app/</code>: <code>python -m cv_tool</code></li>
 <li><code>ruff.toml</code>: cv's own lint rules (the per-file ignore for <code>app/cv_tool/cvlib.py</code>: its short names, lambdas and <code>zip</code>s kept as they were), extending the root <code>pyproject.toml</code>, so every root setting still applies here</li>
 <li>Planned: retiring the separate Rezi helper kind in <code>task_agents</code>, as its own step</li>
-<li>Needs: the packages in <code>module.toml</code> (<code>pymupdf</code> for the CV Tool app, <code>pypdf</code> for reading a CV PDF and the page check, <code>mcp</code> and <code>httpx2</code> for Rezi; <code>scripts/install_module_packages.py</code> installs a module's <code>packages</code>), Chrome for the CV Tool's printing, and LibreOffice (<code>soffice</code>) only for <code>cv.build</code></li>
+<li>Needs: the packages in <code>module.toml</code> (<code>pymupdf</code> for the CV Tool app, <code>pypdf</code> for reading a CV PDF, <code>mcp</code> and <code>httpx2</code> for Rezi; <code>scripts/install_module_packages.py</code> installs a module's <code>packages</code>), and Chrome for the CV Tool's printing</li>
 <li><code>docs/</code>: this page, <a href="architecture.html">Architecture</a>, <a href="tools.html">Tools</a> and <code>docs.toml</code>. These are the module's docs</li>
-<li><code>tests/</code>: its own tests, run with <code>pytest src/assistant/modules/cv/tests</code>; every cv test lives here, and shared helpers come only from the <a href="../../api/testkit.html">test kit</a> (<code>assistant.testkit</code>), never from <code>tests.*</code>. <code>fake_rezi.py</code> is a fake Rezi: the <code>mcp</code> package's own server with an in-memory OAuth sign-in and Rezi's tools in its real format, reached without the network. <code>test_cv.py</code> covers the config, order and data; <code>test_build.py</code> the one page (one test uses real LibreOffice); <code>test_compare_report.py</code> the compare and the report; <code>test_rezi_mcp.py</code> the connection; <code>test_rezi_items.py</code> and <code>test_rezi_format.py</code> the <code>rezi.*</code> items, the guard and Rezi's format; <code>test_worker.py</code> the worker and <code>cv.read</code>; <code>test_pdf_read.py</code> the PDF reader (lines, joins, small caps, the read check, real PDFs; one test uses LibreOffice); <code>pdf_fixture.py</code> writes a test CV as a real text PDF; <code>test_handoff.py</code> the contract, end to end through the Hub with a fake <code>claude</code>; <code>test_callers.py</code> who may call what; <code>test_reply_delivery.py</code> a Submit passed on once; <code>test_job_start.py</code> the job start: names, copy, refusals, the gate, end to end through the Hub; <code>test_tool.py</code> the CV Tool's side: the content in the app's shape, the rules folder, the pick, the items against a fake CV Tool, the Submit watch; <code>test_cv_tool.py</code> the CV Tool app itself: a job from the module, a round, Submit's final PDF, the small-text measure, and the server's guard, JSON-only posts and quit; <code>test_layout.py</code> and <code>test_packages.py</code> the folder's layout and that every imported package is in <code>module.toml</code></li>
+<li><code>tests/</code>: its own tests, run with <code>pytest src/assistant/modules/cv/tests</code>; every cv test lives here, and shared helpers come only from the <a href="../../api/testkit.html">test kit</a> (<code>assistant.testkit</code>), never from <code>tests.*</code>. <code>fake_rezi.py</code> is a fake Rezi: the <code>mcp</code> package's own server with an in-memory OAuth sign-in and Rezi's tools in its real format, reached without the network. <code>test_cv.py</code> covers the config and data; <code>test_rezi_mcp.py</code> the connection; <code>test_rezi_items.py</code> and <code>test_rezi_format.py</code> the <code>rezi.*</code> items, the guard and Rezi's format; <code>test_worker.py</code> the worker and <code>cv.read</code>; <code>test_pdf_read.py</code> the PDF reader (lines, joins, small caps, the read check, a real PDF); <code>pdf_fixture.py</code> writes a test CV as a real text PDF; <code>test_handoff.py</code> the contract, end to end through the Hub with a fake <code>claude</code>; <code>test_callers.py</code> who may call what; <code>test_reply_delivery.py</code> a Submit passed on once; <code>test_job_start.py</code> the job start: names, copy, refusals, the gate, end to end through the Hub; <code>test_tool.py</code> the CV Tool's side: the content in the app's shape, the rules folder, the items against a fake CV Tool, the Submit watch; <code>test_cv_tool.py</code> the CV Tool app itself: a job from the module, a round, Submit's final PDF, the small-text measure, and the server's guard, JSON-only posts and quit; <code>test_layout.py</code> your data folder; <code>test_packages.py</code> that every imported package is in <code>module.toml</code></li>
 </ul>
 <h2 id="build-state">Build state</h2>
 <p>Every box of the flow is built. This table says where each one is in the code.</p>
@@ -506,11 +481,6 @@
 <td>Outputs: final PDF, result.json</td>
 <td>Built</td>
 <td>Submit writes <code>CV_Test_&lt;Company&gt;_final.pdf</code>, <code>result.json</code> and <code>ready.flag</code>; the module's Submit watch publishes <code>cv.job_submitted</code> at once, and <code>cv.tool_result</code> returns them</td>
-</tr>
-<tr>
-<td>The old one-page path</td>
-<td>Built, not used by the prompt</td>
-<td><code>cv.build</code>, <code>cv.compare</code> and <code>cv.report</code> are still on the menu for the worker</td>
 </tr>
 <tr>
 <td>The app's by-hand file paths</td>

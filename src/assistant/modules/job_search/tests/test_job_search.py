@@ -28,9 +28,7 @@ from assistant.core import App
 from assistant.infra.agent_profile import path_rule
 from assistant.modules.agent_hub import AgentHubModule
 from assistant.modules.job_search import JobSearchModule
-from assistant.modules.job_search.module import JOB_PROMPT, UI_SHORTCUT
 from assistant.modules.job_search.ui import ui_settings
-from assistant.modules.talker.prompt import talker_prompt
 from assistant.testkit import FAKE, FAKE_JOB_UI, FakeAgent, free_port, module_config, pre_grant, wait_until
 
 FOLDER = Path(__file__).resolve().parents[1]  # job_search's own module folder
@@ -106,22 +104,6 @@ async def cv_state(app: App) -> ModuleState:
 
 
 JOB = {"company": "Acme", "role": "Engineer", "base_cv": "C:/x/CV_Test_Base.pdf", "jd_text": "Build things."}
-
-
-def test_its_defaults_are_in_its_module_toml_under_the_apps_section():
-    # The config the module sees: module.toml, with [modules.job_search] (config/local.toml) over it.
-    defaults = module_config("job_search")
-    assert defaults["needs"] == [] and defaults["packages"] == [] and defaults["cv_wait"] == 600.0
-    for key in ("workspace", "read_dirs", "python", "tools", "permission_mode", "transcript"):
-        assert defaults[key], key
-    assert defaults["chrome"] is True and defaults["permission_timeout"] == 600.0
-    assert JobSearchModule.manifest.needs == ()
-    app = App([JobSearchModule],
-              {"modules": {"enabled": [], "job_search": {"workspace": "C:/elsewhere", "ui": {"port": 9}}}, "core": {}})  # fmt: skip
-    seen = app._config_of("job_search")
-    assert seen["workspace"] == "C:/elsewhere" and seen["ui"] == {"port": 9}  # yours wins
-    assert {k: v for k, v in seen.items() if k not in ("workspace", "ui")} == {
-        k: v for k, v in defaults.items() if k != "workspace"}  # the rest unchanged
 
 
 async def test_turning_it_on_leaves_cv_off(tmp_path):
@@ -230,7 +212,6 @@ async def test_the_job_agent_is_a_big_agent_with_chrome_and_the_projects_rules(t
         job = app._lifecycle._active["job_search"][0]._agent
         command = job.profile.command("prompt", PermissionMode.MANUAL)
         assert "--chrome" in command
-        assert "don't run handoff.ps1" in JOB_PROMPT and "Never submit" in JOB_PROMPT
         # its workspace, then its own module folder (every module can edit itself)
         own = str(FOLDER)
         assert job.profile.write_folders() == (str((tmp_path / "CV").resolve()), own)
@@ -249,20 +230,6 @@ async def test_job_search_answers_at_once_and_notes_its_caller(tmp_path):
         assert main.notes[0].startswith("[job_search] ") and "7 days" in main.notes[0]  # the sender's module id
         nobody = await app.router.send(InvokeTool(name="job.search", args={}))
         assert nobody.status is Status.INVALID_ARGUMENTS
-    finally:
-        await app.stop()
-
-
-async def test_open_the_ui_means_job_open_ui_for_the_agent_and_its_tabs_talker(tmp_path):
-    app = await start_app(tmp_path)
-    try:
-        prompt = JOB_PROMPT.format(agent_id="job_search_agent", ui_shortcut=UI_SHORTCUT)
-        assert UI_SHORTCUT in prompt and "job.open_ui" in UI_SHORTCUT and "no searching for a tool" in UI_SHORTCUT
-        listed = await app.router.send(ListAgents())
-        about = listed.value[0].description
-        assert UI_SHORTCUT in about  # the description the tab's Talker reads
-        talker = talker_prompt("job_search_agent", "main_assistant", about, door=True)
-        assert '"Open the UI" or "open the job UI" means calling job.open_ui' in talker
     finally:
         await app.stop()
 

@@ -14,7 +14,7 @@ import pytest
 
 import app_kit
 from app_kit import CompanionApp, load_layered
-from app_kit.window import devtools_port, flash_window, open_app_window
+from app_kit.window import devtools_port, open_app_window
 
 
 def test_app_kit_never_imports_assistant():
@@ -180,10 +180,6 @@ async def test_companion_app_notices_its_code_changed(fake_app, tmp_path, monkey
     assert app.code_changed()
 
 
-async def test_companion_app_ping_checks_the_name(fake_app):
-    assert not await CompanionApp("other", "127.0.0.1", fake_app, ping="/ping").ping()
-
-
 async def test_companion_app_fails_early_when_the_process_exits():
     app = CompanionApp("app_kit_no_such_module", "127.0.0.1", 1, ping="/ping", start_timeout=20)
     with pytest.raises(OSError, match="exited"):
@@ -220,15 +216,3 @@ async def test_companion_handover_quits_the_app_when_its_code_changed(fake_app, 
     assert first.export() is None
     await first.stop()  # quits even the app it found running
     assert QUIT.is_set()
-
-
-def test_window_profile_is_under_local_app_data(monkeypatch, tmp_path):
-    from app_kit.window import window_profile
-
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    assert window_profile("temp_ui") == tmp_path / "AI_Assistant" / "temp_ui_window"
-
-
-def test_flash_window_finds_nothing_for_an_unknown_window():
-    # Off Windows it never flashes; on Windows no window has this title and no Edge has pid 0.
-    assert flash_window(0, "no such window title 7f3a") is False

@@ -14,7 +14,7 @@ Every step resends the whole conversation, so each extra step costs the full con
 1. **Plan first.** Before the first edit of a task, write one message that lists every file you will change and every change in each. Read everything that plan needs in one batch, each file once.
 2. **One edit per file per task.** Each file gets exactly one Edit or one Write in the task. If a file has three or more separate changes, or it's any docs page (`docs/**/*.md`), use a single Write of the whole file.
 3. **Check before every edit.** Ask: "Have I already edited this file in this task?" If yes, don't edit it again: fold the change into the pending changes for a file you haven't touched yet, or, if none is left, note it for the end-of-task check.
-4. **Tests once.** Write test code and assertions carefully the first time. Run the tests once, at the end. Rerun only after a real failure, and only after fixing it.
+4. **Tests once.** Write test code and assertions carefully the first time. Run the tests once, at the end. Rerun only after a real failure, and only after fixing it. Which tests to run is in the [tests](../tests/SKILL.md) skill: the files for what changed while building, the whole suite once per task.
 5. **One docs build, at the end.**
 6. **Group edits across files** into one tool batch, and **ask one consolidated question**, not several.
 7. **End-of-task check.** In the report, list every file you edited more than once and why. If none, say "no file edited twice".

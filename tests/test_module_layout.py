@@ -34,7 +34,7 @@ from assistant.infra import (
     copy_data_once,
     data_folder,
 )
-from assistant.infra.agent_profile import DEVELOPER_RULES, developer_rules, repo_claude_md_files
+from assistant.infra.agent_profile import developer_rules, repo_claude_md_files
 
 REPO = REPO_FOLDER
 SHORT_OVERVIEW = "docs/architecture/short-overview.md"
@@ -114,15 +114,6 @@ def test_a_module_agent_skips_the_repo_claude_md(tmp_path) -> None:
     assert "developer rules" not in _option(command, "--append-system-prompt")
     with pytest.raises(ValueError, match="repo_claude_md"):
         AgentProfile.from_config("x", {"workspace": str(tmp_path), "repo_claude_md": "no"})
-
-
-def test_the_developer_rules_file() -> None:
-    import assistant.infra.agent_profile as agent_profile
-
-    assert DEVELOPER_RULES.is_file() and DEVELOPER_RULES.parent == Path(agent_profile.__file__).parent  # beside its code
-    text = developer_rules(None)
-    assert "(none)" in text and "{" not in text and len(text) < 2000
-    assert (REPO / "CLAUDE.md").is_file() and repo_claude_md_files()[0] == (REPO / "CLAUDE.md").as_posix()
 
 
 def test_profile_agent_names_its_module_folder(tmp_path) -> None:

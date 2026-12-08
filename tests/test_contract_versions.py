@@ -50,11 +50,6 @@ def tomls(monkeypatch, app_has: int = 3, **by_id: dict) -> None:
     monkeypatch.setattr(loader, "CONTRACTS_VERSION", app_has)
 
 
-def test_the_contracts_have_one_version_number() -> None:
-    assert isinstance(contracts.VERSION, int) and contracts.VERSION >= 1 and "VERSION" in contracts.__all__
-    assert loader.CONTRACTS_VERSION == contracts.VERSION
-
-
 def test_a_module_asking_for_more_is_refused_alone(monkeypatch, caplog) -> None:
     tomls(monkeypatch, newer_part={"contracts": 4}, older_part={"contracts": 2})
     message = "newer_part needs contracts 4, this app has 3: update the app"

@@ -19,11 +19,6 @@ from assistant.core.loader import find_module_class
 from .test_module_docs import module_ids
 
 
-def test_new_fields_default_to_empty():
-    m = Manifest(id="plain")
-    assert (m.description, m.handles, m.sends, m.publishes, m.listens) == ("", (), (), (), ())
-
-
 @pytest.mark.parametrize(
     "fields",
     [

@@ -324,7 +324,7 @@
 </tbody>
 </table>
 <h2 id="cvopen_tool"><code>cv.open_tool</code></h2>
-<p>Opens a job the job start set up (its folder) in the CV Tool, starting the app if needed; gives the app's job_id. Call it only when the user tells you to start</p>
+<p>Opens a job the job start set up (its folder) in the CV Tool, starting the app if needed; gives the app's job_id. The same folder again reuses its job there (reused: true), never a duplicate. Call it only when the user tells you to start</p>
 <table>
 <thead>
 <tr>
@@ -385,7 +385,7 @@
 <td><code>content</code></td>
 <td>object</td>
 <td>no</td>
-<td>The whole CV in the app's shape (cv.tool_status's content, edited): name, contact, summary, skills [[label, text]], experience [{title, company, dates, bullets}], education [{degree, detail}], awards, publications, education_first. Prints a new local PDF</td>
+<td>The whole CV in the app's shape (cv.tool_status's content, edited): name, contact [[line one: headline, phone, email, place], [line two: links {text, href, visible}]], summary, skills [[label, text]], experience [{title, company, dates, bullets}], education [{degree, detail}], awards, publications, education_first. Prints a new local PDF</td>
 </tr>
 <tr>
 <td><code>export</code></td>
@@ -567,179 +567,11 @@
 </tr>
 </tbody>
 </table>
-<h2 id="cvbuild"><code>cv.build</code></h2>
-<p>Builds and exports the one-page PDF of a CV into the job's folder (job_dir), fitted and checked; no .odt comes out</p>
-<table>
-<thead>
-<tr>
-<th>Argument</th>
-<th>Type</th>
-<th>Required</th>
-<th>What it is</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>company</code></td>
-<td>string</td>
-<td>yes</td>
-<td>The job's company; names the folder and the files</td>
-</tr>
-<tr>
-<td><code>base_cv</code></td>
-<td>string</td>
-<td>no</td>
-<td>Any .pdf to build from (read only; an .odt is refused); or give <code>sections</code></td>
-</tr>
-<tr>
-<td><code>job_dir</code></td>
-<td>string</td>
-<td>no</td>
-<td>The job's folder (CV_JOB's work_dir): the final PDF is exported there as <cv_prefix><Company>.pdf. Unset: <output_dir>/<date>_<Company>/</td>
-</tr>
-<tr>
-<td><code>sections</code></td>
-<td>object</td>
-<td>no</td>
-<td>The CV as section -&gt; list of lines (contact, summary, skills, experience, projects, education, awards, publications); <code>•</code> starts a bullet, <code>left | dates</code> an entry line; the first contact line is the name</td>
-</tr>
-<tr>
-<td><code>jd_text</code></td>
-<td>string</td>
-<td>no</td>
-<td>The job description: a master's in it puts Education under Skills</td>
-</tr>
-<tr>
-<td><code>degree_first</code></td>
-<td>boolean</td>
-<td>no</td>
-<td>Education under Skills (overrides the guess from jd_text)</td>
-</tr>
-<tr>
-<td><code>drop</code></td>
-<td>integer</td>
-<td>no</td>
-<td>Sections of the drop list (Publications, then Awards) left out from the start</td>
-</tr>
-<tr>
-<td><code>auto_drop</code></td>
-<td>boolean</td>
-<td>no</td>
-<td>Leave out more of the drop list if it's still over a page (default true)</td>
-</tr>
-<tr>
-<td><code>paper</code></td>
-<td>string</td>
-<td>no</td>
-<td>Overrides the config's paper</td>
-</tr>
-</tbody>
-</table>
-<h2 id="cvcompare"><code>cv.compare</code></h2>
-<p>Compares what Rezi read from the PDF with the edited CV: same content or the issues</p>
-<table>
-<thead>
-<tr>
-<th>Argument</th>
-<th>Type</th>
-<th>Required</th>
-<th>What it is</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>edited_pdf</code></td>
-<td>string</td>
-<td>no</td>
-<td>The edited CV as a PDF (the one cv.build made); or give <code>edited</code></td>
-</tr>
-<tr>
-<td><code>edited</code></td>
-<td>object</td>
-<td>no</td>
-<td>The edited CV as section -&gt; list of lines, as for cv.build</td>
-</tr>
-<tr>
-<td><code>parsed</code></td>
-<td>object</td>
-<td>no</td>
-<td>What Rezi read from the imported PDF, as section -&gt; list of lines, as for cv.build; or give <code>parsed_text</code></td>
-</tr>
-<tr>
-<td><code>parsed_text</code></td>
-<td>string</td>
-<td>no</td>
-<td>What was read as one text (cv.build's <code>text</code>, or copied from Rezi): checks only for missing lines</td>
-</tr>
-<tr>
-<td><code>parsed_resume</code></td>
-<td>object</td>
-<td>no</td>
-<td>What was read as Rezi's resume JSON (rezi.read_resume's <code>data</code> for the check copy), read into sections here</td>
-</tr>
-</tbody>
-</table>
-<h2 id="cvreport"><code>cv.report</code></h2>
-<p>Writes report.md next to the job's PDF: result, score rounds, keywords left out, the compare</p>
-<table>
-<thead>
-<tr>
-<th>Argument</th>
-<th>Type</th>
-<th>Required</th>
-<th>What it is</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>company</code></td>
-<td>string</td>
-<td>yes</td>
-<td>The job's company</td>
-</tr>
-<tr>
-<td><code>role</code></td>
-<td>string</td>
-<td>no</td>
-<td>The job's title</td>
-</tr>
-<tr>
-<td><code>result</code></td>
-<td>object</td>
-<td>yes</td>
-<td>The job's CvResult: status, stop_reason, pdf_path, report_path, tool, rezi_resume, check_copy, target_score, rounds, scores, missing_keywords, keywords_left_out, recommendations, match_ok, compare, one_page, section_order, order_reason, approved_by_user</td>
-</tr>
-<tr>
-<td><code>rounds</code></td>
-<td>array</td>
-<td>no</td>
-<td>Each score round: score, added (keywords added), missing (still missing), note; else the result's rounds</td>
-</tr>
-<tr>
-<td><code>compare</code></td>
-<td>object</td>
-<td>no</td>
-<td>cv.compare's value from step 6; else the result's compare</td>
-</tr>
-<tr>
-<td><code>notes</code></td>
-<td>string</td>
-<td>no</td>
-<td>Anything else for the job agent</td>
-</tr>
-<tr>
-<td><code>target_score</code></td>
-<td>integer</td>
-<td>no</td>
-<td>Overrides the config's target</td>
-</tr>
-</tbody>
-</table>
 <!-- tools:end -->
 
 <h2 id="notes">Notes</h2>
-<p>Everything above is built: the hand-off (<code>cv.task</code>, <code>cv.read_result</code>), the nine <code>rezi.*</code> items over the Rezi connection (<code>mcp.py</code>), and <code>cv.read</code>, <code>cv.build</code>, <code>cv.compare</code> and <code>cv.report</code>. The worker <code>cv_agent</code> uses them through the door, like any caller. They're tested against a fake Rezi and a fake <code>claude</code>; the sign-in, the live tool list and the reads have also run against the real Rezi (chunk 9). How the connection and the guard work: <a href="architecture.html#the-rezi-connection-mcppy">Architecture</a>.</p>
-<p><strong>The interface is PDF in, PDF out</strong>: the job description comes in as text (<code>jd_text</code>, or a <code>.txt</code>, <code>.md</code> or <code>.html</code> file), the base CV as any <code>.pdf</code>, and the tailored CV goes out as a one-page PDF in the job's folder. Every <code>cv.*</code> item refuses an <code>.odt</code>. The module still writes an <code>.odt</code> on the way to the PDF, but only in a temporary folder that's removed after the build.</p>
+<p>Everything above is built: the hand-off (<code>cv.task</code>, <code>cv.read_result</code>), the nine <code>rezi.*</code> items over the Rezi connection (<code>mcp.py</code>), <code>cv.read</code>, and the CV Tool's items. The worker <code>cv_agent</code> uses them through the door, like any caller. They're tested against a fake Rezi and a fake <code>claude</code>; the sign-in, the live tool list and the reads have also run against the real Rezi (chunk 9). How the connection and the guard work: <a href="architecture.html#the-rezi-connection-mcppy">Architecture</a>.</p>
+<p><strong>The interface is PDF in, PDF out</strong>: the job description comes in as text (<code>jd_text</code>, or a <code>.txt</code>, <code>.md</code> or <code>.html</code> file), the base CV as any <code>.pdf</code>, and the tailored CV goes out as a one-page PDF in the job's folder. Every <code>cv.*</code> item refuses an <code>.odt</code>.</p>
 <p>Keyword Targeting, the Rezi Score and the PDF import aren't items: the worker does them in Chrome. A job isn't an item either: it's a task on <code>cv_agent</code> that <code>cv.task</code> starts through the Hub (<code>StartTask</code>, as the caller's child task), and <code>cv.read_result</code> checks its answer.</p>
 <h3 id="the-hand-off-cvtask-and-cvread_result">The hand-off: <code>cv.task</code> and <code>cv.read_result</code></h3>
 <p>The module stands alone: a caller in <code>hand_off.callers</code> (the job agent, the Main Assistant) hands a job to the worker with one call, and the result comes back to it as a message at your Submit. Nothing else in the app has to change.</p>
@@ -792,7 +624,7 @@
 </tr>
 <tr>
 <td><code>compare</code></td>
-<td><code>cv.compare</code>'s value from step 6: <code>match_ok</code>, <code>mode</code>, <code>checked</code>, <code>summary</code>, <code>issues</code> (just <code>match_ok</code> if the worker sent none)</td>
+<td>A compare's value (<code>Comparison</code> in <code>compare.py</code>): <code>match_ok</code>, <code>mode</code>, <code>checked</code>, <code>summary</code>, <code>issues</code> (just <code>match_ok</code> if the worker sent none)</td>
 </tr>
 </tbody>
 </table>
@@ -824,29 +656,8 @@
 <li><strong>Input:</strong> <code>pdf</code>, the path of any existing <code>.pdf</code>, used as given. A non-<code>.pdf</code>, an <code>.odt</code> too, and a missing file are refused. This is how the worker reads the base CV's copy (step 1) and checks the facts on your other CVs (the truth gate).</li>
 <li><strong>How</strong> (<code>pdf_read.py</code>): pypdf's layout reader gives each piece of text with its place and size. Pieces on one baseline make a line (a wide gap is the entry's <code>|</code> before the dates), a bullet glyph makes a <code>•</code> line, small caps are lower-cased, and a wrapped line joins the one above. The headings map to the eight sections as before ("Introduction" is Summary, "Additional Experience" joins Experience, "Accomplishments &amp; Publications" is Awards).</li>
 <li><strong>The read check:</strong> every word of the PDF's plain text must be in what was read. A big heading it doesn't know, the text under it, and any word not placed are listed in <code>unplaced</code>.</li>
-<li><strong>Returns:</strong> <code>pdf</code>, <code>sections</code> (section → lines, in the <code>cv.build</code> form), <code>names</code>, <code>pages</code>, <code>complete</code> and <code>unplaced</code>. When <code>complete</code> is false it adds <code>next</code>: stop and ask you with NEED:, naming the unplaced text.</li>
+<li><strong>Returns:</strong> <code>pdf</code>, <code>sections</code> (section → lines), <code>names</code>, <code>pages</code>, <code>complete</code> and <code>unplaced</code>. When <code>complete</code> is false it adds <code>next</code>: stop and ask you with NEED:, naming the unplaced text.</li>
 <li><strong>Errors:</strong> outside those folders, an <code>.odt</code> ("an .odt isn't read; give the CV_Test_*.pdf"), not a <code>.pdf</code>, not found, or not a readable PDF → <code>invalid_arguments</code>; pypdf's layout reader changed → <code>not_available</code>.</li>
-</ul>
-<h3 id="cvbuild-what-it-does-and-returns"><code>cv.build</code>: what it does and returns</h3>
-<ul>
-<li><strong>Input:</strong> the base CV as any <code>.pdf</code> (read only, never changed; refused unless every word is placed) or the CV as <code>sections</code>, and <code>job_dir</code>, the job's folder (CV_JOB's <code>work_dir</code>).</li>
-<li><strong>Output:</strong> the PDF only, exported with headless LibreOffice. With <code>job_dir</code> (a folder inside <code>work_dir</code> that exists): <code>&lt;job_dir&gt;\CV_Test_&lt;Company&gt;.pdf</code>, or <code>…_tailored.pdf</code> when that name is the job's copy of its base CV (from <code>job_start.json</code>), so the copy is never overwritten. Without <code>job_dir</code>: <code>&lt;output_dir&gt;\&lt;date&gt;_&lt;Company&gt;\CV_Test_&lt;Company&gt;.pdf</code>. The <code>.odt</code> and LibreOffice's export are made in a temporary folder outside the agent's folders and removed; only the checked PDF is copied out. A second build the same day replaces the PDF.</li>
-<li><strong>The fit:</strong> the roomiest layout that gives one page (10.5 pt and 0.6 in margins, down to 9.5 pt and 0.45 in), then, unless <code>auto_drop</code> is false, Publications and then Awards are left out. If it's still over a page, the tightest try comes back with <code>one_page: false</code>, and the worker tightens older bullets and builds again.</li>
-<li><strong>Returns:</strong> <code>pdf_path</code>, <code>pages</code>, <code>one_page</code>, <code>problems</code> (wrong page size, no text, unreadable characters, a heading or the name not found in the PDF's text), <code>paper</code>, <code>layout</code>, <code>tries</code>, <code>section_order</code>, <code>order_reason</code>, <code>dropped</code>, and <code>text</code> (the PDF's text, for the compare later).</li>
-<li><strong>Errors:</strong> bad arguments (an <code>.odt</code>, a <code>job_dir</code> outside <code>work_dir</code> or missing, text the read check can't place) → <code>invalid_arguments</code>; LibreOffice not found → <code>not_available</code>; LibreOffice gave no PDF → <code>failed</code> (retryable).</li>
-</ul>
-<h3 id="cvcompare-step-6-what-rezi-read-against-the-edited-cv"><code>cv.compare</code>: step 6, what Rezi read against the edited CV</h3>
-<ul>
-<li><strong>Input:</strong> the edited CV as <code>edited_pdf</code> (the PDF <code>cv.build</code> made, in <code>work_dir</code>, <code>output_dir</code> or <code>cv_dir</code>) or <code>edited</code> (sections), and what Rezi read from the imported PDF as <code>parsed_resume</code> (<code>rezi.read_resume</code>'s <code>data</code> for the check copy), <code>parsed</code> (sections) or <code>parsed_text</code> (one text: Rezi's, or <code>cv.build</code>'s <code>text</code> as a self-check). One of each.</li>
-<li><strong>How:</strong> each line is split at <code>|</code> and each part checked: found when 90% of its words are there (any order; dashes, quotes, case and punctuation don't count) and every number is.</li>
-<li><strong>Returns:</strong> <code>match_ok</code>, <code>mode</code> (<code>sections</code> or <code>text</code>), <code>checked</code> (lines), <code>summary</code>, and <code>issues</code>, each <code>{kind, section, line, found_in}</code>: <code>missing_section</code>, <code>missing</code>, <code>moved</code> (with <code>found_in</code>), <code>extra</code> (sections only). Every issue is a parse problem: back to step 5.</li>
-</ul>
-<h3 id="cvreport-step-8-reportmd"><code>cv.report</code>: step 8, <code>report.md</code></h3>
-<ul>
-<li><strong>Input:</strong> <code>company</code>, <code>result</code> (the job's <code>CvResult</code>, below), and optionally <code>role</code>, <code>rounds</code> (each <code>{score, added, missing, note}</code>), <code>compare</code> (<code>cv.compare</code>'s value), <code>notes</code>, <code>target_score</code> (1 to 100, else the config's).</li>
-<li><strong>Output:</strong> <code>report.md</code> in the folder of <code>result.pdf_path</code> (the job's folder in <code>work_dir</code>, or a folder in <code>output_dir</code>; without a <code>pdf_path</code>, today's folder in <code>output_dir</code>), replacing an older one. <code>rounds</code> and <code>compare</code> default to the result's own, and the target to the result's, else the config's. Sections: Files, Rezi Score (last, target, rounds table), Keywords (still missing, left out), Recommendations, The page (one page, Rezi's match, the compare's issues, section order, your yes), Notes.</li>
-<li><strong>Returns:</strong> <code>report_path</code> and <code>text</code> (the report).</li>
-<li><strong>Refused</strong> (<code>invalid_arguments</code>): a result that isn't a valid <code>CvResult</code> (one with the old <code>odt_path</code> too), a folder outside <code>output_dir</code> and <code>work_dir</code>, scores that aren't the rounds' scores, or <code>match_ok</code> with a compare that found issues.</li>
 </ul>
 <h3 id="the-cv-tool-cvopen_tool-cvtool_status-cvtool_round-cvcheck_fonts-cvtool_result">The CV Tool: <code>cv.open_tool</code>, <code>cv.tool_status</code>, <code>cv.tool_round</code>, <code>cv.check_fonts</code>, <code>cv.tool_result</code></h3>
 <p>The module's link to its UI half, the CV Tool app (<code>cv/app/cv_tool</code>, <code>python -m cv_tool</code> on <code>127.0.0.1:8771</code>). Each item starts the app if it isn't running (<code>CompanionApp.ensure_running</code>, no window) and uses only its JSON API. Built and tested, live with the <code>cv</code> reload.</p>
@@ -861,8 +672,8 @@
 <tbody>
 <tr>
 <td><code>cv.open_tool(job_dir)</code></td>
-<td>Reads the job's <code>job_start.json</code>, the JD and the base CV's copy (<code>read_pdf</code> → the app's content shape); <code>POST /api/job/import</code>, then <code>POST /api/window</code></td>
-<td><code>job_id</code>, <code>tool</code> (the request's pick, or <code>""</code>: the user picks in tab 2), <code>window</code> (opened or raised), <code>unplaced</code> (text the reader couldn't place: ask), <code>left_out</code> (sections the app has no place for, e.g. projects)</td>
+<td>Reads the job's <code>job_start.json</code>, the JD and the base CV's copy (<code>read_pdf</code> → the app's content shape); <code>POST /api/job/import</code>, then <code>POST /api/window</code>. The same folder opened again reuses its job in the app (the newest one not yet submitted, else the newest; archived ones left out), with its content, versions and rounds kept; only a missing pick is filled from the request. No duplicate job is made</td>
+<td><code>job_id</code>, <code>tool</code> (the request's pick, or <code>""</code>: the user picks in tab 2), <code>window</code> (opened or raised), <code>reused</code> (true: the folder's job was already in the app), <code>unplaced</code> (text the reader couldn't place: ask; empty when reused), <code>left_out</code> (sections the app has no place for, e.g. projects; empty when reused)</td>
 </tr>
 <tr>
 <td><code>cv.tool_status(job_id)</code></td>
@@ -934,7 +745,7 @@
 </tr>
 <tr>
 <td><code>degree_first</code></td>
-<td>Optional: put Education under Skills. Unset: a first guess from the JD (<code>order.wants_masters</code>), which the worker may change</td>
+<td>Optional: put Education under Skills. Unset: not decided</td>
 </tr>
 <tr>
 <td><code>target_score</code></td>
@@ -965,11 +776,11 @@
 </tr>
 <tr>
 <td><code>pdf_path</code></td>
-<td>With <code>ready</code>, the last local PDF from <code>cv.tool_round</code> (your Submit copies it to <code>CV_Test_&lt;Company&gt;_final.pdf</code>, named in the cv module's message); on the old path, the one <code>cv.build</code> exported (there's no <code>odt_path</code>: a result with one is refused)</td>
+<td>With <code>ready</code>, the last local PDF from <code>cv.tool_round</code> (your Submit copies it to <code>CV_Test_&lt;Company&gt;_final.pdf</code>, named in the cv module's message)</td>
 </tr>
 <tr>
 <td><code>report_path</code></td>
-<td><code>cv.report</code>'s <code>report.md</code></td>
+<td>A report file, if one was written</td>
 </tr>
 <tr>
 <td><code>tool</code></td>
@@ -1005,7 +816,7 @@
 </tr>
 <tr>
 <td><code>match_ok</code>, <code>compare</code></td>
-<td>Rezi read the same content; <code>cv.compare</code>'s value from step 6</td>
+<td>Rezi read the same content; a compare's value (<code>match_ok</code>, <code>mode</code>, <code>checked</code>, <code>summary</code>, <code>issues</code>)</td>
 </tr>
 <tr>
 <td><code>one_page</code></td>
@@ -1017,7 +828,7 @@
 </tr>
 <tr>
 <td><code>approved_by_user</code></td>
-<td>Your yes on the old path (step 7); false with <code>ready</code>, since your Submit comes after</td>
+<td>Your yes (older <code>approved</code> results); false with <code>ready</code>, since your Submit comes after</td>
 </tr>
 </tbody>
 </table>

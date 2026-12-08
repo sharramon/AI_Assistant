@@ -37,7 +37,7 @@ def task_text(request: CvRequest, agent_id: str = "cv_agent") -> str:
             f"page, the user's Submit). The job, as JSON:\n{_line(REQUEST, request)}")  # fmt: skip
 
 
-def result_line(result: CvResult) -> str:
+def result_line(result: CvResult) -> str:  # audit: used by the tests, to write the line the worker's reply ends with
     """The worker's last line: the result, as JSON."""
     return _line(RESULT, result)
 
@@ -57,7 +57,7 @@ def job_line(job: CvJob) -> str:
     return _line(JOB, job)
 
 
-def read_job(text: str) -> CvJob:
+def read_job(text: str) -> CvJob:  # audit: used by the tests, to read back what job_line wrote for the worker
     """The set-up job in a task's text. ValueError if there's none or it isn't a valid `CvJob`."""
     return CvJob.model_validate(_last(text, JOB))
 

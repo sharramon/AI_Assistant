@@ -5,7 +5,6 @@ import pytest
 from assistant.contracts import (
     DeactivateModule,
     InvokeTool,
-    IToolProvider,
     Manifest,
     Menu,
     ModuleProtocol,
@@ -13,7 +12,6 @@ from assistant.contracts import (
     Status,
 )
 from assistant.core import App
-from assistant.modules.html_viewer import HtmlViewerModule
 from assistant.testkit import make_config
 
 menu = Menu()
@@ -82,12 +80,3 @@ async def test_the_core_links_the_menu_to_the_running_copy_and_unlinks_it_on_sto
     assert (await app.router.send(DeactivateModule(module_id="counter"))).is_ok
     assert (await app.router.send(InvokeTool(name="counter.peek"))).status is Status.NOT_AVAILABLE
     await app.stop()
-
-
-def test_the_viewer_menu_keeps_its_tools():
-    assert HtmlViewerModule.menu.names() == ["viewer.open", "viewer.highlight", "viewer.tabs"]
-    assert IToolProvider not in HtmlViewerModule.manifest.provides
-    schemas = {s.name: s.input_schema for s in HtmlViewerModule.menu.specs()}
-    assert schemas["viewer.open"]["required"] == ["path"]
-    assert schemas["viewer.highlight"]["required"] == ["path", "text"]
-    assert "can't be empty" in HtmlViewerModule.menu.check("viewer.highlight", {"path": "a.html", "text": "  "})

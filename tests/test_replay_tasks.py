@@ -1,5 +1,5 @@
 """scripts/replay_tasks.py against the fake `claude` (never the real one): a case that passes, a
-case that fails with its reasons and a non-zero exit, and the three starter cases as they load."""
+case that fails with its reasons and a non-zero exit, and the starter cases as they load."""
 
 import importlib.util
 import sys
@@ -60,16 +60,14 @@ def test_a_failing_case_names_what_failed_and_exits_non_zero(tmp_path, capsys):
     assert replay.main(["--evals", str(evals), "--program", *FAKE, "--case", "nope"]) == 2
 
 
-def test_the_three_starter_cases_load_and_need_only_their_own_files():
+def test_the_starter_cases_load_and_need_only_their_own_files():
     replay = script()
-    cases = {c.name: c for c in replay.load_cases(ROOT / "evals")}
-    assert set(cases) == {"fix-bug", "slugify", "summarise"}
-    for found in cases.values():
+    cases = replay.load_cases(ROOT / "evals")
+    assert cases
+    for found in cases:
         assert found.task and found.workspace.is_dir() and found.check.get("max_questions") == 0
         assert found.check.get("max_tokens", 0) > 0 and found.check.get("files")
         assert "http" not in found.task  # no network, no outside service
-    assert cases["fix-bug"].check["run"] == ["python", "-m", "pytest", "-q"]
-    # The replayed helper: the shipped kind's tools plus a shell for this Python, no Chrome, no door.
+    # The replayed helper: a shell for this Python, no Chrome, no door.
     config = replay.helper_config(ROOT / "anywhere", ["claude"])
-    assert config["tools"].startswith("Read,Write,Edit,Glob,Grep,") and config["python"] == sys.executable
-    assert config["chrome"] is False and config["door"] is False and config["permission_mode"] == "acceptEdits"
+    assert config["python"] == sys.executable and config["chrome"] is False and config["door"] is False

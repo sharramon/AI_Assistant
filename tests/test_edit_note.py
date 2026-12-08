@@ -12,7 +12,6 @@ import pytest
 
 from assistant.infra import ClaudeSession
 from assistant.infra.agent_profile import hook_env
-from assistant.modules.main_assistant.module import WORKER_PROMPT
 
 HOOK = Path(__file__).resolve().parents[1] / "scripts" / "hooks" / "edit_tracker.py"
 WORKER_ENV = ("ASSISTANT_AGENT", "ASSISTANT_TASK_FILE", "ASSISTANT_EDIT_NOTE")
@@ -70,11 +69,6 @@ def test_the_off_switch_silences_the_worker_note(hook, tmp_path):
     env = hook_env("main_assistant", task_file, edit_note=False)
     assert hook("Edit", "C:\\r\\a.md", **env) is None
     assert hook("Edit", "C:\\r\\a.md", **env) is None
-
-
-def test_the_worker_prompt_has_the_batching_line():
-    assert "make them in one pass" in WORKER_PROMPT
-    assert "never means skipping" in WORKER_PROMPT
 
 
 async def test_claude_session_passes_its_env_to_the_process():

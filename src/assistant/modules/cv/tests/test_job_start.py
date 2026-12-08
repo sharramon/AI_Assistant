@@ -11,11 +11,11 @@ import pytest
 
 from app_kit.config import merge
 from assistant.contracts import AgentInfo, AgentState, ITaskAgent, PermissionMode, Result, Status, Task
+from assistant.modules.cv.content import SECTIONS
 from assistant.modules.cv.data import CvRequest
 from assistant.modules.cv.handoff import read_job, read_request, task_text
 from assistant.modules.cv.job_start import JobStart, JobStartAgent, JobStartError, job_folder_name, name_part
 from assistant.modules.cv.module import settings
-from assistant.modules.cv.order import SectionOrder
 from assistant.modules.cv.tests.pdf_fixture import write_pdf
 from assistant.modules.cv.tests.test_handoff import finished, use
 from assistant.modules.cv.tests.test_worker import CV, DEFAULTS, SKILL_TEXT, app_with, cv_module
@@ -38,7 +38,7 @@ def rules(tmp_path: Path) -> list[Path]:
 
 
 def base_cv(tmp_path: Path, name: str = "CV_Test_ExampleCorp.pdf", folder: str = "CV") -> Path:
-    return write_pdf(CV, SectionOrder.from_config(DEFAULTS).usual, tmp_path / folder / name)
+    return write_pdf(CV, SECTIONS, tmp_path / folder / name)
 
 
 def request(base: Path, company: str = "ExampleCorp", role: str = ROLE) -> CvRequest:
@@ -140,11 +140,6 @@ def test_the_work_folder_and_the_rules_come_from_the_config(tmp_path):
     assert Path(checked["work_dir"]) == (home / "work").resolve()
     assert [Path(s) for s in checked["job_skills"]] == [home / "data" / "confirmed_facts.json"]
     assert Path(checked["rules_dir"]) == home / ".claude" / "skills" / "cv-writing"
-    assert checked["tool"] | {"rules_dir": ""} == {"host": "127.0.0.1", "port": 8771, "data_dir": str(home / "cv_tool"),
-                                                  "facts": str(home / "data" / "confirmed_facts.json"),
-                                                  "cv_dir": "C:/Jobs/CV", "rules_dir": "",
-                                                  "cv_prefix": "CV_Test_"}  # fmt: skip
-    assert checked["cv_prefix"] == "CV_Test_"  # the repo default; the real one is in the local config
     with pytest.raises(ValueError, match="cv_prefix"):
         settings(DEFAULTS | {"cv_prefix": "../CV"})
 
@@ -207,11 +202,21 @@ async def test_the_gate_sets_up_a_job_and_passes_everything_else_through(tmp_pat
     assert sent.startswith(text) and read_request(sent) == request(base) and "No semicolons." in sent
     assert Path(read_job(sent).base_cv_copy).is_file()
     folder = read_job(sent).work_dir
-    assert gate.question_key("t2") == folder and gate.question_key("t1") == ""  # the key of a question it asks
+    assert gate.job_folder("t2") == folder and gate.job_folder("t1") == "" and not gate.continued("t2")
 
-    # the answer to a question is the same task given back: passed on as it is, no second set-up
-    answer = Task(id="t2", text="Answer to your question in task t2 (...): yes " + text, question_key=folder)
-    assert (await gate.assign(answer)).is_ok and inner.tasks[-1] == answer
+    # a NEED ended t2, so the answer comes as a new task with no job: it gets the latest job's notes
+    # and its folder, and nothing is set up a second time
+    answer = Task(id="t3", text="Answer to your question in task t2 (...): yes")
+    assert (await gate.assign(answer)).is_ok
+    sent = inner.tasks[-1].text
+    assert sent.startswith(answer.text) and "[App] Your latest cv job:" in sent and folder in sent
+    assert "CV_JOB:" not in sent and "job_start.json" in sent
+    assert gate.job_folder("t3") == folder and gate.continued("t3")
+    assert len([d for d in (tmp_path / "work").iterdir() if d.is_dir()]) == 1  # no second folder
+
+    # a job given later into that continued task is set up as its own job
+    assert (await gate.message("t3", text)).is_ok
+    assert "CV_JOB:" in inner.messages[-1][1] and not gate.continued("t3")
 
     # a job given in a message to a task that has none yet is set up once
     assert (await gate.message("t1", text)).is_ok
@@ -262,18 +267,11 @@ async def test_a_job_through_the_hub_gets_its_folder_before_the_worker_sees_it(t
         read = await use(app, "cv.read", caller="cv_agent", pdf=made.base_cv_copy)  # the copy is readable
         assert read.is_ok and read.value["complete"], read.error
         assert read.value["sections"]["experience"] == list(CV.lines("experience"))
-        built = await use(app, "cv.build", caller="cv_agent", company="ExampleCorp", base_cv=made.base_cv_copy,
-                          job_dir=made.work_dir)  # the PDF goes to the job's folder, never over its copy
-        if built.is_ok:  # LibreOffice installed
-            assert Path(built.value["pdf_path"]).parent == Path(made.work_dir)
-            assert Path(built.value["pdf_path"]).name == "CV_Test_ExampleCorp.pdf"  # the copy is base_…: no clash
-            assert Path(made.base_cv_copy).read_bytes() == base.read_bytes()
-        else:
-            assert built.status is Status.NOT_AVAILABLE, built.error
 
         plain = await use(app, "hub.start", caller="main_assistant", text="Check the docs build", agent_id="cv_agent")
-        passed = (await finished(app, plain.value)).result  # a task with no job passes as it is
-        assert passed.strip().endswith("Check the docs build") and "CV_JOB:" not in passed
+        passed = (await finished(app, plain.value)).result  # a task with no job: the latest job's notes added
+        assert "Check the docs build" in passed and "CV_JOB:" not in passed
+        assert "[App] Your latest cv job:" in passed and made.work_dir in passed
 
         base.write_bytes(b"")
         refused = await use(app, "hub.start", caller="main_assistant", text=job.value["text"], agent_id="cv_agent")

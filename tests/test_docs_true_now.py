@@ -25,15 +25,6 @@ def test_the_permanent_docs_have_no_stale_spots():
     assert not findings, docs.docs_check.report(findings)
 
 
-def test_the_real_names_come_from_the_menus_and_the_manifests():
-    docs = build_docs()
-    names = docs.real_names()
-    assert {"cv.task", "hub.send", "modules.on", "permissions.grant", "cv.job_finished", "modules.use_item"} <= names
-    pages = {docs.shown(p) for p in docs.permanent_pages()}
-    assert {"docs/architecture/README.md", "docs/agents/spike.md", "src/assistant/modules/cv/docs/README.md"} <= pages
-    assert not [p for p in pages if "next-steps" in p or p.endswith(".html")]
-
-
 def test_a_date_is_flagged_unless_the_line_is_a_measurement_or_the_page_a_dated_record():
     text = "Built 2026-11-12, reloaded 2026-11-13.\n\nFirst word in 1.2 s (Measured 2026-11-03).\nTrue as of 2026-01-05."
     assert found(text) == [(1, "date", "2026-11-12"), (1, "date", "2026-11-13")]

@@ -14,12 +14,6 @@ def records(caplog, level=logging.WARNING):
     return [r.getMessage() for r in caplog.records if r.name == LOGGER and r.levelno == level]
 
 
-async def test_has_and_request_allow_any_name():
-    perms = PermissionsPort("map")
-    assert perms.has("location")
-    assert await perms.request("files.write:src", reason="Fix the bug")
-
-
 async def test_first_use_warns_with_module_and_reason(caplog):
     caplog.set_level(logging.DEBUG, logger=LOGGER)
     perms = PermissionsPort("voice_in")
@@ -61,11 +55,3 @@ async def test_each_module_context_is_bound_to_its_own_id(caplog):
         "not checked yet: allowing asker microphone (test)",
         "not checked yet: allowing other_asker microphone (test)",
     ]
-
-
-def test_manifest_permission_fields():
-    assert Manifest(id="plain").permissions == ()
-    assert Manifest(id="plain").optional_permissions == ()
-    m = Manifest(id="map", permissions=("location",), optional_permissions=("network",))
-    assert m.permissions == ("location",)
-    assert m.optional_permissions == ("network",)

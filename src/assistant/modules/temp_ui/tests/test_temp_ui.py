@@ -1,4 +1,4 @@
-"""The temporary two-pane UI: its defaults in its `module.toml`, the page, posting input, the event stream,
+"""The temporary two-pane UI: the page, posting input, the event stream,
 the mic button, the agent tabs and the reset buttons. Uses only the shared test kit."""
 
 import asyncio
@@ -32,20 +32,7 @@ from assistant.contracts import (
 from assistant.core import App
 from assistant.modules.temp_ui import TempUIModule
 from assistant.modules.temp_ui.module import CHAT_HISTORY, reset_target
-from assistant.testkit import FakeVoiceIn, module_config, next_item, post, read_events, request, ui_port
-
-# The old [modules.temp_ui] in config/default.toml, before its defaults moved to module.toml.
-OLD_SECTION = {"port": 8765, "window": "app"}
-
-
-def test_its_defaults_are_in_its_module_toml_under_the_apps_section():
-    defaults = module_config("temp_ui")
-    assert defaults["needs"] == [] and defaults["packages"] == []  # a core module never needs an add-on
-    assert {k: v for k, v in defaults.items() if k not in ("needs", "packages")} == OLD_SECTION
-    assert TempUIModule.manifest.needs == ()
-    yours = {"port": 0, "window": "none"}
-    app = App([TempUIModule], {"modules": {"enabled": [], "temp_ui": yours}, "core": {}})
-    assert app._config_of("temp_ui") == {**defaults, **yours}
+from assistant.testkit import FakeVoiceIn, next_item, post, read_events, request, ui_port
 
 
 def test_reset_buttons_reset_the_pair_of_the_tab_you_are_in():

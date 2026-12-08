@@ -162,7 +162,7 @@
 <tbody>
 <tr>
 <td><code>async ping() -&gt; bool</code></td>
-<td>Whether the app answers its ping with its own name (1 s timeout); with <code>plain_ping</code>, any 200</td>
+<td>Whether the app answers its ping with its own name (waits <code>PING_TIMEOUT</code>, 1 s; the tests set it to 0.2 s); with <code>plain_ping</code>, any 200</td>
 </tr>
 <tr>
 <td><code>async ensure_running() -&gt; bool</code></td>

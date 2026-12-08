@@ -35,12 +35,6 @@ def test_the_contracts_match_the_recorded_surface() -> None:
     assert problem is None, problem
 
 
-def test_the_recorded_file_is_what_the_script_would_write_again() -> None:
-    recorded = cs.read_recorded()
-    assert cs.RECORDED.read_bytes() == cs.dumps(recorded["surface"], recorded["version"]).encode("utf-8")
-    assert cs.VERSION_NAME not in recorded["surface"] and "Manifest" in recorded["surface"]
-
-
 # --- the rule, on a fake package ---
 
 SOURCE = '''

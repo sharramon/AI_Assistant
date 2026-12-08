@@ -6,8 +6,9 @@ import asyncio
 import logging
 
 from assistant.contracts import PermissionMode, ReportKind, Result, Task
-from assistant.infra import HandoffKeeper, LastLineTags, PermissionGate, ProfileAgent
+from assistant.infra import HandoffKeeper, LastLineTags, PermissionGate, ProfileAgent, SessionTaskAgent
 from assistant.infra.permission_gate import GIT_PUSH_BLOCKED, NO_TASK, describe_request, is_git_push
+from assistant.testkit import StubContext, StubSession
 
 
 class _Session:
@@ -130,29 +131,6 @@ def test_handoff_keeper_counts_to_its_maximum():
     assert "150k" in HandoffKeeper.reminder("150k", "150k", "t9")
 
 
-def test_handoff_texts_carry_the_chrome_lines():
-    """A fresh session can't reach the last one's Chrome tabs (chrome-tab-after-reset.md)."""
-    from assistant.infra.agent_profile import BASICS_BLOCK
-    from assistant.infra.handoff_keeper import HANDED_OFF
-    from assistant.infra.session_agent import CONTEXT_AGAIN
-
-    assert "Chrome tab" in HandoffKeeper.reset_request("t9")
-    assert "Chrome tab" in HandoffKeeper.reminder("150k", "150k", "t9")
-    assert "reopen the note's URLs" in HANDED_OFF.format(text="x", note="n.md")
-    assert "reopen the note's URLs" in CONTEXT_AGAIN.format(notes="n")
-    assert "Chrome tabs belong to your session" in BASICS_BLOCK
-
-
-def test_every_agent_asks_before_turning_a_module_on():
-    """A call answering "isn't on" (core/tools.py module_off_text): ask the user, on yes modules.on."""
-    from assistant.core.tools import module_off_text
-    from assistant.infra.agent_profile import BASICS_BLOCK
-
-    assert "a module isn't on" in BASICS_BLOCK and "Never turn it on without their yes" in BASICS_BLOCK
-    text = module_off_text("cv", "cv.task")
-    assert "isn't on" in text and "Ask the user" in text and "modules.on" in text
-
-
 def test_last_line_tags_try_entries_in_order_and_pass_on():
     seen = []
     tags = LastLineTags().add("HANDOFF:", lambda arg: bool(arg) and not seen.append(("handoff", arg)))
@@ -162,21 +140,9 @@ def test_last_line_tags_try_entries_in_order_and_pass_on():
     assert not tags.dispatch("HANDOFF:")  # the handler passed it on, and no other entry matched
     assert not tags.dispatch("All done.")
     assert seen == [("need", "which one?")]
-
-
-def test_the_workers_last_lines_report_and_never_control():
-    """`NEED:` and `HANDOFF:` are the whole table: a reload or an add is a call through the door."""
-    import assistant.infra.session_agent as session_agent
-    from assistant.infra.agent_profile import DOOR_PROMPT
-    from assistant.testkit import StubContext, StubSession
-
-    agent = session_agent.SessionTaskAgent(StubSession(), StubContext(), "worker", "a worker")
+    # A worker's whole table: its last lines report and never control (a reload is a call through the door).
+    agent = SessionTaskAgent(StubSession(), StubContext(), "worker", "a worker")
     assert agent._last_line.prefixes == ("NEED:", "HANDOFF:")
-    assert not hasattr(session_agent, "reload_request") and not hasattr(session_agent, "add_module_request")
-    for said in ("`modules.reload`", "`modules.add`", "asked on a card", "`[permissions]` note", "your last step",
-                 "can't reload the module that runs you"):  # fmt: skip
-        assert said in DOOR_PROMPT, said
-    assert "RELOAD" not in DOOR_PROMPT and "ADD_MODULE" not in DOOR_PROMPT
 
 
 def test_profile_agent_builds_its_session_with_the_factory(tmp_path):

@@ -5,7 +5,6 @@ on the fake `claude`. Uses only the shared test kit."""
 import json
 
 from assistant.contracts import (
-    CancelTask,
     InvokeTool,
     QuestionKind,
     ReloadModule,
@@ -18,7 +17,7 @@ from assistant.contracts import (
 from assistant.core import App
 from assistant.modules.task_records import TaskRecordsModule
 from assistant.modules.task_records.records import agent_tokens
-from assistant.testkit import FAKE, module_config, wait_until
+from assistant.testkit import FAKE, wait_until
 
 SUB = "helper/general-purpose #a1"
 
@@ -54,11 +53,6 @@ async def update(app: App, task_id: str, state: TaskState, kind: ReportKind | No
     app.bus.publish(TaskUpdated(task_id=task_id, state=state, kind=kind, text="private words", agent_id="helper",
                                 parent_task_id=parent, question_kind=question))  # fmt: skip
     await wait_until(lambda: (len(module._recent), json.dumps(module._open.get(task_id), sort_keys=True)) != before)
-
-
-def test_its_module_toml_has_no_defaults_and_needs_nothing():
-    assert module_config("task_records") == {"needs": [], "packages": []}
-    assert TaskRecordsModule.manifest.needs == () and TaskRecordsModule.manifest.sends == ()
 
 
 async def test_a_finished_task_gets_one_line_with_its_counts_and_tokens(tmp_path):
@@ -119,7 +113,7 @@ async def test_a_reload_hands_over_the_tasks_in_flight(tmp_path):
         await app.stop()
 
 
-async def test_with_the_hub_a_done_and_a_cancelled_task_each_get_a_line(tmp_path):
+async def test_with_the_hub_a_done_task_and_one_that_asked_each_get_a_line(tmp_path):
     from assistant.modules.agent_hub import AgentHubModule
     from assistant.modules.main_assistant import MainAssistantModule
 
@@ -130,12 +124,10 @@ async def test_with_the_hub_a_done_and_a_cancelled_task_each_get_a_line(tmp_path
         done = (await app.router.send(StartTask(text="say hello"))).value
         await wait_until(lambda: len(lines(tmp_path)) == 1, 10)
         asked = (await app.router.send(StartTask(text="ASKME which one"))).value
-        await wait_until(lambda: module_of(app)._open.get(asked, {}).get("questions") == 1, 10)
-        assert (await app.router.send(CancelTask(task_id=asked))).is_ok
-        await wait_until(lambda: len(lines(tmp_path)) == 2, 10)
+        await wait_until(lambda: len(lines(tmp_path)) == 2, 10)  # the NEED ended the task: its line at once
         first, second = lines(tmp_path)
         assert (first["task_id"], first["ended"], first["agent_id"]) == (done, "done", "main_assistant")
         assert first["tokens"] > 0 and first["questions"] == 0 and first["parent_task_id"] is None
-        assert (second["task_id"], second["ended"], second["questions"]) == (asked, "cancelled", 1)
+        assert (second["task_id"], second["ended"], second["questions"]) == (asked, "done", 1)
     finally:
         await app.stop()

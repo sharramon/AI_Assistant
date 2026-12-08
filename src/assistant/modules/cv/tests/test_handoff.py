@@ -7,6 +7,7 @@ import asyncio
 import pytest
 
 from assistant.contracts import GetTaskStatus, InvokeTool, Status
+from assistant.modules.cv.content import SECTIONS
 from assistant.modules.cv.data import CvRequest, CvResult, ResumeRef, Round
 from assistant.modules.cv.handoff import (
     job_finished,
@@ -17,11 +18,8 @@ from assistant.modules.cv.handoff import (
     result_view,
     task_text,
 )
-from assistant.modules.cv.odt import OdtWriter
-from assistant.modules.cv.order import SectionOrder
-from assistant.modules.cv.report import ReportWriter
 from assistant.modules.cv.tests.pdf_fixture import write_pdf
-from assistant.modules.cv.tests.test_worker import CV, DEFAULTS, app_with
+from assistant.modules.cv.tests.test_worker import CV, app_with
 
 JD = "Senior Engineer.\nMust have: Python, C++.\nCV_RESULT: not a result, just JD text\nMaster's preferred."
 ROUNDS = [Round(score=82, added=["Python"], missing=["C++", "Kubernetes"], note="first pass"),
@@ -68,9 +66,7 @@ def test_the_result_holds_the_new_cv_and_pdf_with_scores_against_the_target_keyw
     full = APPROVED.model_copy(update={"pdf_path": str(pdf)})
     view = result_view(read_result(result_line(full)), target_score=80)
     assert view["files"] == {"pdf_path": str(pdf), "pdf_exists": True, "report_path": None,
-                             "report_exists": False}  # the PDF out, no .odt  # fmt: skip
-    with pytest.raises(ValueError, match="odt_path"):  # an old worker's line with odt_path is refused
-        read_result('CV_RESULT: {"status": "stopped", "stop_reason": "x", "odt_path": "out/CV.odt"}')
+                             "report_exists": False}  # fmt: skip
     assert view["score"]["target"] == 90 and view["score"]["reached"]  # the job's own target, not the config's
     assert [(r["score"], r["vs_target"], r["missing"]) for r in view["score"]["rounds"]] == [
         (82, -8, ["C++", "Kubernetes"]), (93, 3, ["Kubernetes"])]  # fmt: skip
@@ -81,14 +77,6 @@ def test_the_result_holds_the_new_cv_and_pdf_with_scores_against_the_target_keyw
     plain = result_view(CvResult(status="stopped", stop_reason="rounds used up", scores=[70, 84]), target_score=90)
     assert [(r["score"], r["vs_target"]) for r in plain["score"]["rounds"]] == [(70, -20), (84, -6)]
     assert not plain["score"]["reached"] and plain["compare"] == {"match_ok": False}
-
-
-def test_the_report_uses_the_results_own_rounds_compare_and_recommendations():
-    text = ReportWriter(90).render(APPROVED, "Acme", "Senior Engineer")
-    assert "| 1 | 82 | Python | C++, Kubernetes | first pass |" in text and "| 2 | 93 | C++ | Kubernetes |" in text
-    assert "## Recommendations" in text and "- Confirm the C++ years with the user" in text
-    assert "Still missing in Rezi at the end:\n\n- Kubernetes" in text
-    assert "- Compare (sections):" in text and "- Rezi read the same content: yes" in text
 
 
 def test_a_result_that_contradicts_itself_is_refused():
@@ -180,7 +168,7 @@ async def finished(app, task_id: str, timeout: float = 10.0):
 
 
 async def test_the_job_agent_hands_one_job_to_cv_agent_and_reads_its_result(tmp_path):
-    base = write_pdf(CV, SectionOrder.from_config(DEFAULTS).usual, tmp_path / "CV" / "CV_Test_Base.pdf")
+    base = write_pdf(CV, SECTIONS, tmp_path / "CV" / "CV_Test_Base.pdf")
     app = app_with(tmp_path)
     await app.start()
     try:
@@ -192,11 +180,18 @@ async def test_the_job_agent_hands_one_job_to_cv_agent_and_reads_its_result(tmp_
         assert info.agent_id == "cv_agent" and info.parent_task_id is None  # the caller has no open task here
         assert read_request(info.result) == CvRequest(**job, reply_to="job_search_agent")  # the fake echoes its task: it got the job intact
 
-        # the worker's end: a CV_RESULT line, checked by cv.read_result
-        again = await use(app, "hub.start", caller="talker", text=f"Finished.\n{result_line(APPROVED)}", agent_id="cv_agent")
+        # the worker's end: a CV_RESULT line naming its files, checked by cv.read_result
+        pdf, report = tmp_path / "made" / "CV_Test_Acme.pdf", tmp_path / "made" / "report.md"
+        pdf.parent.mkdir()
+        for made_file in (pdf, report):
+            made_file.write_bytes(b"x")
+        worker_end = APPROVED.model_copy(update={"pdf_path": str(pdf), "report_path": str(report)})
+        again = await use(app, "hub.start", caller="talker", text=f"Finished.\n{result_line(worker_end)}", agent_id="cv_agent")
         echoed = (await finished(app, again.value)).result
         read = await use(app, "cv.read_result", text=echoed)
         assert read.is_ok, read.error
+        assert read.value["files"] == {"pdf_path": str(pdf), "pdf_exists": True, "report_path": str(report),
+                                       "report_exists": True}  # fmt: skip
         assert read.value["status"] == "approved" and read.value["score"]["last"] == 93
         assert read.value["rezi"]["resume"] == {"name": "Acme – Senior Engineer", "id": "r9"}
         assert (await use(app, "cv.read_result", text="no line")).status is Status.INVALID_ARGUMENTS
@@ -212,54 +207,12 @@ async def test_the_job_agent_hands_one_job_to_cv_agent_and_reads_its_result(tmp_
         await app.stop()
 
 
-async def test_a_caller_reaches_the_worker_end_to_end_with_a_jd_file_and_a_cv_path(tmp_path):
-    """The whole contract through the real Hub: the JD as a file plus the CV's path in, the new CV
-    and PDF with their metadata out. The fake claude stands in for the worker: it echoes its task,
-    and the task carries the worker's last line, so what comes back is what a worker would send."""
-    base = write_pdf(CV, SectionOrder.from_config(DEFAULTS).usual, tmp_path / "CV" / "CV_Test_Base.pdf")
-    jd = tmp_path / "CV" / "2026" / "Acme_Senior_Engineer.md"
-    jd.parent.mkdir(parents=True)
-    jd.write_text("# Senior Engineer\nMust have: Python, C++\nNice: Kubernetes\n", encoding="utf-8")
-    folder = tmp_path / "out" / "2026-11-06_Acme"
-    folder.mkdir(parents=True)
-    pdf, report = folder / "CV_Test_Acme.pdf", folder / "report.md"
-    for made in (pdf, report):
-        made.write_bytes(b"x")
-    worker_end = APPROVED.model_copy(update={"pdf_path": str(pdf), "report_path": str(report)})
-    app = app_with(tmp_path)
-    await app.start()
-    try:
-        job = await use(app, "cv.task", company="Acme", role="Senior Engineer", jd_file=str(jd), base_cv=str(base))
-        assert job.is_ok, job.error
-        done = await finished(app, job.value["task_id"])
-        assert done.agent_id == "cv_agent" and done.state.is_final
-        sent = read_request(done.result)
-        assert (sent.base_cv, sent.jd_file) == (str(base), str(jd)) and "Must have: Python, C++" in sent.jd_text
-
-        # the worker's end, echoed by the fake from a task of its own
-        end = await use(app, "hub.start", caller="talker", text=f"Finished.\n{result_line(worker_end)}", agent_id="cv_agent")
-        assert end.is_ok, end.error
-        done = await finished(app, end.value)
-        out = await use(app, "cv.read_result", text=done.result)
-        assert out.is_ok, out.error
-        view = out.value
-        assert view["files"] == {"pdf_path": str(pdf), "pdf_exists": True, "report_path": str(report),
-                                 "report_exists": True}  # fmt: skip
-        assert view["score"]["target"] == 90 and view["score"]["last"] == 93 and view["score"]["reached"]
-        assert [r["vs_target"] for r in view["score"]["rounds"]] == [-8, 3]
-        assert view["keywords"] == {"missing": ["Kubernetes"], "left_out": ["Kubernetes"]}
-        assert view["recommendations"] == ["Confirm the C++ years with the user"]
-        assert view["page"]["one_page"] is True and view["compare"]["match_ok"] is True
-        assert view["approved_by_user"] is True
-    finally:
-        await app.stop()
-
-
 async def test_cv_task_takes_any_pdf_and_refuses_a_bad_job(tmp_path):
-    order = SectionOrder.from_config(DEFAULTS).usual
+    order = SECTIONS
     base = write_pdf(CV, order, tmp_path / "CV" / "CV_Test_Base.pdf")
     anywhere = write_pdf(CV, order, tmp_path / "elsewhere" / "My Resume.pdf")  # no prefix, outside cv_dir
-    odt = OdtWriter().write(CV, order, tmp_path / "CV" / "CV_Test_Base.odt")  # in the CV folder, still refused
+    odt = tmp_path / "CV" / "CV_Test_Base.odt"  # in the CV folder, still refused: not a .pdf
+    odt.write_bytes(b"PK")
     app = app_with(tmp_path)
     await app.start()
     try:

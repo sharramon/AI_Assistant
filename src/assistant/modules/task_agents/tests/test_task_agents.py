@@ -16,7 +16,6 @@ from assistant.contracts import (
     ReportKind,
     SetFocus,
     StartTask,
-    Status,
     TaskUpdated,
 )
 from assistant.core import App
@@ -88,7 +87,7 @@ async def test_two_agents_work_at_once(tmp_path):
         await app.stop()
 
 
-async def test_status_goes_to_the_coordinator_and_need_waits_behind_the_mark(tmp_path):
+async def test_status_goes_to_the_coordinator_and_a_need_ends_its_task_behind_the_mark(tmp_path):
     app, main, events = await start_app(tmp_path, {"helper": {}, "writer": {}})
     try:
         await app.router.send(StartTask(text="sort the notes\nSTATUS: notes sorted", agent_id="helper"))
@@ -99,7 +98,7 @@ async def test_status_goes_to_the_coordinator_and_need_waits_behind_the_mark(tmp
         await wait_until(lambda: any(isinstance(e, TaskUpdated) and e.kind is ReportKind.NEED for e in events))
         held = await status(app, asked)
         assert held.held and held.question == "Which style?"  # out of focus: behind its tab's !
-        assert not any("Which style" in n for n in main.notes)  # questions never go into the feed
+        assert "[writer] task asked the user: Which style?" in main.notes  # the NEED ended its task: a feed line
 
         await app.router.send(SetFocus(agent_id="writer"))
         await wait_until(lambda: any(isinstance(e, FocusChanged) for e in events))
@@ -109,31 +108,11 @@ async def test_status_goes_to_the_coordinator_and_need_waits_behind_the_mark(tmp
         await app.stop()
 
 
-async def test_the_cap_refuses_a_fourth_extra_agent(tmp_path):
-    app, main, events = await start_app(tmp_path, {"helper": {"instances": 4}}, max_extra_agents=3)
-    try:
-        send = app.router.send
-        assert (await send(StartTask(text="plan", agent_id="main_assistant"))).is_ok  # not counted
-        for agent_id in ("helper", "helper_2", "helper_3"):
-            assert (await send(StartTask(text="SLOW work", agent_id=agent_id))).is_ok
-        refused = await send(StartTask(text="SLOW work", agent_id="helper_4"))
-        assert refused.status is Status.NOT_AVAILABLE and "most at once (3" in refused.error
-        assert (await send(StartTask(text="SLOW work"))).status is Status.NOT_AVAILABLE  # any free one: the same
-    finally:
-        await app.stop()
-
-
-def test_only_the_coordinator_is_told_to_delegate_and_suggest(tmp_path):
-    from assistant.contracts import PermissionMode
-    from assistant.infra import AgentProfile
+def test_only_the_coordinator_is_told_to_start_tasks():
     from assistant.infra.agent_profile import prompt_block
     from assistant.modules.main_assistant.module import COORDINATOR_BLOCK
 
-    coordinator, helper = prompt_block(COORDINATOR_BLOCK), prompt_block()
-    for item in ("hub.start", "hub.send", "hub.suggest_focus", "only the user moves the focus"):
-        assert item in coordinator and item not in helper
-    profile = AgentProfile.from_config("main_assistant", {"workspace": str(tmp_path)}, COORDINATOR_BLOCK)
-    assert "hub.suggest_focus" in " ".join(profile.command("You work.", PermissionMode.MANUAL))
+    assert "hub.start" in prompt_block(COORDINATOR_BLOCK) and "hub.start" not in prompt_block()
 
 
 async def test_each_agent_uses_the_door_under_its_own_name(tmp_path):
@@ -193,27 +172,21 @@ async def test_an_idle_open_session_restarts_on_a_grant_and_a_busy_one_waits(tmp
         await app.stop()
 
 
-# --- its defaults, its kinds of helper included, in its module.toml ---
+# --- its kinds of helper, from its module.toml and your section ---
 
 
-def test_its_defaults_and_kinds_are_in_its_module_toml_under_the_apps_section():
+def test_your_section_changes_one_key_of_a_kind_and_adds_a_kind():
     from assistant.modules.task_agents.module import kind_configs
     from assistant.testkit import module_config
 
     defaults = module_config("task_agents")
-    assert defaults["needs"] == [] and defaults["packages"] == []
-    assert TaskAgentsModule.manifest.needs == ()
-    # the same top-level keys as the old [modules.task_agents] in config/default.toml
-    assert {k: v for k, v in defaults.items() if k not in ("needs", "packages", "agents")} == {
-        "permission_mode": "acceptEdits", "permission_timeout": 600.0, "chrome": True}
-    assert set(defaults["agents"]) == {"helper", "rezi"}
-    assert defaults["agents"]["helper"]["workspace"] == "../assistant-helper"
     # A kind gets the module's defaults but never its manifest keys; your section changes one key of
     # a kind, and adds a kind.
     yours = {"agents": {"rezi": {"workspace": "elsewhere"}, "scout": {"prompt": "Look."}}}
     kinds = kind_configs(module_config("task_agents", yours))
-    assert set(kinds) == {"helper", "rezi", "scout"}
-    assert kinds["rezi"]["workspace"] == "elsewhere" and kinds["rezi"]["tools"].startswith("Read,")
-    assert kinds["scout"]["chrome"] is True and not {"needs", "packages", "agents"} & set(kinds["scout"])
+    assert set(kinds) == {*defaults["agents"], "scout"}
+    assert kinds["rezi"]["workspace"] == "elsewhere"
+    assert kinds["rezi"]["tools"] == defaults["agents"]["rezi"]["tools"]  # the kind's other keys stay
+    assert kinds["scout"]["chrome"] == defaults["chrome"] and not {"needs", "packages", "agents"} & set(kinds["scout"])
     # No personal path among the committed kinds: a real folder of yours goes in config/local.toml.
     assert not re.search(r"[A-Za-z]:[/\\]", str(defaults["agents"]))

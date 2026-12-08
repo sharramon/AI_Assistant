@@ -1,39 +1,16 @@
 """The Talker on its own, against the fake `claude`: tags, the session theme, the context warnings,
-a reset, spoken input; and its defaults in its `module.toml`. With the Hub and a worker, it's tested
+a reset, spoken input. With the Hub and a worker, it's tested
 centrally (`tests/test_agents.py`, `tests/test_restart.py`, `tests/test_talker_agents.py`)."""
 
 import asyncio
-import tomllib
 
 import pytest
 
 from assistant.contracts import InputReceived, ResponseReady, SessionTheme, SessionUsage
-from assistant.core import App, loader
+from assistant.core import App
 from assistant.modules.talker import TalkerModule
 from assistant.modules.talker.module import split_tags
 from assistant.testkit import FAKE, TIMEOUT, next_matching
-
-# The old [modules.talker] in config/default.toml, before its defaults moved to module.toml.
-OLD_SECTION = {
-    "model": "sonnet",
-    "turn_timeout": 120.0,
-    "context_exchanges": 6,
-    "context_warning": 150000,
-    "transcript": "talker.jsonl",
-    "restart_note": ".claude/state/reset-instructions.md",
-    "restart_timeout": 120.0,
-}
-
-
-def test_its_defaults_are_in_its_module_toml_under_the_apps_section():
-    # Read the file itself: the test-wide setup points a default restart_note into tmp.
-    toml = tomllib.loads((loader.module_folder(TalkerModule) / "module.toml").read_text(encoding="utf-8"))
-    assert toml["needs"] == [] and toml["packages"] == []
-    assert {k: v for k, v in toml.items() if k not in ("needs", "packages")} == OLD_SECTION
-    assert TalkerModule.manifest.needs == ()
-    app = App([TalkerModule], {"modules": {"enabled": [], "talker": {"turn_timeout": 5.0}}, "core": {}})
-    merged = app._config_of("talker")
-    assert merged["turn_timeout"] == 5.0 and merged["model"] == "sonnet"  # yours wins, the rest unchanged
 
 
 def test_split_tags():

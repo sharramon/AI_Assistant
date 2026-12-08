@@ -11,12 +11,11 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("pymupdf")
+pymupdf = pytest.importorskip("pymupdf")
 
-from assistant.modules.cv.order import SectionOrder  # noqa: E402
+from assistant.modules.cv.content import SECTIONS  # noqa: E402
 from assistant.modules.cv.tests.pdf_fixture import write_pdf  # noqa: E402
 from assistant.modules.cv.tests.test_tool import RICH  # noqa: E402
-from assistant.modules.cv.tests.test_worker import DEFAULTS  # noqa: E402
 from assistant.modules.cv.tool import MIN_PT, tool_content  # noqa: E402
 from cv_tool import cvlib  # noqa: E402
 from cv_tool.server import Tool  # noqa: E402
@@ -35,7 +34,7 @@ def app_data(tmp_path):
 
 
 def new_job(tmp_path: Path, **extra) -> dict:
-    base = write_pdf(RICH, SectionOrder.from_config(DEFAULTS).usual, tmp_path / "work" / "CV_Test_Ada.pdf")
+    base = write_pdf(RICH, SECTIONS, tmp_path / "work" / "CV_Test_Ada.pdf")
     content, _ = tool_content(RICH)
     return cvlib.import_request({"company": "Ada Co", "role": "Engineer", "jd_text": "Python, Isaac Sim",
                                  "base_cv": str(base), "content": content, **extra})  # fmt: skip
@@ -76,6 +75,32 @@ def test_a_submit_archives_the_older_unsubmitted_jobs_of_its_work_folder(app_dat
     assert cvlib.archive_older({"id": "x"}) == []  # no work folder: nothing moves
 
 
+def test_opening_the_same_work_folder_again_reuses_its_job(app_data):
+    work, other = str(app_data / "work" / "job1"), str(app_data / "work" / "job2")
+    content, _ = tool_content(RICH)
+    first, reused = cvlib.open_request({"company": "Ada Co", "role": "Engineer", "jd_text": "Python",
+                                        "content": content, "work_dir": work})  # fmt: skip
+    assert reused is False
+    cvlib.agent_round({"job_id": first["id"], "score": 84, "export": False})  # work done on the job
+    again, reused = cvlib.open_request({"company": "Ada Co", "role": "Engineer", "jd_text": "Python",
+                                        "content": content, "work_dir": work + os.sep, "tool": "Rezi"})  # fmt: skip
+    assert reused is True and again["id"] == first["id"] and again["rounds"][-1]["score"] == 84  # kept as it was
+    assert cvlib.load_job(first["id"])["tool"] == "Rezi"  # only a missing pick is filled in
+    assert [j["id"] for j in cvlib.list_jobs()] == [first["id"]]  # no 2026-…_Ada_Co_2
+    assert cvlib.open_request({"company": "Ada Co", "content": content, "work_dir": other})[1] is False
+    assert cvlib.open_request({"company": "Ada Co", "content": content})[1] is False  # no work folder: a new job
+    assert cvlib.job_for_work_dir("") is None
+
+
+def test_the_newest_unsubmitted_job_of_a_work_folder_is_the_one_reused(app_data):
+    work = str(app_data / "work" / "job1")
+    old, done = (new_job(app_data, work_dir=work) for _ in range(2))
+    open(os.path.join(cvlib.job_dir(done["id"]), "ready.flag"), "w").close()  # newer, but submitted
+    assert cvlib.job_for_work_dir(work)["id"] == old["id"]
+    os.remove(os.path.join(cvlib.job_dir(old["id"]), "job.json"))  # gone: the submitted one is still reused
+    assert cvlib.job_for_work_dir(work)["id"] == done["id"]
+
+
 def test_every_style_on_the_page_is_10_pt_or_more(app_data):
     content, _ = tool_content(RICH)
     sizes = [float(s) for s in re.findall(r"font-size:\s*([\d.]+)pt", cvlib.render(content))]
@@ -106,11 +131,33 @@ def test_the_layout_settings_are_read_at_every_render(app_data):
 
 
 def test_the_10_pt_measure_reads_the_pdfs_own_sizes(app_data):
-    order = SectionOrder.from_config(DEFAULTS).usual
+    order = SECTIONS
     fine = write_pdf(RICH, order, app_data / "fine.pdf")
     small = write_pdf(RICH, order, app_data / "small.pdf", extra=((8.0, "tiny print"),))
     assert cvlib.font_sizes(str(fine)) == []
     assert cvlib.font_sizes(str(small)) == [{"size": 8.0, "text": "tiny print", "page": 1}]
+
+
+def test_the_contact_prints_as_lines_and_an_older_flat_contact_as_one(app_data):
+    link = {"text": "ada.github.io", "href": "https://ada.github.io", "visible": True}
+    page = cvlib.render({"name": "Ada", "contact": [["ada@example.com", "London"], [link]]})
+    assert ("<div class='contact'><div><span>ada@example.com</span><span>London</span></div>"
+            "<div><span><a class='vis' href='https://ada.github.io'>ada.github.io</a></span></div></div>") in page
+    old = cvlib.render({"name": "Ada", "contact": ["ada@example.com", link]})
+    assert "<div class='contact'><div><span>ada@example.com</span><span><a class='vis'" in old
+    assert cvlib.cv_text({"name": "Ada", "contact": [["a@x.io", "London"], [link]]}).splitlines()[1:3] == ["a@x.io | London",
+                                                                                            "ada.github.io"]
+    assert cvlib.contact_link("a@x.io") is None and cvlib.contact_link("Irvine, CA") is None
+
+
+@pytest.mark.skipif(not os.path.isfile(cvlib.CHROME), reason="needs Chrome to print the page")
+def test_the_printed_contact_links_are_clickable(app_data):
+    job = new_job(app_data, tool="Rezi")
+    content = cvlib.load_job(job["id"])["content"]
+    answer = cvlib.agent_round({"job_id": job["id"], "content": content})
+    with pymupdf.open(answer["pdf"]) as doc:
+        assert [link.get("uri") for link in doc[0].get_links()] == ["https://www.linkedin.com/in/ada"]
+        assert "linkedin.com/in/ada" in doc[0].get_text() and "https://" not in doc[0].get_text()
 
 
 @pytest.mark.skipif(not os.path.isfile(cvlib.CHROME), reason="needs Chrome to print the page")
@@ -162,7 +209,7 @@ def test_the_server_answers_only_this_machine_json_only_and_quits(app_data):
 
 def scored_job_with_small_text(app_data, monkeypatch) -> dict:
     """A scored job whose current PDF has text under 10 pt (no Chrome needed)."""
-    small = write_pdf(RICH, SectionOrder.from_config(DEFAULTS).usual, app_data / "small.pdf", extra=((8.0, "tiny"),))
+    small = write_pdf(RICH, SECTIONS, app_data / "small.pdf", extra=((8.0, "tiny"),))
     pdf = {"file": str(small), "name": small.name, "pages": 1, "mtime": 0, "exported": True, "at": "9999"}
     monkeypatch.setattr(cvlib, "current_pdf", lambda job: pdf)
     job = new_job(app_data, tool="Rezi")
@@ -230,7 +277,7 @@ def test_the_send_to_rezi_click_is_an_event_and_the_pick_is_not(app_data):
 
 
 def test_the_truth_check_reads_the_cv_pdfs_and_the_confirmed_phrases_not_the_notes(app_data):
-    order = SectionOrder.from_config(DEFAULTS).usual
+    order = SECTIONS
     write_pdf(RICH, order, app_data / "CV" / "CV_Test_Ada.pdf")  # a PDF base CV in the CV folder
     (app_data / "facts.json").write_text(json.dumps({"words": [], "phrases": ["modular"],
                                                      "notes": ["Never claim Kubernetesium."]}), encoding="utf-8")  # fmt: skip

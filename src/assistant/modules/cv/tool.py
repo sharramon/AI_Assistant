@@ -20,8 +20,7 @@ from urllib.parse import quote
 
 from app_kit import CompanionHandover
 from app_kit.local_guard import LOOPBACK_HOSTS
-from assistant.modules.cv.content import CvContent
-from assistant.modules.cv.odt import BULLET
+from assistant.modules.cv.content import BULLET, CvContent
 from assistant.modules.cv.pdf_read import read_pdf
 from assistant.modules.cv.rezi_json import split_head
 
@@ -58,10 +57,25 @@ def tool_settings(section: Any, cv_dir: str, rules_dir: str, workspace: str,
             "cv_prefix": cv_prefix}
 
 
+_SITE = re.compile(r"^(https?://)?(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(/\S*)?$", re.I)
+
+
+def _contact_link(part: str) -> dict[str, Any] | None:
+    """A contact part as a clickable link showing its short text (linkedin.com/in/x, x.github.io), else None.
+    The same rule as the app's `cvlib.contact_link` (the app never imports the module)."""
+    low = part.lower()
+    if "@" in part or not ("linkedin" in low or _SITE.match(part)):
+        return None
+    www = "www." if "linkedin" in low and not low.startswith(("www.", "http")) else ""
+    href = part if low.startswith("http") else f"https://{www}{part}"
+    return {"text": part, "href": href, "visible": True}
+
+
 def tool_content(content: CvContent) -> tuple[dict[str, Any], list[str]]:
     """The CV as the CV Tool holds it (`name, contact, summary, skills [[label, text]], experience
     [{title, company, dates, bullets}], education [{degree, detail}], awards, publications,
-    education_first`), and the sections it has no place for (left out, e.g. projects).
+    education_first`), and the sections it has no place for (left out, e.g. projects). The contact comes as
+    the standing two-line header: [headline, phone, email, place], then [the links, clickable short URLs].
     Education stays after Experience: only the user moves it up (the section order rule)."""
     out: dict[str, Any] = {"name": "", "contact": [], "summary": "", "skills": [], "experience": [],
                            "education": [], "awards": [], "publications": [], "education_first": False}  # fmt: skip
@@ -72,15 +86,10 @@ def tool_content(content: CvContent) -> tuple[dict[str, Any], list[str]]:
     contact = [line.strip() for line in content.lines("contact") if line.strip()]
     if contact:
         out["name"] = contact[0]
-    for part in (p.strip() for line in contact[1:] for p in line.split("|")):
-        low = part.lower()
-        if not part:
-            continue
-        if "linkedin" in low or low.startswith("http"):
-            href = part if low.startswith("http") else "https://www." + part.removeprefix("www.")
-            out["contact"].append({"text": part, "href": href, "visible": True})
-        else:
-            out["contact"].append(part)
+    parts = [p.strip() for line in contact[1:] for p in re.split(r"[|•]", line) if p.strip()]
+    links = [link for link in map(_contact_link, parts) if link]
+    rest = [p for p in parts if not _contact_link(p)]
+    out["contact"] = [line for line in (rest, links) if line]  # the two-line header: details, then the links
     out["summary"] = " ".join(plain(line) for line in content.lines("summary") if plain(line))
     for line in content.lines("skills"):
         if text := plain(line):
@@ -182,8 +191,9 @@ class CvTool:
                 body[key] = request[key]
         imported = await self.call("POST", "/api/job/import", body)
         window = await self.call("POST", "/api/window", {"job": imported["job_id"]})
-        return {"job_id": imported["job_id"], "tool": imported.get("tool", ""), "window": window,
-                "unplaced": list(read.unplaced), "left_out": left_out}  # fmt: skip
+        reused = bool(imported.get("reused"))  # the folder's job was already in the app: its content kept
+        return {"job_id": imported["job_id"], "tool": imported.get("tool", ""), "window": window, "reused": reused,
+                "unplaced": [] if reused else list(read.unplaced), "left_out": [] if reused else left_out}  # fmt: skip
 
     async def status(self, job_id: str) -> dict[str, Any]:
         return await self.call("GET", f"/api/job/status?id={quote(job_id)}")

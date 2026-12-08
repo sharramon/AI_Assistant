@@ -18,6 +18,8 @@ from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
 from typing import Any
 
+PING_TIMEOUT = 1.0  # seconds a ping waits for an answer; the tests shorten it (the root conftest.py)
+
 
 def source_stamp(module: str) -> tuple[int, int] | None:
     """A fingerprint of `module`'s source: (newest `.py` mtime in ns, how many `.py` files),
@@ -130,7 +132,7 @@ class CompanionApp:
             self.last_answer = {"status": 200} if ok else {}
             return ok
         try:
-            answer = await self.call("GET", self._ping_path, timeout=1)
+            answer = await self.call("GET", self._ping_path, timeout=PING_TIMEOUT)
         except (OSError, ValueError, TimeoutError):
             answer = {}
         ok = answer.get("app") == self.name
@@ -139,7 +141,7 @@ class CompanionApp:
 
     def _answers_200(self) -> bool:
         try:
-            with urllib.request.urlopen(self.url + self._ping_path, timeout=1) as response:
+            with urllib.request.urlopen(self.url + self._ping_path, timeout=PING_TIMEOUT) as response:
                 return response.status == 200
         except (OSError, ValueError):
             return False
