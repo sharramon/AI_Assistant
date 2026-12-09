@@ -1,21 +1,12 @@
 """The CV PDF reader (`pdf_read.py`): how lines become sections, the read check, and real PDFs read
-back (the fixture's text PDF, and the module's own writer through LibreOffice, skipped without it)."""
-
-import tomllib
-from pathlib import Path
+back (the fixture's text PDF)."""
 
 import pytest
 
-from assistant.modules.cv.content import CvContent
-from assistant.modules.cv.odt import OdtWriter
-from assistant.modules.cv.order import SectionOrder
-from assistant.modules.cv.pdf import PdfExport
+from assistant.modules.cv.content import SECTIONS, CvContent
 from assistant.modules.cv.pdf_read import Line, Run, _line, _small_caps, _unread, place, read_pdf
 from assistant.modules.cv.tests.pdf_fixture import write_pdf
 
-DEFAULTS = tomllib.loads((Path(__file__).parents[1] / "module.toml").read_text(encoding="utf-8"))
-ORDER = SectionOrder.from_config(DEFAULTS)
-SOFFICE = Path(DEFAULTS["soffice"])
 LEFT, RIGHT = 50.0, 500.0
 
 
@@ -124,25 +115,26 @@ CV = CvContent(sections={
 
 
 def test_a_text_pdf_reads_back_to_its_sections(tmp_path):
-    read = read_pdf(write_pdf(CV, ORDER.usual, tmp_path / "CV_Test_Test.pdf"))
+    read = read_pdf(write_pdf(CV, SECTIONS, tmp_path / "CV_Test_Test.pdf"))
     assert read.complete and read.pages == 1 and read.content.sections == CV.sections
-    # sections, not the models: a reload test elsewhere may import a fresh copy of the class
-    assert CvContent.from_pdf(tmp_path / "CV_Test_Test.pdf").sections == CV.sections
 
 
-def test_from_pdf_refuses_text_it_cant_place_and_a_broken_pdf(tmp_path):
-    odd = write_pdf(CV, ORDER.usual, tmp_path / "CV_Test_Odd.pdf", extra=((14.0, "Hobbies"), (10.0, "chess")))
-    with pytest.raises(ValueError, match=r"2 piece\(s\) of text couldn't be placed.*'Hobbies'"):
-        CvContent.from_pdf(odd)
+def test_a_page_whose_y_runs_down_reads_top_to_bottom(tmp_path):
+    # Chrome's print (the CV Tool's own PDFs): read bottom-up, each heading got the section below it
+    read = read_pdf(write_pdf(CV, SECTIONS, tmp_path / "CV_Test_Chrome.pdf", chrome=True))
+    assert read.complete and read.content.sections == CV.sections
+
+
+def test_a_string_shown_right_after_a_hyphen_stays_in_its_word(tmp_path):
+    # no move between "Wi-" and "Fi": the second string was put on top of the first ("Wi-F i")
+    line = "Led a 5-person team over Wi-Fi."
+    read = read_pdf(write_pdf(CvContent(sections={"contact": ("Ada Lovelace",), "summary": (line,)}), SECTIONS,
+                              tmp_path / "CV_Test_Hyphen.pdf", chrome=True))  # fmt: skip
+    assert read.complete and line in [item for items in read.content.sections.values() for item in items]
+
+
+def test_a_broken_pdf_is_refused(tmp_path):
     broken = tmp_path / "CV_Test_Broken.pdf"
     broken.write_bytes(b"%PDF-1.4 not really")
     with pytest.raises(ValueError, match="not a readable PDF|no text"):
         read_pdf(broken)
-
-
-@pytest.mark.skipif(not SOFFICE.is_file(), reason="LibreOffice is not installed")
-def test_the_modules_own_page_reads_back_through_libreoffice(tmp_path):
-    odt = OdtWriter("letter").write(CV, ORDER.usual, tmp_path / "CV.odt")
-    read = read_pdf(PdfExport(SOFFICE).export(odt))
-    assert read.complete, read.unplaced
-    assert read.content.sections == CV.sections

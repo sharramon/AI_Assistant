@@ -1,8 +1,8 @@
 """Reading a CV PDF into plain sections: the base CV comes in as a `CV_Test_*.pdf`.
 
-The lines come out with the same two marks `odt.py` uses (`• text` a bullet, `left | dates` an
-entry line; the first Contact line is the name), and the headings map to the eight sections the
-same way (`odt.heading_section`). How the page is read back:
+The lines come out with `content.py`'s two marks (`• text` a bullet, `left | dates` an
+entry line; the first Contact line is the name), and the headings map to the eight sections
+with `content.heading_section`. How the page is read back:
 - **Runs:** each piece of text with its start and end on the line, its baseline and its size
   (pypdf's layout reader, `_runs`). A run in capitals at about 0.8 of the size of the run beside it
   is small caps: lower case on the page's source, so it's lower-cased (`J`+`ANE` → `Jane`).
@@ -24,8 +24,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from assistant.modules.cv.content import CvContent
-from assistant.modules.cv.odt import BULLET, ENTRY_SECTIONS, heading_section
+from assistant.modules.cv.content import BULLET, ENTRY_SECTIONS, CvContent, heading_section
 
 # Bullet glyphs the CVs' PDFs use: Symbol's and Wingdings' private-use ones and the plain ones.
 BULLET_GLYPHS = frozenset("•▪●◦■‣⁃")
@@ -203,12 +202,33 @@ def _runs(page: object) -> list[Run]:
         if not isinstance(contents, (ArrayObject, StreamObject)):
             return []
         fonts = page._layout_mode_fonts()  # type: ignore[attr-defined]
-        ops = iter(ContentStream(contents, page.pdf, "bytes").operations)  # type: ignore[attr-defined]
+        ops = iter(_moved_on(ContentStream(contents, page.pdf, "bytes").operations, ArrayObject))  # type: ignore[attr-defined]
         groups = _layout_mode.text_show_operations(ops, fonts, True, None)
-        return [Run(float(g["tx"]), float(g["displaced_tx"]), float(g["ty"]), float(g["font_size"]), str(g["text"]))
+        # `flip_sort` is -1 on a page whose y runs down (Chrome's print, the CV Tool's own PDFs): its
+        # `ty` grows down the page, so it's turned over here and a higher `y` is always higher up
+        return [Run(float(g["tx"]), float(g["displaced_tx"]), float(g["ty"]) * g.get("flip_sort", 1),
+                    float(g["font_size"]), str(g["text"]))
                 for g in groups if g["text"]]  # fmt: skip
     except (ImportError, AttributeError, KeyError) as exc:
         raise RuntimeError(f"pypdf's layout reader isn't what the cv module reads PDFs with: {exc!r}") from exc
+
+
+def _moved_on(operations: Iterable[tuple[list, bytes]], array: type) -> list[tuple[list, bytes]]:
+    """The page's operations with every shown string moving the text position on by its width.
+    pypdf's layout reader leaves the position where it was after a `Tj` (and after a `TJ` array's
+    last string), so a string shown next with no move of its own (Chrome does that at a change of
+    font, as at the hyphen of `Wi-Fi`) starts on top of it and the gap comes back as a space
+    (`Wi-F i`). A `TJ` array ending in a 0 is the same text, and that one pypdf does move on."""
+    out: list[tuple[list, bytes]] = []
+    for operands, op in operations:
+        shown = operands[0] if operands else None
+        if op == b"Tj" and isinstance(shown, bytes):
+            out.append(([array([shown, 0])], b"TJ"))
+        elif op == b"TJ" and isinstance(shown, list) and shown and isinstance(shown[-1], bytes):
+            out.append(([array([*shown, 0])], b"TJ"))
+        else:
+            out.append((operands, op))
+    return out
 
 
 def _lines(runs: list[Run]) -> list[Line]:
