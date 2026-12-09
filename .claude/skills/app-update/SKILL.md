@@ -12,10 +12,6 @@ A change the user asks for takes one of two paths. Pick the path first.
 - **The small path:** the change stays inside one module's folder and touches no contract, no core code, no shared helper (`infra`, `app_kit`) and no permission rule. Go to [A small change](#a-small-change).
 - **The full path:** everything else, and any change you aren't sure about. It goes through the four steps below, in order. Don't skip ahead: nothing is built before the user has checked the note.
 
-## The cap
-
-Before starting any build on the full path, count the rows under **Waiting on your hand check** in `docs/next-steps/README.md`. If more than 10 notes wait there, don't start the build: tell the user the count, and offer a sitting from [the hand-check list](../../../docs/next-steps/hand-checks.md) instead. Writing the note is still fine. The user may lift the cap for one change by saying so.
-
 ## 1. Write the change note
 
 Create `docs/next-steps/<short-slug>.md`:
@@ -44,7 +40,7 @@ Keep it short; the user reads it before anything happens.
 ## 3. Build it, after the user's check
 
 - Apply their corrections to the note first, then set its status to `approved`.
-- Set it to `building` and build it. For anything touching more than one function or file, follow `architecture-first`. Run the tests and `ruff`. A test that fails or flakes is fixed or deleted before the build is called built; none is left known-red.
+- Set it to `building` and build it. For anything touching more than one function or file, follow `architecture-first`. Run the tests (the [tests](../tests/SKILL.md) skill says which) and `ruff`. A test that fails or flakes is fixed or deleted before the build is called built; none is left known-red.
 - Update the docs it affects, and rebuild them.
 - Set the note's status, both in the note and in the Pending changes section: `built (waiting on you)` if the user's check is left, else `done (<date>)`. The status values and archiving a done note are in the `next-steps-html` skill.
 - Copy the note's hand checks onto [the hand-check list](../../../docs/next-steps/hand-checks.md), under the sitting they fit, each with a "Closes:" naming the note. Merge a check that is already there instead of adding it twice.
@@ -84,6 +80,5 @@ If the change grows past one module while you build it, stop and move to the ful
 
 - Build a full-path change before the user has checked the note.
 - Keep a change only in the conversation. A full-path change belongs in its note, linked from Pending changes.
-- Start a full-path build past the cap without the user's word.
 - Leave a hand check's result unwritten.
 - Relaunch without asking.

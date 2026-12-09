@@ -33,14 +33,14 @@ Changes you asked for, each with a note written before anything is built ([`app-
 
 - **One restart is waiting (2026-11-14).** The four builds of 2026-11-14 (sitting 9) changed the core and the contracts, so they load with the next start of the app. Everything older was loaded by the launch of 2026-11-13 23:52 or a reload since.
 - **One list of hand checks.** Every check you still owe is on [the hand-check list](hand-checks.md), merged into nine sittings. Results are written there, pass or fail, and a note is archived when its lines are ticked.
-- **The cap.** No new build starts while more than 10 notes wait on a hand check. Today 55 do.
 - **Small changes skip this table.** A change inside one module gets a line on that module's page and a commit, no note ([`app-update`](../../.claude/skills/app-update/SKILL.md)).
 
 ### Building
 
 | Change | What's left | Date |
 |--------|-------------|------|
-| Nothing is being built | | |
+| [A question is just context: nothing queued, nothing held open](questions-just-context.md) | Approved 2026-12-08 with both decisions (a waiting result starts a new task; built despite the cap). Built 2026-12-08 (1100 tests pass, ruff clean); waits on a restart, then the hand check. Supersedes the two question notes below | 2026-12-08 |
+| [Workers start on Opus 5.5 until further notice (temporary)](workers-on-opus.md) | Built 2026-12-09: one constant in `infra/agent_profile.py`. Waits on an app restart (2026-12-09), then the hand check | 2026-12-09 |
 
 ### Waiting on your hand check
 
@@ -48,6 +48,7 @@ Built and loaded. The sitting numbers are the sections of [the hand-check list](
 
 | Change | Sitting | Also open | Date |
 |--------|---------|-----------|------|
+| [Leaner tests: a faster suite, the old one-page cv path retired, cleanup that runs by itself](leaner-tests.md) | 7 | Built 2026-12-08, despite the cap (your word). Needs a restart to drop `cv.build`, `cv.compare` and `cv.report` from the running app. `voice_in` and `html_viewer` tests are still slow | 2026-12-08 |
 | [The Agent Hub's state survives a restart](state-survives-restart.md) | 9 | Needs the restart. A store port in the core (`ctx.store`), the Hub its first user | 2026-11-14 |
 | [Control goes through tool calls, and prompt-only rules are named](control-by-tool-call.md) | 9 | Needs the restart. `RELOAD:` / `ADD_MODULE:` lines gone, card answers only on your turn, `git push` blocked anywhere in a command | 2026-11-14 |
 | [A record per task, a trace per launch, and a replay set](task-records-and-traces.md) | 9 | Needs the restart. `task_records` is marked core, not add-on (see the decisions page) | 2026-11-14 |
@@ -110,6 +111,9 @@ Nothing is being built for these until you say.
 
 | Change | The decision | Date |
 |--------|--------------|------|
+| [A reload never rolls back for an access card](reload-access-card-fix.md) | Proposed, step 1 of 2: questions 1, 2, 4 and 7 answered; 3 and 5 open (6, the cap, fell away 2026-12-09) | 2026-11-23 |
+| [Nothing hangs, and the Talker always replies](no-hang-and-talker-replies.md) | Superseded by [questions-just-context](questions-just-context.md) (2026-12-08); to archive | 2026-11-23 |
+| [A tab's Talker knows a question doesn't make its agent busy](talker-question-not-busy.md) | Superseded by [questions-just-context](questions-just-context.md) (2026-12-08); to archive | 2026-11-20 |
 | [Docs that say what is true now](docs-true-now.md) | Built, with nothing to try by hand: read its As built section, then it is archived | 2026-11-14 |
 | [A config folder outside the repo is protected like the repo's config/](outside-config-protected.md) | Built and loaded, with two automated tests and no hand check. Archive it? | 2026-11-13 |
 | [A skill for the job and cv smoke test](job-cv-smoke-test-skill.md) | Your yes to the skill's name and to one line in CLAUDE.md | 2026-11-13 |

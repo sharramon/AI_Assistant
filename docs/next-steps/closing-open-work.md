@@ -41,7 +41,7 @@ Two readers sorted every row of the table against its note, later notes, the cod
 **3. The hand checks.** [The list](hand-checks.md) is the one place results go. A note is done when its lines are ticked, and is archived then.
 
 **4. Rules, so it stays closed** (in the `app-update` and `next-steps-html` skills).
-- **A cap:** no new build starts while more than 10 notes wait on a hand check; the session says so and offers the sitting instead.
+- **A cap:** no new build starts while more than 10 notes wait on a hand check; the session says so and offers the sitting instead. *Removed for good 2026-12-09 at your word; the hand-check list stays.*
 - **Results are written back:** a hand check's result goes on the hand-check list the day it's run, pass or fail.
 - **"Waiting on the restart" needs a date:** a status that names a restart or reload is corrected at the next launch.
 - **A lighter path for small changes:** a full change note only when a change touches the core, a contract or more than one module. A change inside one module gets one line in that module's page and a commit; no note, no Pending row.
@@ -73,7 +73,7 @@ Two readers sorted every row of the table against its note, later notes, the cod
 
 - **The table:** rewritten into three groups; 14 notes archived (3 finished, 9 superseded, 2 finished handoffs), each archive row saying what replaced it. `module-layouts.html` stays, with the flowchart page, under your decisions: restructuring step 3 is still open on it. Six other notes I thought might be finished stay active, because their own text names something still open.
 - **Carried to the Open decisions list first:** the umbrellas design, the old copies under `C:\Jobs`, rezi's grant.
-- **The rules** are in the `app-update` and `next-steps-html` skills: the cap of 10, the small path for one-module changes, results written back, a date on any status that names a restart.
+- **The rules** are in the `app-update` and `next-steps-html` skills: the cap of 10 (removed 2026-12-09), the small path for one-module changes, results written back, a date on any status that names a restart.
 - **The two flaky tests:**
   - The voice one was a real fault in the voice service, reproduced about one run in five under load: when a client's socket closed as the server task was cancelled, the session's abort could be skipped, leaving a piece running and the mic open. Fixed in `voice_service/server.py` (the abort is shielded). 0 failures in 20 loaded runs after.
   - The viewer one was not reproduced. A refused POST closed the connection without reading the request body, which can reset the connection on Windows; `viewer.py` now reads the body first. Whether that caused the one recorded abort is not proven.

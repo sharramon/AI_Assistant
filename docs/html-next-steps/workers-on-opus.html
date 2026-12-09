@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workers start on Opus 5.5 until further notice (temporary)</title>
+<!-- Generated from docs/next-steps/workers-on-opus.md by scripts/build_docs.py. Edit the Markdown, not this file. -->
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div class="layout">
+<nav data-root="" data-page="workers-on-opus.html"></nav>
+<main>
+<h1 id="workers-start-on-opus-55-until-further-notice-temporary">Workers start on Opus 5.5 until further notice (temporary)</h1>
+<blockquote>
+<p><strong>Status: built (waiting on you) (2026-12-09).</strong> The user's check of 2026-12-09: the note is right as written, and a config <code>model</code> line may still override the constant. The hand-check cap that blocked it was removed for good the same day. Waits on an app restart (2026-12-09), then the hand checks below.</p>
+</blockquote>
+<p><strong>Asked:</strong> "Every worker hard-coded to start on Opus 5.5 (<code>claude-opus-5-5</code>) until further notice, not just set through a config line that can fall back to the Claude Code default." Talkers stay on Sonnet, the web-fetch helpers stay on Haiku.</p>
+<p><strong>Why:</strong> in the launch of 2026-12-08 22:36, about 95% of the tokens (34M of 36M) ran on Fable 5.2 (<code>claude-fable-5-2</code>), and the plan's 5-hour meter went from 0% to 23% in nine minutes. No worker sets a model, so each one starts on whatever the Claude Code default resolves to on this machine.</p>
+<h2 id="why-it-was-fable">Why it was Fable</h2>
+<table>
+<thead>
+<tr>
+<th>Agent</th>
+<th>Where its model comes from today</th>
+<th>Ran on (launch logs)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Main Assistant</td>
+<td>Nothing set. <code>main_assistant/module.toml</code> line 42 is a comment: <code># model = "opus"   # default: your claude default</code></td>
+<td><code>claude-fable-5-2</code></td>
+</tr>
+<tr>
+<td>job_search_agent</td>
+<td>Nothing set (<code>job_search/module.toml</code>, no <code>config/job_search.toml</code> line)</td>
+<td><code>claude-fable-5-2</code></td>
+</tr>
+<tr>
+<td>cv_agent</td>
+<td>Nothing set (<code>cv/module.toml</code>)</td>
+<td><code>claude-fable-5-2</code></td>
+</tr>
+<tr>
+<td>task_agents helper kinds</td>
+<td>Nothing set (none ran this launch)</td>
+<td>would be the same default</td>
+</tr>
+<tr>
+<td>Talkers (all three)</td>
+<td><code>model = "sonnet"</code> in <code>talker/module.toml</code>, and <code>"sonnet"</code> as the fallback in <code>talker/session.py</code> line 295</td>
+<td><code>claude-sonnet-5-5</code></td>
+</tr>
+<tr>
+<td>web-fetch sub-agents</td>
+<td>Claude Code's own choice</td>
+<td><code>claude-haiku-5-5</code></td>
+</tr>
+<tr>
+<td><code>debugger</code> sub-agent</td>
+<td><code>model: sonnet</code> in <code>.claude/agents/debugger.md</code></td>
+<td>did not run</td>
+</tr>
+</tbody>
+</table>
+<p>With no model set, <code>AgentProfile.from_config</code> passes none (<code>model=config.get("model")</code>, <code>src/assistant/infra/agent_profile.py</code> line 218), <code>claude_command</code> then adds no <code>--model</code> (<code>src/assistant/infra/claude_session.py</code> line 73), and Claude Code picks its default. <code>~/.claude/settings.json</code> says <code>"model": "opus"</code>, yet every worker session's first line names <code>claude-fable-5-2</code>. So on this machine the alias <code>opus</code> resolved to Fable. Why it does is not something the logs show. The fix therefore uses the full model id, never the alias.</p>
+<h2 id="the-change">The change</h2>
+<p><strong>Touches:</strong> <code>src/assistant/infra/agent_profile.py</code> (one constant, one line), its test, <code>main_assistant/module.toml</code> (the comment), <code>docs/api/infra.md</code>, <code>docs/architecture/agents-code.md</code>, <code>docs/api/reusable.md</code> if the constant is listed there.</p>
+<table>
+<thead>
+<tr>
+<th>Place</th>
+<th>Old</th>
+<th>New</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src/assistant/infra/agent_profile.py</code>, new constant near the top</td>
+<td>none</td>
+<td><code>DEFAULT_WORKER_MODEL: str | None = "claude-opus-5-5"</code>, with a comment: <code>TEMPORARY (2026-12-09): every worker starts on Opus 5.5 until further notice. Undo: set to None (back to the Claude Code default). Note: docs/next-steps/workers-on-opus.md</code></td>
+</tr>
+<tr>
+<td><code>agent_profile.py</code> line 218, in <code>from_config</code></td>
+<td><code>model=config.get("model"),</code></td>
+<td><code>model=config.get("model") or DEFAULT_WORKER_MODEL,</code></td>
+</tr>
+<tr>
+<td><code>main_assistant/module.toml</code> line 42 (comment only)</td>
+<td><code># model = "opus"          # default: your claude default</code></td>
+<td><code># model = "claude-opus-5-5"   # default: DEFAULT_WORKER_MODEL in infra/agent_profile.py (use the full id; the alias "opus" resolved to Fable)</code></td>
+</tr>
+<tr>
+<td>Test for <code>from_config</code></td>
+<td>none for the model</td>
+<td>one test: no <code>model</code> in the config gives <code>claude-opus-5-5</code>; a config <code>model</code> still wins</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>One place.</strong> Every worker builds its command through <code>AgentProfile.from_config</code>: the Main Assistant (<code>main_assistant/module.py</code> line 164) and every other worker and helper kind (<code>infra/profile_agent.py</code> line 104: job_search_agent, cv_agent, task_agents). So the one constant covers them all, and a new worker gets it without doing anything.</li>
+<li><strong>Talkers are untouched.</strong> They don't use <code>AgentProfile</code>; they call <code>claude_command</code> directly with <code>"sonnet"</code>.</li>
+<li><strong>Sub-agents.</strong> A worker's own sub-agents (the Agent tool) take the worker's model unless pinned, so they move to Opus with it. web-fetch stays on Haiku and <code>debugger</code> on Sonnet; nothing else is pinned or needs to be.</li>
+<li><strong>No config file changes.</strong> <code>config/</code> is left alone.</li>
+</ul>
+<p><strong>Undo:</strong> set <code>DEFAULT_WORKER_MODEL = None</code> and restart. One line.</p>
+<p><strong>Reload or restart:</strong> an <strong>app restart</strong>. <code>agent_profile.py</code> is in <code>assistant.infra</code>, which a module reload doesn't swap. After the restart, each worker's next task starts on Opus. A task already running keeps its model until it ends.</p>
+<p><strong>Hand checks:</strong></p>
+<ul>
+<li>[ ] After the restart, start one task on each of the Main Assistant, job_search_agent and cv_agent; the first line of each one's log in the launch folder (<code>"subtype": "init"</code>) names <code>claude-opus-5-5</code>.</li>
+<li>[ ] The Talkers' logs still name <code>claude-sonnet-5-5</code>.</li>
+<li>[ ] After ten minutes of normal work, the 5-hour meter has risen more slowly than on 2026-12-09 (0% to 23% in nine minutes).</li>
+</ul>
+<p><strong>Open questions:</strong></p>
+<ol>
+<li><strong>May a config <code>model</code> line still override the constant?</strong> <em>Answered 2026-12-09: yes.</em> No config sets one today, so nothing falls back to Fable, and it keeps a way to try one agent on another model. If you want it strict, <code>from_config</code> ignores the config line while the constant is set.</li>
+<li><strong>Does Opus 5.5 lower the meter enough?</strong> Unknown until tried: the logs show the meter, not how the plan weighs each model. The larger saving is still the context resent on every call (see the usage report of 2026-12-09), which this change doesn't touch.</li>
+</ol>
+<footer>Generated from <code>docs/next-steps/workers-on-opus.md</code>. Edit the Markdown, then run <code>python scripts/build_docs.py</code>.</footer>
+</main>
+</div>
+<script src="nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

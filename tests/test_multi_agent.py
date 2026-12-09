@@ -19,7 +19,7 @@ from assistant.contracts import (
 )
 from assistant.core import App
 from assistant.infra import AgentProfile, MilestoneFeed, status_lines
-from assistant.infra.agent_profile import HELPER_BLOCK
+from assistant.infra.agent_profile import DEFAULT_WORKER_MODEL, HELPER_BLOCK
 from assistant.infra.milestone_feed import HEADER
 from assistant.modules.agent_hub import AgentHubModule
 from assistant.modules.main_assistant.module import COORDINATOR_BLOCK
@@ -102,6 +102,7 @@ async def test_two_agents_never_write_the_same_folder(tmp_path):
         assert (await app.router.send(StartTask(text="plan", agent_id="main_assistant"))).is_ok
         refused = await app.router.send(StartTask(text="find jobs", agent_id="helper"))
         assert refused.status is Status.NOT_AVAILABLE and "would write" in refused.error
+        assert str(tmp_path) in refused.error  # the folder is named
     finally:
         await app.stop()
 
@@ -200,6 +201,16 @@ def test_the_profile_gives_each_side_its_half_of_the_block(tmp_path):
     coordinator = AgentProfile.from_config("main_assistant", config, COORDINATOR_BLOCK)
     assert COORDINATOR_BLOCK.strip() in " ".join(coordinator.command("You coordinate.", PermissionMode.AUTO))
     assert helper.write_folders() == (str((tmp_path / "w").resolve()), str((tmp_path / "out").resolve()))
+
+
+def test_a_worker_with_no_model_starts_on_the_default_and_a_config_model_wins(tmp_path):
+    plain = AgentProfile.from_config("helper", {"workspace": str(tmp_path)})
+    command = plain.command("p", PermissionMode.MANUAL)
+    assert DEFAULT_WORKER_MODEL == "claude-opus-5-5"
+    assert command[command.index("--model") + 1] == DEFAULT_WORKER_MODEL
+    pinned = AgentProfile.from_config("helper", {"workspace": str(tmp_path), "model": "sonnet"})
+    command = pinned.command("p", PermissionMode.MANUAL)
+    assert command[command.index("--model") + 1] == "sonnet"
 
 
 # --- through a real SessionTaskAgent (the fake claude) ---

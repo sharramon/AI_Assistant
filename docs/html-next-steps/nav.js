@@ -869,6 +869,9 @@
       "home": [
         "index.html",
         "hand-checks.html",
+        "questions-just-context.html",
+        "workers-on-opus.html",
+        "leaner-tests.html",
         "state-survives-restart.html",
         "control-by-tool-call.html",
         "task-records-and-traces.html",
@@ -925,6 +928,9 @@
         "voice-reusable-parts.html",
         "voice-in.html",
         "markdown-write-back.html",
+        "reload-access-card-fix.html",
+        "no-hang-and-talker-replies.html",
+        "talker-question-not-busy.html",
         "docs-true-now.html",
         "outside-config-protected.html",
         "job-cv-smoke-test-skill.html",
@@ -933,6 +939,7 @@
         "per-agent-mode-toggle.html",
         "architecture-docs-audit.html",
         "cv-base-copy-name.html",
+        "handoff-2f59bcb3.html",
         "handoff-3720fc90.html",
         "handoff-cv-tool-build.html",
         "handoff-d729a7ef.html",
@@ -1000,6 +1007,18 @@
             {
               "name": "Hand checks: everything waiting on you, in nine sittings",
               "href": "hand-checks.html"
+            },
+            {
+              "name": "A question is just context: nothing queued, nothing held open",
+              "href": "questions-just-context.html"
+            },
+            {
+              "name": "Workers start on Opus 5.5 until further notice (temporary)",
+              "href": "workers-on-opus.html"
+            },
+            {
+              "name": "Leaner tests: a faster suite, the old one-page cv path retired, cleanup that runs by itself",
+              "href": "leaner-tests.html"
             },
             {
               "name": "The Agent Hub's state survives a restart",
@@ -1226,6 +1245,18 @@
               "href": "markdown-write-back.html"
             },
             {
+              "name": "A reload never rolls back for an access card",
+              "href": "reload-access-card-fix.html"
+            },
+            {
+              "name": "Nothing hangs, and the Talker always replies",
+              "href": "no-hang-and-talker-replies.html"
+            },
+            {
+              "name": "A tab's Talker knows a question doesn't make its agent busy",
+              "href": "talker-question-not-busy.html"
+            },
+            {
               "name": "Docs that say what is true now",
               "href": "docs-true-now.html"
             },
@@ -1256,6 +1287,10 @@
             {
               "name": "The base CV's copy in a job folder is named `base_…`",
               "href": "cv-base-copy-name.html"
+            },
+            {
+              "name": "Handoff: building questions-just-context",
+              "href": "handoff-2f59bcb3.html"
             },
             {
               "name": "Handoff: hand checks 1, 2, 4 of agent-talk-and-questions (task 3720fc90)",

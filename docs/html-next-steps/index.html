@@ -43,7 +43,6 @@
 <ul>
 <li><strong>One restart is waiting (2026-11-14).</strong> The four builds of 2026-11-14 (sitting 9) changed the core and the contracts, so they load with the next start of the app. Everything older was loaded by the launch of 2026-11-13 23:52 or a reload since.</li>
 <li><strong>One list of hand checks.</strong> Every check you still owe is on <a href="hand-checks.html">the hand-check list</a>, merged into nine sittings. Results are written there, pass or fail, and a note is archived when its lines are ticked.</li>
-<li><strong>The cap.</strong> No new build starts while more than 10 notes wait on a hand check. Today 55 do.</li>
 <li><strong>Small changes skip this table.</strong> A change inside one module gets a line on that module's page and a commit, no note (<a href="../../.claude/skills/app-update/SKILL.md"><code>app-update</code></a>).</li>
 </ul>
 <h3 id="building">Building</h3>
@@ -57,9 +56,14 @@
 </thead>
 <tbody>
 <tr>
-<td>Nothing is being built</td>
-<td></td>
-<td></td>
+<td><a href="questions-just-context.html">A question is just context: nothing queued, nothing held open</a></td>
+<td>Approved 2026-12-08 with both decisions (a waiting result starts a new task; built despite the cap). Built 2026-12-08 (1100 tests pass, ruff clean); waits on a restart, then the hand check. Supersedes the two question notes below</td>
+<td>2026-12-08</td>
+</tr>
+<tr>
+<td><a href="workers-on-opus.html">Workers start on Opus 5.5 until further notice (temporary)</a></td>
+<td>Built 2026-12-09: one constant in <code>infra/agent_profile.py</code>. Waits on an app restart (2026-12-09), then the hand check</td>
+<td>2026-12-09</td>
 </tr>
 </tbody>
 </table>
@@ -75,6 +79,12 @@
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><a href="leaner-tests.html">Leaner tests: a faster suite, the old one-page cv path retired, cleanup that runs by itself</a></td>
+<td>7</td>
+<td>Built 2026-12-08, despite the cap (your word). Needs a restart to drop <code>cv.build</code>, <code>cv.compare</code> and <code>cv.report</code> from the running app. <code>voice_in</code> and <code>html_viewer</code> tests are still slow</td>
+<td>2026-12-08</td>
+</tr>
 <tr>
 <td><a href="state-survives-restart.html">The Agent Hub's state survives a restart</a></td>
 <td>9</td>
@@ -418,6 +428,21 @@
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><a href="reload-access-card-fix.html">A reload never rolls back for an access card</a></td>
+<td>Proposed, step 1 of 2: questions 1, 2, 4 and 7 answered; 3 and 5 open (6, the cap, fell away 2026-12-09)</td>
+<td>2026-11-23</td>
+</tr>
+<tr>
+<td><a href="no-hang-and-talker-replies.html">Nothing hangs, and the Talker always replies</a></td>
+<td>Superseded by <a href="questions-just-context.html">questions-just-context</a> (2026-12-08); to archive</td>
+<td>2026-11-23</td>
+</tr>
+<tr>
+<td><a href="talker-question-not-busy.html">A tab's Talker knows a question doesn't make its agent busy</a></td>
+<td>Superseded by <a href="questions-just-context.html">questions-just-context</a> (2026-12-08); to archive</td>
+<td>2026-11-20</td>
+</tr>
 <tr>
 <td><a href="docs-true-now.html">Docs that say what is true now</a></td>
 <td>Built, with nothing to try by hand: read its As built section, then it is archived</td>

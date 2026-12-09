@@ -91,13 +91,16 @@ One run closes most of four notes. It ran twice on 2026-11-14 in Auto, so the ca
 - [ ] `generated/modules.json`, `directory.json` and `dependencies.json` exist and change when a module goes on or off. `config/permissions.toml` holds your old grants. Closes: module-folders-checklist.
 - [ ] A `job.search` note starts `[job_search]`. Ask cv_agent whether it sees the repo's CLAUDE.md: it shouldn't. Closes: core-and-hub-definition.
 - [ ] Then delete the old folders the module-folders checklist lists (`C:\Jobs\CV_Module`, the copied parts of `C:\Jobs\CV`, `data/permissions.toml`, the two old memory keys). Closes: module-folders-checklist, cv-agent-folders.
+- [ ] After the restart, start one task each on the Main Assistant, job_search_agent and cv_agent: the first line of each one's log in the launch folder (`"subtype": "init"`) names `claude-opus-5-5`; the Talkers' logs still name `claude-sonnet-5-5`. Closes: workers-on-opus.
+- [ ] After ten minutes of normal work, the 5-hour meter has risen more slowly than on 2026-12-09 (0% to 23% in nine minutes). Closes: workers-on-opus.
 
 ## 7. The cv module and the CV Tool
 
 - [ ] `cv.open_tool` opens the CV Tool; the cv menu has `cv.tool_draft` and `cv.tool_internal_round`. Closes: handoff-2389decf, module-folders-checklist.
 - [ ] In the CV Tool, "modular" and "sim-to-real" are not flagged "not on your CVs". With an Internal job, run `cv.tool_draft` with `apply`, then `cv.tool_internal_round`: the score and missing keywords show with no agent. Closes: handoff-2389decf, cv-uses-cv-tool.
 - [ ] Type on cv_agent's tab: the message reaches its live task. Closes: handoff-2389decf.
-- [ ] Have the job agent call `cv.open_tool` or `cv.build`: refused. Try a 6th score round in the CV Tool: refused. Closes: cv-path-hardening.
+- [ ] Have the job agent call `cv.open_tool`: refused. Try a 6th score round in the CV Tool: refused. Closes: cv-path-hardening.
+- [ ] After a restart, the cv menu has no `cv.build`, `cv.compare` or `cv.report`, and a cv job from the job tab still reaches Submit. Closes: leaner-tests.
 - [ ] Pick Rezi and press "Send JD and CV to Rezi" while cv_agent is in a turn: it gets one message after the turn and doesn't ask again; the panel's hint says the click counts as your yes. Closes: cv-rezi-click-signal.
 - [ ] On your next real job: cv_agent ends with status "ready" before your Submit, with no question. After your Submit, its next turn carries the `[cv]` line, and the job agent is woken once. Closes: cv-submit-notice, job-cv-finish-event.
 - [ ] Let the job agent finish a job: its task reports done with no `HANDOFF:`. After a "handed off 3 times" question, answer yes: it continues in a fresh session and doesn't ask again at the next handoff. Closes: handoff-repeat-fix.

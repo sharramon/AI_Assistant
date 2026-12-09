@@ -39,4 +39,4 @@ edit_note = true          # the edit hook's once-per-file batching note for the 
 permission_prompts = true
 permission_timeout = 600.0  # seconds; an unanswered request is denied
 transcript = "main_assistant.jsonl"  # in the session's log folder
-# model = "opus"          # default: your claude default
+# model = "claude-opus-5-5"   # default: DEFAULT_WORKER_MODEL in infra/agent_profile.py (use the full id; the alias "opus" resolved to Fable)

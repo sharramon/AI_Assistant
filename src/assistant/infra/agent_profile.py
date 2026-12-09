@@ -25,6 +25,11 @@ from assistant.infra.claude_session import claude_command, path_rule
 from assistant.infra.git_push import SHELL_TOOLS
 from assistant.infra.mcp_door import READ_ONLY as DOOR_READ_TOOLS
 
+# TEMPORARY (2026-12-09): every worker starts on Opus 5.5 until further notice. A config `model`
+# line still wins. Undo: set to None (back to the Claude Code default). Use the full id: the alias
+# "opus" resolved to Fable on this machine. Note: docs/next-steps/workers-on-opus.md
+DEFAULT_WORKER_MODEL: str | None = "claude-opus-5-5"
+
 # How code gets into the running app: the one road, for every agent with the door
 # (docs/next-steps/control-by-tool-call.md). The Main Assistant's own prompt points here.
 DOOR_PROMPT = """
@@ -90,8 +95,11 @@ message, and they never mix:
 ready, a blocker), write a line on its own: `STATUS: <one short line>`. One line, no detail; \
 the work itself stays in your own view. Not for routine progress.
 - Questions for the user: end your turn with a last line `NEED: <question>`, or use a tool \
-that asks for permission. These wait until the user turns to you, possibly much later, so \
-each question must make sense on its own.
+that asks for permission. A NEED ends your task. The user may answer or move on; if they \
+move on, the question is gone. Make it make sense on its own, and don't re-ask it unless a new \
+task truly needs it. Your next task carries the conversation as context: if it answers your \
+question, carry on from there. A message that arrives while you work is extra context to take \
+in, not a restart.
 Never put a question in a STATUS line, and never a status in NEED."""
 
 # The coordinator's half names other modules' menus, so it lives with the coordinator's module
@@ -195,7 +203,7 @@ class AgentProfile:
     @classmethod
     def from_config(cls, agent_id: str, config: dict[str, Any], role_block: str = HELPER_BLOCK) -> AgentProfile:
         """From a config section: `workspace`, `read_dirs`, `write_dirs`, `allowed_commands`,
-        `python`, `tools`, `model`, `permission_mode` (a Manual claude mode only:
+        `python`, `tools`, `model` (none: `DEFAULT_WORKER_MODEL`), `permission_mode` (a Manual claude mode only:
         `manual_claude_mode`), `permission_prompts`, `program`, `chrome`, `permission_requests`
         (its prompt says how to ask for more access), `repo_claude_md` (true or false; false: skip
         the repo's CLAUDE.md for the developer rules) and `module_folder`. A task-agent module
@@ -212,7 +220,7 @@ class AgentProfile:
             allowed_commands=tuple(config.get("allowed_commands", ())),
             python=str(config.get("python") or "").strip() or None,
             tools=config.get("tools", "Read,Write,Edit,Glob,Grep"),
-            model=config.get("model"),
+            model=config.get("model") or DEFAULT_WORKER_MODEL,
             claude_mode=manual_claude_mode(config.get("permission_mode")),
             permission_prompts=config.get("permission_prompts", True),
             program=tuple(config.get("program", ("claude",))),
